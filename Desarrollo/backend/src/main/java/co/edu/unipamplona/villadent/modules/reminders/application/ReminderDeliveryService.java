@@ -53,6 +53,9 @@ public class ReminderDeliveryService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void deliver(Long reminderId) {
+        if (!policy.isActive()) {
+            return;
+        }
         Optional<Reminder> found = reminders.findById(reminderId);
         if (found.isEmpty() || found.get().status() != ReminderStatus.PROGRAMADO) {
             return;

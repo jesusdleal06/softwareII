@@ -61,9 +61,10 @@ public class ScheduleReminderService implements ScheduleReminderUseCase {
                     reminders.flush();
                 });
         Reminder saved = reminders.save(Reminder.scheduled(appointmentId, scheduledFor));
-        if (saved.isDue(now)) {
+        if (saved.isDue(now) && policy.isActive()) {
             // The booking still holds the clinic row lock taken by nextCode();
-            // the message leaves only after this transaction commits.
+            // the message leaves only after this transaction commits. A deactivated
+            // clinic keeps its reminder pending without burning an attempt.
             Long reminderId = saved.id();
             afterCommit.execute(() -> dispatcher.dispatch(reminderId));
         }

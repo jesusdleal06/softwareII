@@ -35,6 +35,11 @@ public class ClinicSettings implements
     }
 
     @Override
+    public boolean isActive() {
+        return currentClinic().map(Clinic::active).orElse(true);
+    }
+
+    @Override
     public ZoneId zone() {
         return currentClinic()
                 .map(clinic -> ZoneId.of(clinic.timeZone()))

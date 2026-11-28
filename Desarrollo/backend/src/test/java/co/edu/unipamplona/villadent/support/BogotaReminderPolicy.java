@@ -12,6 +12,11 @@ public record BogotaReminderPolicy() implements ClinicReminderPolicyPort {
     public static final LocalTime SAME_DAY = LocalTime.of(8, 0);
 
     @Override
+    public boolean isActive() {
+        return true;
+    }
+
+    @Override
     public ZoneId zone() {
         return ZONE;
     }

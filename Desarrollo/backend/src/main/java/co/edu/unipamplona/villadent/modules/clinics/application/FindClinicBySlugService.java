@@ -25,6 +25,11 @@ public class FindClinicBySlugService implements FindClinicBySlugUseCase {
     }
 
     @Override
+    public Optional<Clinic> findById(Long id) {
+        return clinics.findById(id);
+    }
+
+    @Override
     public boolean isRegisteredDomain(String domain) {
         return domain != null && !domain.isBlank() && clinics.isRegisteredDomain(domain);
     }

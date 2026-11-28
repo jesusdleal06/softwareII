@@ -121,6 +121,9 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
                         || !jwtClinicId.equals(headerClinic.get().id())) {
                     return forbidden(response);
                 }
+                if (!headerClinic.get().active()) {
+                    return inactive(response);
+                }
                 TenantContext.set(headerClinic.get().id());
                 return true;
             }
@@ -128,6 +131,12 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             if (hostClinic.isPresent() && jwtClinicId != null
                     && !jwtClinicId.equals(hostClinic.get().id())) {
                 return forbidden(response);
+            }
+            if (jwtClinicId != null) {
+                Optional<Clinic> jwtClinic = findClinicBySlug.findById(jwtClinicId);
+                if (jwtClinic.isEmpty() || !jwtClinic.get().active()) {
+                    return inactive(response);
+                }
             }
             TenantContext.set(jwtClinicId);
             return true;
@@ -365,6 +374,11 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
 
     private boolean forbidden(HttpServletResponse response) throws IOException {
         writeProblem(response, 403, "forbidden", "No puedes acceder a otra clínica.");
+        return false;
+    }
+
+    private boolean inactive(HttpServletResponse response) throws IOException {
+        writeProblem(response, 401, "clinic_inactive", "La clínica está inactiva.");
         return false;
     }
 

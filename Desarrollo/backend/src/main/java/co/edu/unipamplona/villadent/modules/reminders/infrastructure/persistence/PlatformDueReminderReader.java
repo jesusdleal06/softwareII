@@ -24,10 +24,12 @@ public class PlatformDueReminderReader implements DueReminderReader {
     @Override
     public List<Long> findDueClinicIds(Instant now) {
         return platformJdbc.queryForList("""
-                SELECT DISTINCT id_clinica
-                  FROM recordatorios
-                 WHERE estado_envio = 'PROGRAMADO'
-                   AND programado_para <= ?
+                SELECT DISTINCT r.id_clinica
+                  FROM recordatorios r
+                  JOIN clinicas c ON c.id_clinica = r.id_clinica
+                 WHERE r.estado_envio = 'PROGRAMADO'
+                   AND r.programado_para <= ?
+                   AND c.activa = TRUE
                 """, Long.class, Timestamp.from(now));
     }
 }

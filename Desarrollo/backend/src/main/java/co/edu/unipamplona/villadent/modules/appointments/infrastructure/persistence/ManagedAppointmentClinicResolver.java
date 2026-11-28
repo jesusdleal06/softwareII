@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.appointments.infrastructure.persistence;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.error.ClinicNotFoundException;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageTokenGenerator;
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
 import java.util.List;
@@ -20,8 +21,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class ManagedAppointmentClinicResolver {
 
-    private static final String CLINIC_BY_TOKEN =
-            "SELECT id_clinica FROM citas WHERE token_gestion_hash = ?";
+    private static final String CLINIC_BY_TOKEN = """
+            SELECT c.id_clinica, c.activa
+              FROM citas a
+              JOIN clinicas c ON c.id_clinica = a.id_clinica
+             WHERE a.token_gestion_hash = ?
+            """;
 
     private final JdbcTemplate jdbc;
     private final ManageTokenGenerator tokenGenerator;
@@ -38,13 +43,20 @@ public class ManagedAppointmentClinicResolver {
         if (rawToken == null || rawToken.isBlank()) {
             throw new NotFoundException("No se encontró la cita.");
         }
-        List<Long> clinicIds = jdbc.query(
+        List<ClinicRow> clinics = jdbc.query(
                 CLINIC_BY_TOKEN,
-                (row, rowNumber) -> row.getLong(1),
+                (row, rowNumber) -> new ClinicRow(row.getLong("id_clinica"), row.getBoolean("activa")),
                 tokenGenerator.hash(rawToken));
-        if (clinicIds.isEmpty()) {
+        if (clinics.isEmpty()) {
             throw new NotFoundException("No se encontró la cita.");
         }
-        return clinicIds.get(0);
+        ClinicRow clinic = clinics.get(0);
+        if (!clinic.active()) {
+            throw new ClinicNotFoundException();
+        }
+        return clinic.id();
+    }
+
+    private record ClinicRow(long id, boolean active) {
     }
 }

@@ -37,6 +37,11 @@ class ClinicReminderTimesTest {
 
     private static final ClinicReminderPolicyPort POLICY = new ClinicReminderPolicyPort() {
         @Override
+        public boolean isActive() {
+            return true;
+        }
+
+        @Override
         public ZoneId zone() {
             return MEXICO;
         }
