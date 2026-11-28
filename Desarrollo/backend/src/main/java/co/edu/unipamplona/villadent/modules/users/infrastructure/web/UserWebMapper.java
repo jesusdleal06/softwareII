@@ -12,8 +12,9 @@ import org.mapstruct.Mapping;
 @Mapper(config = CentralMapperConfig.class)
 public interface UserWebMapper {
 
-    @Mapping(target = "clinicId", ignore = true)
-    LoginCommand toCommand(LoginRequest request);
+    default LoginCommand toCommand(LoginRequest request) {
+        return new LoginCommand(request.email(), request.password());
+    }
 
     RegisterUserCommand toCommand(RegisterUserRequest request);
 

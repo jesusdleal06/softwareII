@@ -30,11 +30,17 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     public static final String DEFAULT_CLINIC_SLUG = "villadent";
     private static final String PLATFORM_PREFIX = "/api/v1/platform/";
     private static final String MANAGE_LINK_PREFIX = "/api/v1/public/appointments/manage/";
+    private static final String LOGIN_PATH = "/api/v1/auth/login";
 
     private final FindClinicBySlugUseCase findClinicBySlug;
+    private final String platformDomain;
+    private final String platformAdminDomain;
 
-    public TenantResolutionFilter(FindClinicBySlugUseCase findClinicBySlug) {
+    public TenantResolutionFilter(
+            FindClinicBySlugUseCase findClinicBySlug, String platformDomain, String platformAdminDomain) {
         this.findClinicBySlug = findClinicBySlug;
+        this.platformDomain = platformDomain;
+        this.platformAdminDomain = platformAdminDomain;
     }
 
     @Override
@@ -88,6 +94,9 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         }
 
         // Public or unauthenticated request.
+        if (LOGIN_PATH.equals(path)) {
+            return resolveLogin(request, response);
+        }
         if (path.startsWith(MANAGE_LINK_PREFIX)) {
             // The manage link resolves its clinic from the appointment row (A6).
             TenantContext.set(null);
@@ -104,6 +113,68 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         }
         TenantContext.set(clinic.get().id());
         return true;
+    }
+
+    /**
+     * Login is the only unauthenticated endpoint that may run without a clinic:
+     * the platform admin signs in on the platform host (spec 5.3). An explicit
+     * slug or a clinic host keeps the per-clinic lookup, so a platform account
+     * never signs in there. The platform and admin hosts select the platform
+     * accounts, so clinic staff never sign in there. A missing or unknown Host
+     * (local development) resolves the default clinic and marks it as the login
+     * fallback, which still accepts the platform admin.
+     */
+    private boolean resolveLogin(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String slug = request.getHeader(CLINIC_SLUG_HEADER);
+        if (slug != null && !slug.isBlank()) {
+            return selectLoginClinic(clinicFromSlugHeader(request), response);
+        }
+        if (isPlatformHost(request)) {
+            TenantContext.set(null);
+            return true;
+        }
+        Optional<Clinic> hostClinic = clinicFromHost(request);
+        if (hostClinic.isPresent()) {
+            return selectLoginClinic(hostClinic, response);
+        }
+        Optional<Clinic> fallback = findClinicBySlug.findBySlug(DEFAULT_CLINIC_SLUG);
+        if (fallback.isPresent() && fallback.get().active()) {
+            TenantContext.set(fallback.get().id());
+            TenantContext.setLoginFallbackClinicId(fallback.get().id());
+            return true;
+        }
+        TenantContext.set(null);
+        return true;
+    }
+
+    private boolean selectLoginClinic(Optional<Clinic> clinic, HttpServletResponse response) throws IOException {
+        if (clinic.isEmpty() || !clinic.get().active()) {
+            writeProblem(response, 404, "clinic_not_found", "No se encontró la clínica.");
+            return false;
+        }
+        TenantContext.set(clinic.get().id());
+        return true;
+    }
+
+    private boolean isPlatformHost(HttpServletRequest request) {
+        String host = normalizedHost(request.getHeader(HttpHeaders.HOST));
+        if (host == null) {
+            return false;
+        }
+        return host.equals(normalizedConfiguredHost(platformDomain))
+                || host.equals(normalizedConfiguredHost(platformAdminDomain));
+    }
+
+    private String normalizedConfiguredHost(String configuredHost) {
+        if (configuredHost == null) {
+            return null;
+        }
+        String normalized = configuredHost.trim().toLowerCase(Locale.ROOT);
+        int portSeparator = normalized.indexOf(':');
+        if (portSeparator >= 0) {
+            normalized = normalized.substring(0, portSeparator);
+        }
+        return normalized.isEmpty() ? null : normalized;
     }
 
     private Optional<Clinic> resolvePublicClinic(HttpServletRequest request) {

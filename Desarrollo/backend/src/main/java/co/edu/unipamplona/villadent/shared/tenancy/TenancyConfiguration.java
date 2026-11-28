@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.shared.tenancy;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.FindClinicBySlugUseCase;
 import jakarta.persistence.EntityManagerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,8 +25,11 @@ public class TenancyConfiguration {
     }
 
     @Bean
-    public TenantResolutionFilter tenantResolutionFilter(FindClinicBySlugUseCase findClinicBySlug) {
-        return new TenantResolutionFilter(findClinicBySlug);
+    public TenantResolutionFilter tenantResolutionFilter(
+            FindClinicBySlugUseCase findClinicBySlug,
+            @Value("${app.platform.domain:}") String platformDomain,
+            @Value("${app.platform.admin-domain:}") String platformAdminDomain) {
+        return new TenantResolutionFilter(findClinicBySlug, platformDomain, platformAdminDomain);
     }
 
     @Bean

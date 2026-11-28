@@ -25,7 +25,10 @@ public class AuthController {
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         LoginCommand command = mapper.toCommand(request);
         LoginCommand scoped = new LoginCommand(
-                command.email(), command.password(), TenantContext.currentClinicId().orElse(null));
+                command.email(),
+                command.password(),
+                TenantContext.currentClinicId().orElse(null),
+                TenantContext.loginFallbackClinicId().orElse(null));
         return mapper.toLoginResponse(loginUseCase.login(scoped));
     }
 }

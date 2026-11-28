@@ -23,6 +23,7 @@ public final class TenantContext {
 
     private static final ThreadLocal<Long> CURRENT = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> REQUEST = new ThreadLocal<>();
+    private static final ThreadLocal<Long> LOGIN_FALLBACK = new ThreadLocal<>();
 
     private TenantContext() {
     }
@@ -30,10 +31,12 @@ public final class TenantContext {
     /** Marks the current thread as serving an HTTP request until {@link #endRequest()}. */
     public static void beginRequest() {
         REQUEST.set(Boolean.TRUE);
+        LOGIN_FALLBACK.remove();
     }
 
     public static void endRequest() {
         REQUEST.remove();
+        LOGIN_FALLBACK.remove();
     }
 
     /** True only while {@code TenantResolutionFilter} is processing an HTTP request. */
@@ -60,6 +63,25 @@ public final class TenantContext {
 
     public static void clear() {
         CURRENT.remove();
+        LOGIN_FALLBACK.remove();
+    }
+
+    /**
+     * Login on a Host that is neither a clinic host nor the platform host (local
+     * development) resolves the default clinic and marks it here. The login then
+     * tries that clinic first and still accepts a platform account, so both a
+     * clinic user and the platform admin can sign in on localhost.
+     */
+    public static void setLoginFallbackClinicId(Long clinicId) {
+        if (clinicId == null) {
+            LOGIN_FALLBACK.remove();
+        } else {
+            LOGIN_FALLBACK.set(clinicId);
+        }
+    }
+
+    public static Optional<Long> loginFallbackClinicId() {
+        return Optional.ofNullable(LOGIN_FALLBACK.get());
     }
 
     public static <T> T callWith(Long clinicId, java.util.function.Supplier<T> action) {
