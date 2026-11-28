@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.users.infrastructure.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -11,6 +12,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,12 +20,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 
 @ExtendWith(MockitoExtension.class)
 class BootstrapAdminRunnerTest {
 
     private static final String EMAIL = "admin@villadent.co";
     private static final String PASSWORD = "una-clave-larga";
+    private static final TransactionOperations TRANSACTIONS = new TransactionOperations() {
+        @Override
+        public <T> T execute(TransactionCallback<T> action) {
+            return action.doInTransaction(null);
+        }
+    };
 
     @Mock
     private UserRepository users;
@@ -34,7 +44,7 @@ class BootstrapAdminRunnerTest {
     private final DefaultApplicationArguments arguments = new DefaultApplicationArguments(new String[0]);
 
     private BootstrapAdminRunner runner(BootstrapAdminSettings settings) {
-        return new BootstrapAdminRunner(settings, users, passwordHasher);
+        return new BootstrapAdminRunner(settings, users, passwordHasher, TRANSACTIONS);
     }
 
     @Test
@@ -49,6 +59,22 @@ class BootstrapAdminRunnerTest {
 
         verify(passwordHasher).hash(PASSWORD);
         verify(users).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("Bootstrap writes with clinic 1 selected so row-level security accepts the insert")
+    void selectsClinicOneBeforeWriting() {
+        when(users.existsActiveByRole(Role.AUXILIAR)).thenReturn(false);
+        when(users.findByClinicAndEmail(1L, EMAIL)).thenReturn(Optional.empty());
+        when(passwordHasher.hash(PASSWORD)).thenReturn("hash");
+        when(users.save(any(User.class))).thenAnswer(invocation -> {
+            assertThat(TenantContext.currentClinicId()).contains(1L);
+            return invocation.getArgument(0);
+        });
+
+        runner(new BootstrapAdminSettings(true, EMAIL, PASSWORD, "Administradora")).run(arguments);
+
+        assertThat(TenantContext.currentClinicId()).isEmpty();
     }
 
     @Test
