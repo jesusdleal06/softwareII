@@ -2,12 +2,17 @@ package co.edu.unipamplona.villadent.modules.clinics.infrastructure.persistence;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicBranding;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicDaySchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSettings;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicShift;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import co.edu.unipamplona.villadent.shared.error.NotFoundException;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -102,6 +107,55 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
     @Override
     public Optional<WhatsAppCredentials> findWhatsAppCredentials(Long clinicId) {
         return credentials.findById(clinicId).map(mapper::toCredentials);
+    }
+
+    @Override
+    public void saveSettings(Long clinicId, ClinicSettings settings) {
+        ClinicaJpaEntity clinic = clinics.findById(clinicId)
+                .orElseThrow(() -> new NotFoundException("No se encontró la clínica."));
+        clinic.setName(settings.name());
+        clinic.setShortName(settings.shortName());
+        clinic.setAddress(settings.address());
+        clinic.setPhone(settings.phone());
+        clinic.setTimeZone(settings.timeZone());
+        clinic.setCountryCode(settings.countryCode());
+        clinics.save(clinic);
+
+        ConfiguracionClinicaJpaEntity configuration = configurations.findById(clinicId)
+                .orElseGet(() -> {
+                    ConfiguracionClinicaJpaEntity fresh = new ConfiguracionClinicaJpaEntity();
+                    fresh.setClinicId(clinicId);
+                    return fresh;
+                });
+        configuration.setLogoUrl(settings.branding().logoUrl());
+        configuration.setLogoDarkUrl(settings.branding().logoDarkUrl());
+        configuration.setPrimaryColor(settings.branding().primaryColor());
+        configuration.setSiteDescription(settings.branding().siteDescription());
+        configuration.setPrivacyPolicy(settings.privacyPolicy());
+        configuration.setReminderDayBefore(settings.reminderTimes().dayBefore());
+        configuration.setReminderSameDay(settings.reminderTimes().sameDay());
+        configurations.save(configuration);
+
+        // The schedule is replaced without deleting rows: the previous shifts are
+        // deactivated and the new ones inserted, so no appointment is touched.
+        List<HorarioClinicaJpaEntity> previous =
+                schedules.findByClinicIdOrderByDayOfWeekAscStartAsc(clinicId);
+        previous.forEach(row -> row.setActive(false));
+        schedules.saveAll(previous);
+        List<HorarioClinicaJpaEntity> current = new ArrayList<>();
+        for (ClinicDaySchedule day : settings.schedule().days()) {
+            for (ClinicShift shift : day.shifts()) {
+                HorarioClinicaJpaEntity row = new HorarioClinicaJpaEntity();
+                row.setClinicId(clinicId);
+                row.setDayOfWeek(day.dayOfWeek());
+                row.setShiftName(shift.name());
+                row.setStart(shift.start());
+                row.setEnd(shift.end());
+                row.setActive(true);
+                current.add(row);
+            }
+        }
+        schedules.saveAll(current);
     }
 
     @Override

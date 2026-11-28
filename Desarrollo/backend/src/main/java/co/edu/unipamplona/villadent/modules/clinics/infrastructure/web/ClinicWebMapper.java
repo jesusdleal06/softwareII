@@ -4,6 +4,14 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicBranding;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicDaySchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicShift;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSlug;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicSettingsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.PlatformClinicSummary;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicWhatsAppCredentialsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdateClinicSettingsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdatePlatformClinicUseCase;
+import java.util.List;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetPublicClinicProfileUseCase.PublicClinicProfile;
 import co.edu.unipamplona.villadent.shared.config.CentralMapperConfig;
 import java.time.LocalTime;
@@ -34,6 +42,119 @@ public interface ClinicWebMapper {
     ShiftResponse toShiftResponse(ClinicShift shift);
 
     BrandingResponse toBrandingResponse(ClinicBranding branding);
+
+    default ClinicSettingsResponse toSettingsResponse(GetClinicSettingsUseCase.ClinicSettingsView view) {
+        PublicClinicResponse profile = toResponse(view.profile());
+        return new ClinicSettingsResponse(
+                profile.slug(), profile.name(), profile.shortName(), profile.address(),
+                profile.phone(), profile.whatsapp(), profile.timeZone(), profile.countryCode(),
+                profile.schedule(), profile.branding(), profile.privacyPolicy(),
+                toReminderTimes(view.reminderTimes()));
+    }
+
+    default ReminderTimesResponse toReminderTimes(ReminderTimes times) {
+        if (times == null) {
+            return null;
+        }
+        return new ReminderTimesResponse(format(times.dayBefore()), format(times.sameDay()));
+    }
+
+    default UpdateClinicSettingsUseCase.UpdateClinicSettingsCommand toCommand(
+            UpdateClinicSettingsRequest request) {
+        String phone = request.phone() == null || request.phone().isBlank()
+                ? request.whatsapp()
+                : request.phone();
+        List<UpdateClinicSettingsUseCase.DayCommand> schedule = request.schedule() == null
+                ? List.of()
+                : request.schedule().stream().map(this::toDayCommand).toList();
+        return new UpdateClinicSettingsUseCase.UpdateClinicSettingsCommand(
+                request.name(),
+                request.shortName(),
+                request.address(),
+                phone,
+                request.timeZone(),
+                request.countryCode(),
+                schedule,
+                toBrandingCommand(request.branding()),
+                request.privacyPolicy(),
+                toTimeCommand(request.reminderTimes()));
+    }
+
+    default UpdateClinicSettingsUseCase.DayCommand toDayCommand(
+            UpdateClinicSettingsRequest.ScheduleDayRequest day) {
+        List<UpdateClinicSettingsUseCase.ShiftCommand> shifts = day.shifts() == null
+                ? List.of()
+                : day.shifts().stream()
+                        .map(shift -> new UpdateClinicSettingsUseCase.ShiftCommand(
+                                shift.name(), shift.start(), shift.end()))
+                        .toList();
+        return new UpdateClinicSettingsUseCase.DayCommand(day.dayOfWeek(), shifts);
+    }
+
+    default UpdateClinicSettingsUseCase.BrandingCommand toBrandingCommand(
+            UpdateClinicSettingsRequest.BrandingRequest branding) {
+        if (branding == null) {
+            return null;
+        }
+        return new UpdateClinicSettingsUseCase.BrandingCommand(
+                branding.logoUrl(), branding.logoDarkUrl(),
+                branding.primaryColor(), branding.siteDescription());
+    }
+
+    default UpdateClinicSettingsUseCase.TimeCommand toTimeCommand(
+            UpdateClinicSettingsRequest.ReminderTimesRequest times) {
+        if (times == null) {
+            return null;
+        }
+        return new UpdateClinicSettingsUseCase.TimeCommand(times.dayBefore(), times.sameDay());
+    }
+
+    default ProvisionClinicUseCase.ProvisionClinicCommand toProvisionCommand(
+            CreateClinicRequest request, Long createdBy) {
+        return new ProvisionClinicUseCase.ProvisionClinicCommand(
+                request.slug(),
+                request.name(),
+                request.shortName(),
+                request.timeZone(),
+                request.countryCode(),
+                request.appointmentPrefix(),
+                request.firstAssistant().name(),
+                request.firstAssistant().email(),
+                request.firstAssistant().password(),
+                createdBy);
+    }
+
+    default UpdatePlatformClinicUseCase.UpdatePlatformClinicCommand toUpdateCommand(
+            UpdatePlatformClinicRequest request) {
+        return new UpdatePlatformClinicUseCase.UpdatePlatformClinicCommand(
+                request.active(), request.customDomain());
+    }
+
+    default SaveClinicWhatsAppCredentialsUseCase.SaveClinicWhatsAppCredentialsCommand toWhatsAppCommand(
+            ClinicWhatsAppRequest request, Long createdBy) {
+        return new SaveClinicWhatsAppCredentialsUseCase.SaveClinicWhatsAppCredentialsCommand(
+                request.phoneNumberId(),
+                request.businessNumber(),
+                request.token(),
+                request.reminderTemplate(),
+                request.verificationTemplate(),
+                request.templateLanguage(),
+                createdBy);
+    }
+
+    default PlatformClinicResponse toPlatformResponse(PlatformClinicSummary summary) {
+        return new PlatformClinicResponse(
+                summary.id(), summary.slug(), summary.name(), summary.shortName(),
+                summary.timeZone(), summary.countryCode(), summary.active(), summary.customDomain());
+    }
+
+    default ClinicWhatsAppResponse toWhatsAppResponse(
+            SaveClinicWhatsAppCredentialsUseCase.ClinicWhatsAppCredentialsResult result) {
+        return new ClinicWhatsAppResponse(
+                result.clinicId(), result.phoneNumberId(), result.businessNumber(),
+                result.reminderTemplate(), result.verificationTemplate(),
+                result.templateLanguage(), result.active());
+    }
 
     default String toSlug(ClinicSlug slug) {
         return slug == null ? null : slug.value();

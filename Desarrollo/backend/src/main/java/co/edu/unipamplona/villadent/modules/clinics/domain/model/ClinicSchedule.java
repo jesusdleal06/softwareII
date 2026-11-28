@@ -43,6 +43,11 @@ public record ClinicSchedule(List<ClinicDaySchedule> days) {
         return shiftsOf(dayOfWeek).stream().anyMatch(shift -> shift.contains(start, end));
     }
 
+    /** Hours every clinic gets when the platform provisions it. */
+    public static ClinicSchedule platformDefault() {
+        return villadent();
+    }
+
     public static ClinicSchedule villadent() {
         List<ClinicDaySchedule> week = new ArrayList<>();
         for (int day = 1; day <= 5; day++) {

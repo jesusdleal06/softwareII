@@ -164,8 +164,8 @@ public class SecurityConfig {
                     // on a public path into a 401. The original request was already authorized.
                     .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     .requestMatchers("/api/v1/public/**", "/api/v1/auth/login", "/actuator/health").permitAll()
-                    // TODO(A12): the platform API surface is completed in task A12.
                     .requestMatchers("/api/v1/platform/**").hasRole("PLATAFORMA")
+                    .requestMatchers("/api/v1/clinic/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/reports/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/staff/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/dentists/me/profile", "/api/v1/dentists/me/photo").hasRole("ODONTOLOGO")

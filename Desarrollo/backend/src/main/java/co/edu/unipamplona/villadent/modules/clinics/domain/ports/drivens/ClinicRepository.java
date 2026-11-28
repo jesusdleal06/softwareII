@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicBranding;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSettings;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import java.util.List;
@@ -38,6 +39,9 @@ public interface ClinicRepository {
 
     /** Encrypted WhatsApp credentials of the clinic, when it has a row. */
     Optional<WhatsAppCredentials> findWhatsAppCredentials(Long clinicId);
+
+    /** Replaces the public profile, the schedule and the reminder times of the clinic. */
+    void saveSettings(Long clinicId, ClinicSettings settings);
 
     /** Inserts or replaces the WhatsApp credentials of the clinic. */
     void saveWhatsAppCredentials(Long clinicId, WhatsAppCredentials credentials);
