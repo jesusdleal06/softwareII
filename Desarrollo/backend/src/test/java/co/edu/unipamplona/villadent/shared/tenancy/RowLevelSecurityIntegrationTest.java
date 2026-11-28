@@ -53,11 +53,6 @@ class RowLevelSecurityIntegrationTest {
                               WHERE col.table_schema = 'public'
                                 AND col.table_name = c.relname
                                 AND col.column_name = 'id_clinica')
-                  -- The clinic registry itself is global: its id_clinica is a key,
-                  -- not the tenant of a row, so those tables are not tenant scoped.
-                  AND c.relname NOT IN ('clinicas', 'configuracion_clinica',
-                                        'credenciales_whatsapp', 'dominios_clinica',
-                                        'horarios_clinica')
                 ORDER BY c.relname
                 """,
                 (row, rowNumber) -> new TableSecurity(
