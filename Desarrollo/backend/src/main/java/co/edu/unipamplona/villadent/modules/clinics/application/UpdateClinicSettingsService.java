@@ -135,7 +135,11 @@ public class UpdateClinicSettingsService implements UpdateClinicSettingsUseCase 
 
     private String logoUrl(String value, String maxMessage) {
         String logo = optionalText(value, maxMessage, 500);
-        if (logo != null && !logo.startsWith("https://") && !logo.startsWith("/")) {
+        boolean siteRelative = logo != null
+                && logo.startsWith("/")
+                && !logo.startsWith("//")
+                && !logo.startsWith("/\\");
+        if (logo != null && !logo.startsWith("https://") && !siteRelative) {
             throw invalid("El logo debe ser una URL https o una ruta del sitio.");
         }
         return logo;

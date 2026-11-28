@@ -33,6 +33,7 @@ public record CreateClinicRequest(
 
     public record FirstAssistantRequest(
             @NotBlank(message = "El nombre del auxiliar es obligatorio.")
+            @Size(max = 255, message = "El nombre del auxiliar no puede superar 255 caracteres.")
             String name,
             @NotBlank(message = "El correo del auxiliar es obligatorio.")
             @Size(max = 255, message = "El correo del auxiliar no puede superar 255 caracteres.")

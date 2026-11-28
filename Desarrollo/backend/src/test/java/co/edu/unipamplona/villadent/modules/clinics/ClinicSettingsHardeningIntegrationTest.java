@@ -171,4 +171,13 @@ class ClinicSettingsHardeningIntegrationTest {
         putSettings(body("+57 300 0000000", "+57 311 1111111", dayWithShifts(ONE_SHIFT),
                 "{\"primaryColor\":\"#123456\"}", tooLong));
     }
+
+    @Test
+    @DisplayName("Protocol-relative logos are a bad request")
+    void protocolRelativeLogosAreRejected() throws Exception {
+        putSettings(body("+57 300 0000000", "+57 311 1111111", dayWithShifts(ONE_SHIFT),
+                "{\"logoUrl\":\"//evil.example/logo.png\",\"primaryColor\":\"#123456\"}", "Política"));
+        putSettings(body("+57 300 0000000", "+57 311 1111111", dayWithShifts(ONE_SHIFT),
+                "{\"logoDarkUrl\":\"/\\\\evil.example/logo.png\",\"primaryColor\":\"#123456\"}", "Política"));
+    }
 }

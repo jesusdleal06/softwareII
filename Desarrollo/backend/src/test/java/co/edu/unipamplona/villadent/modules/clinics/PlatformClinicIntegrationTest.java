@@ -155,4 +155,31 @@ class PlatformClinicIntegrationTest {
         mockMvc.perform(get("/api/v1/platform/clinics"))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    @DisplayName("A first assistant name longer than the column is a bad request, not a server error")
+    void aTooLongFirstAssistantNameIsABadRequest() throws Exception {
+        mockMvc.perform(post("/api/v1/platform/clinics")
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(platformToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "slug": "nombre-largo-%s",
+                                  "name": "Clínica Nombre Largo",
+                                  "shortName": "Larga",
+                                  "timeZone": "America/Bogota",
+                                  "countryCode": "57",
+                                  "appointmentPrefix": "NL",
+                                  "firstAssistant": {
+                                    "name": "%s",
+                                    "email": "largo-%s@villadent.co",
+                                    "password": "clave-segura"
+                                  }
+                                }
+                                """.formatted(UUID.randomUUID().toString().substring(0, 8),
+                                "a".repeat(256), UUID.randomUUID())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.detail").value("El nombre del auxiliar no puede superar 255 caracteres."));
+    }
 }
