@@ -222,6 +222,15 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             if (byDomain.isPresent()) {
                 return byDomain;
             }
+            if (host.endsWith(".localhost")) {
+                // demo.localhost resolves the demo clinic, like login already does.
+                String label = firstLabel(host);
+                return label == null ? Optional.empty() : findClinicBySlug.findBySlug(label);
+            }
+            if (findClinicBySlug.isRegisteredDomain(host)) {
+                // A registered domain that is unverified or belongs to an inactive clinic is a 404.
+                return Optional.empty();
+            }
             if (isPlatformSubdomain(host)) {
                 // {slug}.{platform-domain}: an unknown label is a 404, never the default.
                 String label = firstLabel(host);

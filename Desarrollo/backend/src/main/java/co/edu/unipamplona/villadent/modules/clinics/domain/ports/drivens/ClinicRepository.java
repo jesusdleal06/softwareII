@@ -14,6 +14,9 @@ public interface ClinicRepository {
 
     List<String> findVerifiedDomains();
 
+    /** True when the domain belongs to a clinic, whether verified, unverified or inactive. */
+    boolean isRegisteredDomain(String domain);
+
     Optional<Clinic> findById(Long id);
 
     ClinicSchedule findSchedule(Long clinicId);

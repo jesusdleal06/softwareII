@@ -11,4 +11,9 @@ public interface FindClinicBySlugUseCase {
     Optional<Clinic> findBySlug(String slug);
 
     Optional<Clinic> findByDomain(String domain);
+
+    /**
+     * Tells whether the domain is registered for some clinic, verified or not, active or not.
+     */
+    boolean isRegisteredDomain(String domain);
 }
