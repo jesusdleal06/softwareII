@@ -97,6 +97,27 @@ Después hay que definir las variables de entorno del despliegue:
 | `PLATFORM_DB_USER` / `PLATFORM_DB_PASSWORD` | Rol `agendapro_platform` |
 | `FLYWAY_URL` / `PLATFORM_DB_URL` | Opcionales; por defecto toman `DB_URL` |
 
+### Configuración por entorno
+
+| Variable | Propiedad | Uso |
+| --- | --- | --- |
+| `APP_CREDENTIALS_KEY` | `app.credentials-key` | Clave AES-GCM con la que se cifran las credenciales de WhatsApp por clínica. Sin ella la API arranca, pero leer o guardar credenciales falla nombrando la variable. Cada entorno usa su propio valor aleatorio largo. |
+| `APP_PLATFORM_DOMAIN` | `app.platform.domain` | Dominio de plataforma (por defecto `agendapro.co`): host del panel y sufijo de los hosts `{slug}.{dominio}` de cada clínica. También alimenta los orígenes CORS. |
+| `APP_PLATFORM_ADMIN_DOMAIN` | `app.platform.admin-domain` | Host donde entra el administrador de plataforma (por defecto `admin.{dominio}`). |
+| `APP_DEFAULT_CLINIC_SLUG` | `app.tenancy.default-slug` | Clínica que resuelve una petición pública sin `X-Clinic-Slug` y con un `Host` desconocido (reescritura de Vercel, `api:8080` en e2e). **Debe quedar vacío antes de que una segunda clínica entre en producción**: si no, esas peticiones seguirían cayendo en Villadent. |
+| `APP_MANAGE_LINK_BASE` | `app.manage-link-base` | Solo para desarrollo y e2e: fuerza la base del enlace de gestión hacia el frontend local. En producción se deja vacío y el enlace usa el host de la clínica (su dominio verificado o `{slug}.{dominio de plataforma}`). |
+| `DB_URL` / `DB_USER` / `DB_PASSWORD` | `spring.datasource.*` | Pool de la aplicación (`agendapro_app`), con RLS. |
+| `PLATFORM_DB_URL` / `PLATFORM_DB_USER` / `PLATFORM_DB_PASSWORD` | `spring.datasource.platform.*` | Pool de plataforma (`agendapro_platform`, `BYPASSRLS`): provisión de clínicas, login de plataforma y las consultas que no pueden filtrarse por clínica. |
+| `APP_WHATSAPP_API_URL` | `app.whatsapp.api-url` | Base de la API de Meta. |
+| `APP_WHATSAPP_APP_SECRET`, `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | `app.whatsapp.*` | Firma y verificación del webhook. |
+| `APP_WHATSAPP_VERIFICATION_TEMPLATE_NAME` | `app.whatsapp.verification-template-name` | Plantilla de verificación de celular. |
+
+**Bootstrap del personal** (solo la primera vez, con `app.bootstrap-admin.enabled=true`): `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` crean el primer auxiliar de la clínica 1; `BOOTSTRAP_PLATFORM_EMAIL`, `BOOTSTRAP_PLATFORM_PASSWORD` y `BOOTSTRAP_PLATFORM_NAME` crean el administrador de plataforma. Después se dejan vacías: las clínicas nuevas y sus primeros auxiliares se crean desde `POST /api/v1/platform/clinics`.
+
+**Perfil `demo`**: con `APP_CREDENTIALS_KEY` y `app.demo.whatsapp-token` (por ejemplo `APP_DEMO_WHATSAPP_TOKEN`) el sembrado crea credenciales falsas de WhatsApp para la clínica `demo`. Son datos ficticios; sin token no se crea ninguna credencial.
+
+**Propiedades reemplazadas (especificación §5.8).** El token, `phone-number-id`, `business-number` y las plantillas de `app.whatsapp.*` ya **no** son la fuente de verdad: viven cifrados en `credenciales_whatsapp` y solo se leen una vez, al migrar la clínica 1 (`LegacyWhatsAppCredentialsMigrator`). `app.manage-link-base` pasó de ser obligatorio a una sobreescritura de desarrollo, y `app.cors.allowed-origin` se reemplazó por `app.platform.domain` más los dominios verificados de `dominios_clinica`. No se eliminan todavía del todo porque los remitentes y el webhook siguen leyendo `app.whatsapp.api-url`, `app-secret`, `webhook-verify-token` y `verification-template-name` (tarea B6).
+
 ### Alternativa: la aplicación en tu máquina
 
 Si prefieres no esperar la descarga inicial dentro del contenedor, levanta solo la base y compila con tu propio JDK:
@@ -216,6 +237,20 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 | `GET/POST/PATCH` | `/api/v1/patients/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |
 | `GET` | `/api/v1/reports?from=&to=&dentistId=` | `AUXILIAR`; reporte consolidado por rango de fechas y odontólogo opcional |
 | `GET` | `/api/v1/reports/export?from=&to=&dentistId=` | `AUXILIAR`; descarga el mismo reporte en CSV |
+
+### API de clínica y de plataforma (§6.0)
+
+El frontend debe enviar `X-Clinic-Slug` en todas las peticiones (o entrar por el host de la clínica).
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/public/clinic` | Público | Perfil público de la clínica resuelta por `Host` o `X-Clinic-Slug`; nunca devuelve credenciales. Clínica desconocida o inactiva: `404` con `code=clinic_not_found`. |
+| `GET` | `/api/v1/clinic/settings` | `AUXILIAR` | Perfil público de **su propia** clínica más `reminderTimes {dayBefore, sameDay}`. |
+| `PUT` | `/api/v1/clinic/settings` | `AUXILIAR` | Actualiza perfil, `schedule`, `branding`, `privacyPolicy` y `reminderTimes`. El `slug` y el prefijo de cita no se editan aquí; cambiar el horario no borra citas. Entradas inválidas: `400` con mensaje en español. |
+| `GET` | `/api/v1/platform/clinics` | `PLATAFORMA` | Lista de clínicas (`id`, `slug`, `name`, `shortName`, `timeZone`, `countryCode`, `active`, `customDomain`). |
+| `POST` | `/api/v1/platform/clinics` | `PLATAFORMA` | `201`; crea la clínica, su configuración, su horario por defecto y el primer auxiliar en una sola transacción. `409 CLINIC_SLUG_TAKEN` si el `slug` ya existe. Un rol de clínica recibe `403`; sin sesión, `401`. |
+| `PATCH` | `/api/v1/platform/clinics/{id}` | `PLATAFORMA` | Acepta exactamente uno de `{active}` o `{customDomain}`. No hay borrado físico. |
+| `PUT` | `/api/v1/platform/clinics/{id}/whatsapp` | `PLATAFORMA` | `{phoneNumberId, businessNumber, token, reminderTemplate, verificationTemplate?, templateLanguage}`; cifra el token, invalida la caché de la clínica y **nunca** devuelve el token. |
 
 ---
 
