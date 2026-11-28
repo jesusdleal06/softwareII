@@ -136,17 +136,32 @@ class TenantIsolationIntegrationTest {
     @DisplayName("CP-RF14-07: an appointment linking clinic A's patient with clinic B's dentist is rejected")
     void crossClinicAppointmentIsRejected() {
         long dentistB = dentist(clinicB, "Dentista B");
-        long procedureB = procedureOf(clinicB, dentistB);
+        long procedureA = TenantTestSupport.createProcedure(
+                db, 1L, "Limpieza A " + UUID.randomUUID(), 30);
         long patientA = TenantTestSupport.createPatient(
                 db, 1L, "Paciente A", TenantTestSupport.uniquePhone());
+        // Must fit VARCHAR(20) so the rejection comes from the cross-clinic FK,
+        // not from the code column length.
+        String code = "CR-" + UUID.randomUUID().toString().substring(0, 8);
 
         assertThatThrownBy(() -> db.update("""
                 INSERT INTO citas (codigo, id_paciente, id_odontologo, id_procedimiento, fecha, hora,
                                    duracion_min, estado, origen, id_clinica)
                 VALUES (?, ?, ?, ?, ?, ?, 30, 'PENDIENTE', 'MANUAL', 1)
-                """, "CROSS-" + UUID.randomUUID(), patientA, dentistB, procedureB,
-                workingDay(), LocalTime.of(9, 0)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                """, code, patientA, dentistB, procedureA, workingDay(), LocalTime.of(9, 0)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .satisfies(exception -> assertThat(messagesOf(exception))
+                        .anyMatch(message -> message.contains("citas_clinica_odontologo_fk")));
+    }
+
+    private static List<String> messagesOf(Throwable throwable) {
+        List<String> messages = new java.util.ArrayList<>();
+        for (Throwable current = throwable; current != null; current = current.getCause()) {
+            if (current.getMessage() != null) {
+                messages.add(current.getMessage());
+            }
+        }
+        return messages;
     }
 
     @Test
