@@ -49,11 +49,13 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
         try {
+            TenantContext.beginRequest();
             if (resolve(request, response)) {
                 chain.doFilter(request, response);
             }
         } finally {
             TenantContext.clear();
+            TenantContext.endRequest();
         }
     }
 
@@ -66,15 +68,20 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
                 return true;
             }
             Long jwtClinicId = clinicClaim(jwt.get());
-            Optional<Clinic> headerClinic = clinicFromSlugHeader(request);
-            if (headerClinic.isPresent()) {
-                Clinic clinic = headerClinic.get();
-                if (jwtClinicId != null && !jwtClinicId.equals(clinic.id())) {
-                    writeProblem(response, 403, "forbidden", "No puedes acceder a otra clínica.");
-                    return false;
+            String slug = request.getHeader(CLINIC_SLUG_HEADER);
+            if (slug != null && !slug.isBlank()) {
+                Optional<Clinic> headerClinic = clinicFromSlugHeader(request);
+                if (headerClinic.isEmpty() || jwtClinicId == null
+                        || !jwtClinicId.equals(headerClinic.get().id())) {
+                    return forbidden(response);
                 }
-                TenantContext.set(clinic.id());
+                TenantContext.set(headerClinic.get().id());
                 return true;
+            }
+            Optional<Clinic> hostClinic = clinicFromHost(request);
+            if (hostClinic.isPresent() && jwtClinicId != null
+                    && !jwtClinicId.equals(hostClinic.get().id())) {
+                return forbidden(response);
             }
             TenantContext.set(jwtClinicId);
             return true;
@@ -105,16 +112,32 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             // An explicit, unknown slug is a 404; it never falls back to the default clinic.
             return clinicFromSlugHeader(request);
         }
+        if (normalizedHost(request.getHeader(HttpHeaders.HOST)) != null) {
+            // A public host that resolves to no clinic is a 404, never the default clinic.
+            return clinicFromHost(request);
+        }
+        return findClinicBySlug.findBySlug(DEFAULT_CLINIC_SLUG);
+    }
+
+    /**
+     * Resolves a known clinic from the request Host (verified domain or
+     * {@code {slug}.{platform-domain}}). An unknown host yields empty.
+     */
+    private Optional<Clinic> clinicFromHost(HttpServletRequest request) {
         String host = normalizedHost(request.getHeader(HttpHeaders.HOST));
-        if (host != null) {
+        if (host == null) {
+            return Optional.empty();
+        }
+        try {
             Optional<Clinic> byDomain = findClinicBySlug.findByDomain(host);
             if (byDomain.isPresent()) {
                 return byDomain;
             }
             String label = firstLabel(host);
             return label == null ? Optional.empty() : findClinicBySlug.findBySlug(label);
+        } catch (RuntimeException invalidHost) {
+            return Optional.empty();
         }
-        return findClinicBySlug.findBySlug(DEFAULT_CLINIC_SLUG);
     }
 
     private String firstLabel(String host) {
@@ -160,6 +183,11 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     private Long clinicClaim(Jwt jwt) {
         Object claim = jwt.getClaim("clinicId");
         return claim instanceof Number number ? number.longValue() : null;
+    }
+
+    private boolean forbidden(HttpServletResponse response) throws IOException {
+        writeProblem(response, 403, "forbidden", "No puedes acceder a otra clínica.");
+        return false;
     }
 
     private void writeProblem(HttpServletResponse response, int status, String code, String detail)

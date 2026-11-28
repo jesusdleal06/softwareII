@@ -134,7 +134,7 @@ class UserAuthIntegrationTest {
         String email = uniqueEmail("bcrypt");
         createUser(email, "clave-segura", Role.AUXILIAR);
 
-        User saved = users.findByEmail(email).orElseThrow();
+        User saved = users.findByClinicAndEmail(1L, email).orElseThrow();
 
         assertThat(saved.passwordHash()).startsWith("$2");
         assertThat(saved.passwordHash()).isNotEqualTo("clave-segura");

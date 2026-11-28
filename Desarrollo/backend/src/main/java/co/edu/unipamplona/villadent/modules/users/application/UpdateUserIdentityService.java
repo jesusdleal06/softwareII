@@ -22,7 +22,10 @@ public class UpdateUserIdentityService implements UpdateUserIdentityUseCase {
         User user = users.findById(id)
                 .orElseThrow(() -> new NotFoundException("No se encontró el usuario."));
         String email = User.normalizeEmail(command.email());
-        users.findByEmail(email)
+        java.util.Optional<User> duplicate = user.clinicId() == null
+                ? users.findByEmail(email)
+                : users.findByClinicAndEmail(user.clinicId(), email);
+        duplicate
                 .filter(found -> !found.id().equals(id))
                 .ifPresent(found -> {
                     throw new EmailAlreadyExistsException();

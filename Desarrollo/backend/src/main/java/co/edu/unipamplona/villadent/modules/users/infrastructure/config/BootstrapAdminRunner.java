@@ -52,7 +52,7 @@ public class BootstrapAdminRunner implements ApplicationRunner {
             log.info("Bootstrap admin skipped: an active AUXILIAR account already exists.");
             return;
         }
-        if (users.findByEmail(settings.email()).isPresent()) {
+        if (users.findByClinicAndEmail(DEFAULT_CLINIC_ID, settings.email()).isPresent()) {
             log.warn("Bootstrap admin skipped: a user with that email already exists; its password was not changed.");
             return;
         }

@@ -1,13 +1,19 @@
 package co.edu.unipamplona.villadent.modules.users.infrastructure.persistence;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserJpaRepository extends JpaRepository<UserJpaEntity, Long> {
 
-    Optional<UserJpaEntity> findByEmailIgnoreCase(String email);
+    /** Platform accounts only ({@code id_clinica IS NULL}). */
+    Optional<UserJpaEntity> findByClinicIdIsNullAndEmailIgnoreCase(String email);
 
     Optional<UserJpaEntity> findByClinicIdAndEmailIgnoreCase(Long clinicId, String email);
+
+    Optional<UserJpaEntity> findByIdAndClinicId(Long id, Long clinicId);
+
+    List<UserJpaEntity> findAllByClinicId(Long clinicId);
 
     boolean existsByRoleIdAndActiveTrue(Long roleId);
 }

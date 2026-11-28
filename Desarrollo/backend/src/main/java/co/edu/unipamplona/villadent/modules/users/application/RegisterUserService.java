@@ -22,7 +22,7 @@ public class RegisterUserService implements RegisterUserUseCase {
     @Transactional
     public UserSummary register(RegisterUserCommand command) {
         String email = User.normalizeEmail(command.email());
-        if (users.findByEmail(email).isPresent()) {
+        if (users.existsByClinicAndEmail(email)) {
             throw new EmailAlreadyExistsException();
         }
         User user = User.create(

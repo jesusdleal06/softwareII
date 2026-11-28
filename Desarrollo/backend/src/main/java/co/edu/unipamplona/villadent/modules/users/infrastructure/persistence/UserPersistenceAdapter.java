@@ -26,7 +26,8 @@ public class UserPersistenceAdapter implements UserRepository {
 
     @Override
     public Optional<User> findByEmail(String email) {
-        return users.findByEmailIgnoreCase(email).map(this::toDomain);
+        // Platform login only: a clinic email never resolves outside its clinic (AD4).
+        return users.findByClinicIdIsNullAndEmailIgnoreCase(email).map(this::toDomain);
     }
 
     @Override
@@ -35,13 +36,39 @@ public class UserPersistenceAdapter implements UserRepository {
     }
 
     @Override
+    public boolean existsByClinicAndEmail(String email) {
+        Long clinicId = scopedClinicId();
+        return clinicId != null
+                && users.findByClinicIdAndEmailIgnoreCase(clinicId, email).isPresent();
+    }
+
+    @Override
     public Optional<User> findById(Long id) {
-        return users.findById(id).map(this::toDomain);
+        Long clinicId = scopedClinicId();
+        return clinicId == null
+                ? Optional.empty()
+                : users.findByIdAndClinicId(id, clinicId).map(this::toDomain);
     }
 
     @Override
     public List<User> findAll() {
-        return users.findAll().stream().map(this::toDomain).toList();
+        Long clinicId = scopedClinicId();
+        return clinicId == null
+                ? List.of()
+                : users.findAllByClinicId(clinicId).stream().map(this::toDomain).toList();
+    }
+
+    /**
+     * The clinic that scopes user queries. Inside an HTTP request it must come
+     * from {@link TenantContext} (empty means fail closed); background work with
+     * no request keeps the default clinic until it selects one explicitly.
+     */
+    private Long scopedClinicId() {
+        Optional<Long> current = TenantContext.currentClinicId();
+        if (current.isPresent()) {
+            return current.get();
+        }
+        return TenantContext.isRequestScoped() ? null : TenantContext.DEFAULT_CLINIC_ID;
     }
 
     @Override
@@ -76,7 +103,7 @@ public class UserPersistenceAdapter implements UserRepository {
         if (user.role() == Role.PLATAFORMA) {
             return null;
         }
-        return TenantContext.currentClinicId().orElse(TenantContext.DEFAULT_CLINIC_ID);
+        return scopedClinicId();
     }
 
     private Long roleId(Role role) {

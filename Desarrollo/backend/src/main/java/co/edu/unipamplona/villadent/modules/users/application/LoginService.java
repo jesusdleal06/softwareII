@@ -1,7 +1,6 @@
 package co.edu.unipamplona.villadent.modules.users.application;
 
 import co.edu.unipamplona.villadent.modules.users.domain.error.InvalidCredentialsException;
-import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.IssuedToken;
@@ -26,16 +25,15 @@ public class LoginService implements LoginUseCase {
     }
 
     /**
-     * With a clinic, the account is looked up inside that clinic first. Platform
-     * accounts (no clinic) keep working through the global lookup.
+     * With a clinic, the account is looked up only inside that clinic because the
+     * email is unique per clinic. Without one, only platform accounts (no clinic)
+     * can log in. An email from another clinic is simply unknown here.
      */
     private java.util.Optional<User> resolveUser(LoginCommand command) {
         if (command.clinicId() == null) {
             return users.findByEmail(command.email());
         }
-        return users.findByClinicAndEmail(command.clinicId(), command.email())
-                .or(() -> users.findByEmail(command.email())
-                        .filter(user -> user.clinicId() == null || user.role() == Role.PLATAFORMA));
+        return users.findByClinicAndEmail(command.clinicId(), command.email());
     }
 
     @Override

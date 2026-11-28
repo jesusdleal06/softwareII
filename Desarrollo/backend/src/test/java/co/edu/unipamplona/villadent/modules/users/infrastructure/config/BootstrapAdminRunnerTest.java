@@ -41,7 +41,7 @@ class BootstrapAdminRunnerTest {
     @DisplayName("Bootstrap creates the first AUXILIAR when none is active")
     void createsTheFirstAdmin() {
         when(users.existsActiveByRole(Role.AUXILIAR)).thenReturn(false);
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.empty());
+        when(users.findByClinicAndEmail(1L, EMAIL)).thenReturn(Optional.empty());
         when(passwordHasher.hash(PASSWORD)).thenReturn("hash");
         when(users.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -65,7 +65,7 @@ class BootstrapAdminRunnerTest {
     @DisplayName("Bootstrap never changes the password of an existing email")
     void doesNotChangeAnExistingPassword() {
         when(users.existsActiveByRole(Role.AUXILIAR)).thenReturn(false);
-        when(users.findByEmail(EMAIL)).thenReturn(Optional.of(
+        when(users.findByClinicAndEmail(1L, EMAIL)).thenReturn(Optional.of(
                 new User(1L, "Ana", EMAIL, "old-hash", Role.AUXILIAR, false)));
 
         runner(new BootstrapAdminSettings(true, EMAIL, PASSWORD, "Administradora")).run(arguments);
