@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.dentists.infrastructure.config;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicScheduleUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.application.AddScheduleService;
 import co.edu.unipamplona.villadent.modules.dentists.application.DentistProfileService;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.ImageStorage;
@@ -31,6 +32,9 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class DentistConfig {
+
+    // TODO(A6): resolve the clinic from the tenant context instead of a fixed id.
+    private static final long DEFAULT_CLINIC_ID = 1L;
 
     @Bean
     public DentistProfileService dentistProfileService(DentistRepository dentists, ImageStorage images) {
@@ -78,8 +82,9 @@ public class DentistConfig {
     @Bean
     public AddScheduleUseCase addScheduleUseCase(
             DentistRepository dentists,
-            ScheduleRepository schedules) {
-        return new AddScheduleService(dentists, schedules);
+            ScheduleRepository schedules,
+            GetClinicScheduleUseCase clinicSchedules) {
+        return new AddScheduleService(dentists, schedules, clinicSchedules, DEFAULT_CLINIC_ID);
     }
 
     @Bean
@@ -90,7 +95,9 @@ public class DentistConfig {
     }
 
     @Bean
-    public SetScheduleActiveUseCase setScheduleActiveUseCase(ScheduleRepository schedules) {
-        return new SetScheduleActiveService(schedules);
+    public SetScheduleActiveUseCase setScheduleActiveUseCase(
+            ScheduleRepository schedules,
+            GetClinicScheduleUseCase clinicSchedules) {
+        return new SetScheduleActiveService(schedules, clinicSchedules, DEFAULT_CLINIC_ID);
     }
 }
