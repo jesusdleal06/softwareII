@@ -362,10 +362,11 @@ class ReportIntegrationTest {
         pdf(date.plusDays(1), date.plusDays(2), selected.id(), token);
         assertThat(storage.files).hasSize(before + 2);
         jdbc.update("""
-                INSERT INTO reportes_generados (desde, hasta, id_usuario, generado_en, cloudinary_public_id)
+                INSERT INTO reportes_generados
+                    (desde, hasta, id_usuario, generado_en, cloudinary_public_id, id_clinica)
                 SELECT DATE '2024-01-01', DATE '2024-01-01', recent.id_usuario,
-                       TIMESTAMPTZ '2024-01-01 00:00:00+00', 'older-test-report-' || fixture.n
-                FROM (SELECT id_usuario FROM reportes_generados WHERE desde = ?) recent
+                       TIMESTAMPTZ '2024-01-01 00:00:00+00', 'older-test-report-' || fixture.n, recent.id_clinica
+                FROM (SELECT id_usuario, id_clinica FROM reportes_generados WHERE desde = ?) recent
                 CROSS JOIN generate_series(1, 51) fixture(n)
                 """, date);
         mockMvc.perform(get("/api/v1/reports/history").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))

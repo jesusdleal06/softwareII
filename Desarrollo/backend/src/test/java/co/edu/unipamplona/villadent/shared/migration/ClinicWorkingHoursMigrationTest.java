@@ -90,22 +90,30 @@ class ClinicWorkingHoursMigrationTest {
 
     private long insertDentist(String name) {
         return jdbc.queryForObject("""
-                insert into odontologos (nombre, especialidad, activo)
-                values (?, 'Odontología general', true)
+                insert into odontologos (nombre, especialidad, activo, id_clinica)
+                values (?, 'Odontología general', true, 1)
                 returning id_odontologo
                 """, Long.class, name);
     }
 
     private void runMigration() throws Exception {
-        try (Connection connection = dataSource.getConnection()) {
-            ScriptUtils.executeSqlScript(connection, MIGRATION);
+        // V7 predates the tenant column; replay it with the default clinic so its
+        // historical INSERTs remain valid against the migrated schema.
+        jdbc.execute("ALTER TABLE horarios_odontologo ALTER COLUMN id_clinica SET DEFAULT 1");
+        try {
+            try (Connection connection = dataSource.getConnection()) {
+                ScriptUtils.executeSqlScript(connection, MIGRATION);
+            }
+        } finally {
+            jdbc.execute("ALTER TABLE horarios_odontologo ALTER COLUMN id_clinica DROP DEFAULT");
         }
     }
 
     private void insertShift(long dentistId, int dayOfWeek, String start, String end, boolean active) {
         jdbc.update("""
-                insert into horarios_odontologo (id_odontologo, dia_semana, hora_inicio, hora_fin, activo)
-                values (?, ?, ?, ?, ?)
+                insert into horarios_odontologo
+                    (id_odontologo, dia_semana, hora_inicio, hora_fin, activo, id_clinica)
+                values (?, ?, ?, ?, ?, 1)
                 """, dentistId, dayOfWeek, LocalTime.parse(start), LocalTime.parse(end), active);
     }
 
