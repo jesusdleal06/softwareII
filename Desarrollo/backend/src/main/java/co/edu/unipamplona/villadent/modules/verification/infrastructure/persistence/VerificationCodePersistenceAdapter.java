@@ -40,7 +40,8 @@ public class VerificationCodePersistenceAdapter implements VerificationCodeRepos
 
     @Override
     public long countByClientIpSince(String clientIp, Instant since) {
-        return codes.countByClientIpAndCreatedAtGreaterThanEqual(clientIp, since);
+        // Global across clinics on purpose (spec section 8.6); see the repository TODO(A8).
+        return codes.countByClientIpAcrossClinics(clientIp, since);
     }
 
     @Override
