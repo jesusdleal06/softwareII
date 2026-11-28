@@ -120,3 +120,20 @@ CREATE POLICY dominios_clinica_read ON dominios_clinica FOR SELECT USING (true);
 CREATE POLICY dominios_clinica_tenant ON dominios_clinica
     USING (id_clinica = NULLIF(current_setting('app.clinic_id', true), '')::bigint)
     WITH CHECK (id_clinica = NULLIF(current_setting('app.clinic_id', true), '')::bigint);
+
+-- The application role must never write the migration ledger or the role
+-- catalog; both belong to the migration/owner path. Guarded so a database
+-- migrated before the roles exist still applies this migration (the operation
+-- script revokes again after it creates them).
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agendapro_app') THEN
+        IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
+            EXECUTE 'REVOKE INSERT, UPDATE, DELETE ON public.flyway_schema_history FROM agendapro_app';
+        END IF;
+        IF to_regclass('public.roles') IS NOT NULL THEN
+            EXECUTE 'REVOKE INSERT, UPDATE, DELETE ON public.roles FROM agendapro_app';
+        END IF;
+    END IF;
+END
+$$;
