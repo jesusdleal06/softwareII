@@ -25,6 +25,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import co.edu.unipamplona.villadent.support.ClinicOneTenantExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +48,7 @@ import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
         "app.reminders.scheduler.enabled=false"
 })
 @AutoConfigureMockMvc
+@ExtendWith(ClinicOneTenantExtension.class)
 class E2eManageLinkIntegrationTest {
 
     private static final LocalDate MONDAY = LocalDate.of(2026, 10, 26);

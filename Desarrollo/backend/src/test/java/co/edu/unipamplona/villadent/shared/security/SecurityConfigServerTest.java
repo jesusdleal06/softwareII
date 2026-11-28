@@ -11,6 +11,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
+import co.edu.unipamplona.villadent.support.ClinicOneTenantExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +29,7 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "app.bootstrap-admin.enabled=false")
+@ExtendWith(ClinicOneTenantExtension.class)
 class SecurityConfigServerTest {
 
     private final HttpClient client = HttpClient.newHttpClient();

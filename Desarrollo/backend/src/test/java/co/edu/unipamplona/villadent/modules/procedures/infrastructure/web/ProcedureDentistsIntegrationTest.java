@@ -20,6 +20,8 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepos
 import com.jayway.jsonpath.JsonPath;
 import java.util.List;
 import java.util.UUID;
+import co.edu.unipamplona.villadent.support.ClinicOneTenantExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +35,7 @@ import org.springframework.test.web.servlet.MvcResult;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "app.bootstrap-admin.enabled=false")
 @AutoConfigureMockMvc
+@ExtendWith(ClinicOneTenantExtension.class)
 class ProcedureDentistsIntegrationTest {
 
     private static final String PASSWORD = "clave-segura";
