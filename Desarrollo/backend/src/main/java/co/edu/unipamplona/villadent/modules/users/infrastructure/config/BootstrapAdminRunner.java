@@ -4,12 +4,13 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Component
 public class BootstrapAdminRunner implements ApplicationRunner {
@@ -21,25 +22,32 @@ public class BootstrapAdminRunner implements ApplicationRunner {
     private final BootstrapAdminSettings settings;
     private final UserRepository users;
     private final PasswordHasher passwordHasher;
+    private final TransactionOperations transactions;
 
     public BootstrapAdminRunner(
             BootstrapAdminSettings settings,
             UserRepository users,
-            PasswordHasher passwordHasher) {
+            PasswordHasher passwordHasher,
+            TransactionOperations transactions) {
         this.settings = settings;
         this.users = users;
         this.passwordHasher = passwordHasher;
+        this.transactions = transactions;
     }
 
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
         if (!settings.enabled()) {
             log.info("Bootstrap admin disabled; no account was created.");
             return;
         }
-        createClinicAdmin();
-        createPlatformAdmin();
+        // The clinic must be selected before the transaction begins: the row-level
+        // security policies reject clinic rows written without a tenant, including
+        // on restarts of installations that keep BOOTSTRAP_ADMIN_* configured.
+        TenantContext.runWith(DEFAULT_CLINIC_ID, () -> transactions.executeWithoutResult(status -> {
+            createClinicAdmin();
+            createPlatformAdmin();
+        }));
     }
 
     private void createClinicAdmin() {

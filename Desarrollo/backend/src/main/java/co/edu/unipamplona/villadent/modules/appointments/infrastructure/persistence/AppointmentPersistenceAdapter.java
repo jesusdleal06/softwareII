@@ -4,6 +4,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointmen
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentStatus;
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.SlotTakenException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.sql.SQLException;
@@ -77,7 +78,21 @@ public class AppointmentPersistenceAdapter implements AppointmentRepository {
 
     @Override
     public String nextCode() {
-        return "VD-%04d".formatted(appointments.nextCodeSequence());
+        // The counter lives in the clinic row, so one UPDATE per booking serialises
+        // the increment of that clinic only and never hands out the same code twice.
+        Long clinicId = TenantContext.requireClinicId();
+        String code = (String) entityManager.createNativeQuery("""
+                UPDATE clinicas
+                   SET siguiente_cita = siguiente_cita + 1
+                 WHERE id_clinica = :clinicId
+             RETURNING prefijo_cita || '-' || lpad(
+                 (siguiente_cita - 1)::text,
+                 GREATEST(4, length((siguiente_cita - 1)::text)),
+                 '0')
+                """)
+                .setParameter("clinicId", clinicId)
+                .getSingleResult();
+        return code;
     }
 
     @Override

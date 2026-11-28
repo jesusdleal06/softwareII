@@ -3,6 +3,9 @@ package co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicBranding;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSettings;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,11 +17,32 @@ public interface ClinicRepository {
 
     List<String> findVerifiedDomains();
 
+    /** True when the domain belongs to a clinic, whether verified, unverified or inactive. */
+    boolean isRegisteredDomain(String domain);
+
     Optional<Clinic> findById(Long id);
+
+    /** Every active clinic, for background work that must run per clinic. */
+    List<Clinic> findAllActive();
 
     ClinicSchedule findSchedule(Long clinicId);
 
     ClinicBranding findBranding(Long clinicId);
 
     String findPrivacyPolicy(Long clinicId);
+
+    /** Configured reminder times, or the platform defaults when the clinic has none. */
+    ReminderTimes findReminderTimes(Long clinicId);
+
+    /** First verified domain of the clinic, used as its primary public host. */
+    Optional<String> findPrimaryDomain(Long clinicId);
+
+    /** Encrypted WhatsApp credentials of the clinic, when it has a row. */
+    Optional<WhatsAppCredentials> findWhatsAppCredentials(Long clinicId);
+
+    /** Replaces the public profile, the schedule and the reminder times of the clinic. */
+    void saveSettings(Long clinicId, ClinicSettings settings);
+
+    /** Inserts or replaces the WhatsApp credentials of the clinic. */
+    void saveWhatsAppCredentials(Long clinicId, WhatsAppCredentials credentials);
 }

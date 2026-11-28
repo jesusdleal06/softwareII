@@ -7,6 +7,7 @@ public record Clinic(
         String shortName,
         String address,
         String phone,
+        String whatsapp,
         String timeZone,
         String countryCode,
         boolean active) {

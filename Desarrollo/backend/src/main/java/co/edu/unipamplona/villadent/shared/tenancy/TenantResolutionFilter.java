@@ -8,6 +8,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.http.HttpHeaders;
@@ -43,16 +45,34 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
      * {@code X-Clinic-Slug}; the fallback exists only until that deploy lands.
      */
     private final String defaultClinicSlug;
+    private final List<String> reservedHosts;
 
     public TenantResolutionFilter(
             FindClinicBySlugUseCase findClinicBySlug,
             String platformDomain,
             String platformAdminDomain,
-            String defaultClinicSlug) {
+            String defaultClinicSlug,
+            String reservedHosts) {
         this.findClinicBySlug = findClinicBySlug;
         this.platformDomain = platformDomain;
         this.platformAdminDomain = platformAdminDomain;
         this.defaultClinicSlug = normalizeSlug(defaultClinicSlug);
+        this.reservedHosts = Arrays.stream(reservedHosts == null ? new String[0] : reservedHosts.split(","))
+                .map(TenantResolutionFilter::normalizeHostValue)
+                .filter(host -> host != null)
+                .toList();
+    }
+
+    private static String normalizeHostValue(String host) {
+        if (host == null) {
+            return null;
+        }
+        String normalized = host.trim().toLowerCase(Locale.ROOT);
+        int portSeparator = normalized.indexOf(':');
+        if (portSeparator >= 0) {
+            normalized = normalized.substring(0, portSeparator);
+        }
+        return normalized.isEmpty() ? null : normalized;
     }
 
     private static String normalizeSlug(String slug) {
@@ -101,6 +121,9 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
                         || !jwtClinicId.equals(headerClinic.get().id())) {
                     return forbidden(response);
                 }
+                if (!headerClinic.get().active()) {
+                    return inactive(response);
+                }
                 TenantContext.set(headerClinic.get().id());
                 return true;
             }
@@ -108,6 +131,12 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             if (hostClinic.isPresent() && jwtClinicId != null
                     && !jwtClinicId.equals(hostClinic.get().id())) {
                 return forbidden(response);
+            }
+            if (jwtClinicId != null) {
+                Optional<Clinic> jwtClinic = findClinicBySlug.findById(jwtClinicId);
+                if (jwtClinic.isEmpty() || !jwtClinic.get().active()) {
+                    return inactive(response);
+                }
             }
             TenantContext.set(jwtClinicId);
             return true;
@@ -154,6 +183,9 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             return true;
         }
         String host = normalizedHost(request.getHeader(HttpHeaders.HOST));
+        if (host != null && isReservedHost(host)) {
+            return loginFallback(response);
+        }
         if (host != null && isPlatformSubdomain(host)) {
             // A platform subdomain is a clinic host: an unknown label is a 404,
             // never the development default.
@@ -163,6 +195,10 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         if (hostClinic.isPresent()) {
             return selectLoginClinic(hostClinic, response);
         }
+        return loginFallback(response);
+    }
+
+    private boolean loginFallback(HttpServletResponse response) {
         Optional<Clinic> fallback = findByDefaultSlug();
         if (fallback.isPresent() && fallback.get().active()) {
             TenantContext.set(fallback.get().id());
@@ -217,10 +253,24 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         if (host == null) {
             return findByDefaultSlug();
         }
+        if (isReservedHost(host)) {
+            // A reserved host (the production proxy, for example) is never a
+            // clinic site: a stale unverified row must not turn it into a 404.
+            return findByDefaultSlug();
+        }
         try {
             Optional<Clinic> byDomain = findClinicBySlug.findByDomain(host);
             if (byDomain.isPresent()) {
                 return byDomain;
+            }
+            if (host.endsWith(".localhost")) {
+                // demo.localhost resolves the demo clinic, like login already does.
+                String label = firstLabel(host);
+                return label == null ? Optional.empty() : findClinicBySlug.findBySlug(label);
+            }
+            if (findClinicBySlug.isRegisteredDomain(host)) {
+                // A registered domain that is unverified or belongs to an inactive clinic is a 404.
+                return Optional.empty();
             }
             if (isPlatformSubdomain(host)) {
                 // {slug}.{platform-domain}: an unknown label is a 404, never the default.
@@ -244,6 +294,11 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         } catch (RuntimeException invalidSlug) {
             return Optional.empty();
         }
+    }
+
+    private boolean isReservedHost(String host) {
+        return reservedHosts.stream().anyMatch(reserved -> host.equals(reserved)
+                || host.endsWith("." + reserved));
     }
 
     private boolean isPlatformSubdomain(String host) {
@@ -319,6 +374,11 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
 
     private boolean forbidden(HttpServletResponse response) throws IOException {
         writeProblem(response, 403, "forbidden", "No puedes acceder a otra clínica.");
+        return false;
+    }
+
+    private boolean inactive(HttpServletResponse response) throws IOException {
+        writeProblem(response, 401, "clinic_inactive", "La clínica está inactiva.");
         return false;
     }
 

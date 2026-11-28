@@ -6,12 +6,14 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicDaySchedu
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicShift;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSlug;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import co.edu.unipamplona.villadent.shared.config.CentralMapperConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.mapstruct.Mapper;
+import org.mapstruct.MappingTarget;
 
 @Mapper(config = CentralMapperConfig.class)
 public interface ClinicPersistenceMapper {
@@ -19,6 +21,11 @@ public interface ClinicPersistenceMapper {
     Clinic toDomain(ClinicaJpaEntity entity);
 
     ClinicBranding toBranding(ConfiguracionClinicaJpaEntity entity);
+
+    WhatsAppCredentials toCredentials(CredencialesWhatsappJpaEntity entity);
+
+    @org.mapstruct.Mapping(target = "clinicId", ignore = true)
+    void updateCredentials(WhatsAppCredentials credentials, @MappingTarget CredencialesWhatsappJpaEntity entity);
 
     default ClinicSlug toClinicSlug(String slug) {
         return new ClinicSlug(slug);

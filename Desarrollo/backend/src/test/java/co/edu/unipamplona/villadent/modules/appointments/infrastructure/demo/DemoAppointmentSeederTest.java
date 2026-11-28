@@ -6,14 +6,18 @@ import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointment;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentStatus;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,8 +44,19 @@ class DemoAppointmentSeederTest {
     @Autowired
     private Clock clock;
 
+    @BeforeEach
+    void selectClinic() {
+        TenantContext.set(TenantContext.DEFAULT_CLINIC_ID);
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
+    }
+
     private List<Appointment> seededWindow() {
-        LocalDate monday = LocalDate.now(clock).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneId.of("America/Bogota"));
+        LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         return appointments.findForReport(monday.minusWeeks(1), monday.plusWeeks(1).plusDays(6), null);
     }
 

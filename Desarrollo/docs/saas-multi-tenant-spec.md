@@ -224,6 +224,7 @@ Sigue `backend/docs/development-prompt.md`: dominio puro, casos de uso conectado
 - `TenantResolutionFilter`, que corre después de la autenticación JWT:
   - Petición autenticada: `clinicId` sale del JWT. Si llega `X-Clinic-Slug` y no coincide, responde 403.
   - Petición pública: la clínica se resuelve con `Host` / `X-Clinic-Slug` contra la lista permitida. Si es desconocida o está inactiva, responde 404 ProblemDetail con `code=clinic_not_found`.
+  - Clínica inactiva: además del 404 público, se rechazan los JWT ya emitidos y el login de su personal, y el programador no envía sus recordatorios (CP-RF14-17).
   - `/api/v1/platform/**`: sin clínica; exige rol `PLATAFORMA`.
   - Webhook: sin clínica en el filtro; se resuelve dentro del manejador (§5.6).
 - Hibernate: un `CurrentTenantIdentifierResolver` lee `TenantContext`, y las entidades anotan `@TenantId Long clinicId`.
@@ -410,6 +411,7 @@ Los casos ya están en el plan de pruebas como **RF14 «Operación multi-clínic
 | CP-RF14-14 | E2E | Dos clínicas con nombres y colores distintos en dos hosts | Cada sitio muestra su propio nombre, logo y color; una cita agendada en una no aparece en la otra |
 | CP-RF14-15 | I | Revisión del catálogo | Toda tabla con `id_clinica` tiene RLS activada y forzada |
 | CP-RF14-16 | I | Consulta como `agendapro_app` sin `app.clinic_id` | Cero filas |
+| CP-RF14-17 | I | Desactivar una clínica con sesión abierta y un recordatorio pendiente | La sesión y el inicio de sesión se rechazan; no se envían sus recordatorios; las demás clínicas siguen |
 
 Infraestructura de pruebas:
 - Un `TenantTestSupport` que crea la clínica B, su personal y sus credenciales falsas de WhatsApp.

@@ -15,6 +15,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointmen
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.AppointmentResult;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase.BookAppointmentCommand;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
@@ -69,12 +70,15 @@ class BookAppointmentServiceTest {
     @Mock
     private ConsumeVerificationTokenUseCase verificationTokens;
 
+    private final ClinicZonePort zones = () -> ZoneId.of("America/Bogota");
+
     private BookAppointmentService service;
 
     @BeforeEach
     void setUp() {
         service = new BookAppointmentService(
-                dentists, schedules, procedures, patients, appointments, scheduleReminder, verificationTokens, CLOCK);
+                dentists, schedules, procedures, patients, appointments, scheduleReminder, verificationTokens,
+                CLOCK, zones);
     }
 
     private void activeDentistAndProcedure(int durationMinutes) {

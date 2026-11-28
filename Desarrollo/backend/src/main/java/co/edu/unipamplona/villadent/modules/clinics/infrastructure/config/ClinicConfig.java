@@ -1,13 +1,31 @@
 package co.edu.unipamplona.villadent.modules.clinics.infrastructure.config;
 
 import co.edu.unipamplona.villadent.modules.clinics.application.FindClinicBySlugService;
+import co.edu.unipamplona.villadent.modules.clinics.application.GetClinicWhatsAppCredentialsService;
 import co.edu.unipamplona.villadent.modules.clinics.application.GetClinicScheduleService;
+import co.edu.unipamplona.villadent.modules.clinics.application.GetClinicSettingsService;
+import co.edu.unipamplona.villadent.modules.clinics.application.ListPlatformClinicsService;
+import co.edu.unipamplona.villadent.modules.clinics.application.ProvisionClinicService;
+import co.edu.unipamplona.villadent.modules.clinics.application.SaveClinicWhatsAppCredentialsService;
+import co.edu.unipamplona.villadent.modules.clinics.application.UpdateClinicSettingsService;
+import co.edu.unipamplona.villadent.modules.clinics.application.UpdatePlatformClinicService;
 import co.edu.unipamplona.villadent.modules.clinics.application.GetPublicClinicProfileService;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.FindClinicBySlugUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicScheduleUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicSettingsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetPublicClinicProfileUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ListPlatformClinicsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicWhatsAppCredentialsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdateClinicSettingsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdatePlatformClinicUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.PlatformClinicRepository;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.AesGcmCredentialCipher;
+import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.UnconfiguredCredentialCipher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,8 +49,58 @@ public class ClinicConfig {
     }
 
     @Bean
-    public AesGcmCredentialCipher credentialCipher(
-            @Value("${app.credentials-key}") String credentialsKey) {
+    public GetClinicWhatsAppCredentialsUseCase getClinicWhatsAppCredentialsUseCase(
+            ClinicRepository clinics, CredentialCipher cipher) {
+        return new GetClinicWhatsAppCredentialsService(clinics, cipher);
+    }
+
+    @Bean
+    public GetClinicSettingsUseCase getClinicSettingsUseCase(
+            GetPublicClinicProfileUseCase profiles, ClinicRepository clinics) {
+        return new GetClinicSettingsService(profiles, clinics);
+    }
+
+    @Bean
+    public UpdateClinicSettingsUseCase updateClinicSettingsUseCase(
+            ClinicRepository clinics, GetClinicSettingsUseCase settings) {
+        return new UpdateClinicSettingsService(clinics, settings);
+    }
+
+    @Bean
+    public ListPlatformClinicsUseCase listPlatformClinicsUseCase(PlatformClinicRepository clinics) {
+        return new ListPlatformClinicsService(clinics);
+    }
+
+    @Bean
+    public ProvisionClinicUseCase provisionClinicUseCase(
+            PlatformClinicRepository clinics, PasswordHasher passwordHasher) {
+        return new ProvisionClinicService(clinics, passwordHasher);
+    }
+
+    @Bean
+    public UpdatePlatformClinicUseCase updatePlatformClinicUseCase(
+            PlatformClinicRepository clinics,
+            @Value("${app.platform.domain:}") String platformDomain,
+            @Value("${app.platform.admin-domain:}") String platformAdminDomain,
+            @Value("${app.platform.reserved-hosts:}") String reservedHosts) {
+        return new UpdatePlatformClinicService(
+                clinics, platformDomain, platformAdminDomain, reservedHosts);
+    }
+
+    @Bean
+    public SaveClinicWhatsAppCredentialsUseCase saveClinicWhatsAppCredentialsUseCase(
+            PlatformClinicRepository clinics,
+            CredentialCipher cipher,
+            GetClinicWhatsAppCredentialsUseCase cache) {
+        return new SaveClinicWhatsAppCredentialsService(clinics, cipher, cache);
+    }
+
+    @Bean
+    public CredentialCipher credentialCipher(
+            @Value("${app.credentials-key:}") String credentialsKey) {
+        if (credentialsKey == null || credentialsKey.isBlank()) {
+            return new UnconfiguredCredentialCipher();
+        }
         return new AesGcmCredentialCipher(credentialsKey);
     }
 }

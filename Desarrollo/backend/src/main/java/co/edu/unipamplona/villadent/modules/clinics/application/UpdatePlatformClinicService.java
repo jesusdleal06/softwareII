@@ -1,0 +1,107 @@
+package co.edu.unipamplona.villadent.modules.clinics.application;
+
+import co.edu.unipamplona.villadent.modules.clinics.domain.error.InvalidClinicSettingsException;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.PlatformClinicSummary;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdatePlatformClinicUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.PlatformClinicRepository;
+import co.edu.unipamplona.villadent.shared.error.ConflictException;
+import co.edu.unipamplona.villadent.shared.error.NotFoundException;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+public class UpdatePlatformClinicService implements UpdatePlatformClinicUseCase {
+
+    private static final String DOMAIN = "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$";
+    private static final String IPV4 = "^\\d{1,3}(\\.\\d{1,3}){3}$";
+
+    private final PlatformClinicRepository clinics;
+    private final String platformDomain;
+    private final String platformAdminDomain;
+    private final List<String> reservedHosts;
+
+    public UpdatePlatformClinicService(
+            PlatformClinicRepository clinics,
+            String platformDomain,
+            String platformAdminDomain,
+            String reservedHosts) {
+        this.clinics = clinics;
+        this.platformDomain = normalizeConfiguredHost(platformDomain);
+        this.platformAdminDomain = normalizeConfiguredHost(platformAdminDomain);
+        this.reservedHosts = Arrays.stream(reservedHosts == null ? new String[0] : reservedHosts.split(","))
+                .map(this::normalizeConfiguredHost)
+                .filter(host -> host != null)
+                .toList();
+    }
+
+    @Override
+    public PlatformClinicSummary update(long clinicId, UpdatePlatformClinicCommand command) {
+        boolean hasActive = command != null && command.active() != null;
+        boolean hasDomain = command != null
+                && command.customDomain() != null
+                && !command.customDomain().isBlank();
+        if (hasActive == hasDomain) {
+            throw new InvalidClinicSettingsException(
+                    "Envía solo el estado activo o el dominio personalizado.");
+        }
+        clinics.findById(clinicId)
+                .orElseThrow(() -> new NotFoundException("No se encontró la clínica."));
+        String domain;
+        if (hasActive) {
+            clinics.setActive(clinicId, command.active());
+            domain = clinics.findVerifiedDomain(clinicId).orElse(null);
+        } else {
+            domain = normalizeDomain(command.customDomain());
+            Long owner = clinics.findDomainOwner(domain).orElse(null);
+            if (owner != null && owner != clinicId) {
+                throw new ConflictException(
+                        "CLINIC_DOMAIN_TAKEN", "Ese dominio ya está registrado por otra clínica.");
+            }
+            clinics.setCustomDomain(clinicId, domain);
+        }
+        Clinic updated = clinics.findById(clinicId)
+                .orElseThrow(() -> new NotFoundException("No se encontró la clínica."));
+        return PlatformClinicSummaries.of(updated, domain);
+    }
+
+    private String normalizeDomain(String customDomain) {
+        String domain = customDomain.trim().toLowerCase(Locale.ROOT);
+        while (domain.endsWith(".")) {
+            domain = domain.substring(0, domain.length() - 1);
+        }
+        if (domain.length() > 253
+                || !domain.matches(DOMAIN)
+                || domain.matches(IPV4)
+                || isReserved(domain)) {
+            throw new InvalidClinicSettingsException("El dominio personalizado no es válido.");
+        }
+        return domain;
+    }
+
+    private boolean isReserved(String domain) {
+        if ("localhost".equals(domain)
+                || domain.equals(platformDomain)
+                || domain.equals(platformAdminDomain)
+                || isSubdomainOf(domain, platformDomain)) {
+            return true;
+        }
+        return reservedHosts.stream().anyMatch(host -> domain.equals(host) || isSubdomainOf(domain, host));
+    }
+
+    private boolean isSubdomainOf(String domain, String parent) {
+        return parent != null && domain.endsWith("." + parent);
+    }
+
+    private String normalizeConfiguredHost(String host) {
+        if (host == null) {
+            return null;
+        }
+        String normalized = host.trim().toLowerCase(Locale.ROOT);
+        int portSeparator = normalized.indexOf(':');
+        if (portSeparator >= 0) {
+            normalized = normalized.substring(0, portSeparator);
+        }
+        return normalized.isEmpty() ? null : normalized;
+    }
+}

@@ -99,6 +99,93 @@ class PublicClinicIntegrationTest {
     }
 
     @Test
+    @DisplayName("CP-RF14-02: a registered but unverified domain returns 404 instead of the default clinic")
+    void anUnverifiedDomainIsNotFound() throws Exception {
+        jdbcTemplate.update("""
+                INSERT INTO clinicas (slug, nombre, nombre_corto, activa)
+                VALUES ('clinica-dominio', 'Clínica dominio', 'Dominio', TRUE)
+                ON CONFLICT (slug) DO UPDATE SET activa = TRUE
+                """);
+        Long clinicId = jdbcTemplate.queryForObject(
+                "SELECT id_clinica FROM clinicas WHERE slug = 'clinica-dominio'", Long.class);
+        jdbcTemplate.update("""
+                INSERT INTO dominios_clinica (dominio, id_clinica, verificado)
+                VALUES ('pendiente.example.com', ?, FALSE)
+                ON CONFLICT (dominio) DO UPDATE SET id_clinica = EXCLUDED.id_clinica, verificado = FALSE
+                """, clinicId);
+
+        mockMvc.perform(get("/api/v1/public/clinic").header(HttpHeaders.HOST, "pendiente.example.com"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("clinic_not_found"));
+    }
+
+    @Test
+    @DisplayName("CP-RF14-02: a registered domain of an inactive clinic returns 404")
+    void aDomainOfAnInactiveClinicIsNotFound() throws Exception {
+        jdbcTemplate.update("""
+                INSERT INTO clinicas (slug, nombre, nombre_corto, activa)
+                VALUES ('clinica-dominio-inactiva', 'Clínica inactiva', 'Inactiva', FALSE)
+                ON CONFLICT (slug) DO UPDATE SET activa = FALSE
+                """);
+        Long clinicId = jdbcTemplate.queryForObject(
+                "SELECT id_clinica FROM clinicas WHERE slug = 'clinica-dominio-inactiva'", Long.class);
+        jdbcTemplate.update("""
+                INSERT INTO dominios_clinica (dominio, id_clinica, verificado)
+                VALUES ('inactiva.example.com', ?, TRUE)
+                ON CONFLICT (dominio) DO UPDATE SET id_clinica = EXCLUDED.id_clinica, verificado = TRUE
+                """, clinicId);
+
+        mockMvc.perform(get("/api/v1/public/clinic").header(HttpHeaders.HOST, "inactiva.example.com"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("clinic_not_found"));
+    }
+
+    @Test
+    @DisplayName("CP-RF14-02: a verified domain of an active clinic resolves that clinic")
+    void aVerifiedDomainResolvesItsClinic() throws Exception {
+        jdbcTemplate.update("""
+                INSERT INTO clinicas (slug, nombre, nombre_corto, activa)
+                VALUES ('clinica-verificada', 'Clínica verificada', 'Verificada', TRUE)
+                ON CONFLICT (slug) DO UPDATE SET activa = TRUE
+                """);
+        Long clinicId = jdbcTemplate.queryForObject(
+                "SELECT id_clinica FROM clinicas WHERE slug = 'clinica-verificada'", Long.class);
+        jdbcTemplate.update("""
+                INSERT INTO dominios_clinica (dominio, id_clinica, verificado)
+                VALUES ('verificada.example.com', ?, TRUE)
+                ON CONFLICT (dominio) DO UPDATE SET id_clinica = EXCLUDED.id_clinica, verificado = TRUE
+                """, clinicId);
+
+        mockMvc.perform(get("/api/v1/public/clinic").header(HttpHeaders.HOST, "verificada.example.com"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("clinica-verificada"))
+                .andExpect(jsonPath("$.name").value("Clínica verificada"));
+    }
+
+    @Test
+    @DisplayName("CP-RF14-02: a slug subdomain resolves that clinic for public requests")
+    void aSlugSubdomainResolvesItsClinic() throws Exception {
+        jdbcTemplate.update("""
+                INSERT INTO clinicas (slug, nombre, nombre_corto, activa)
+                VALUES ('demo', 'Clínica demo', 'Demo', TRUE)
+                ON CONFLICT (slug) DO UPDATE SET nombre = EXCLUDED.nombre, activa = TRUE
+                """);
+
+        mockMvc.perform(get("/api/v1/public/clinic").header(HttpHeaders.HOST, "demo.localhost"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("demo"))
+                .andExpect(jsonPath("$.name").value("Clínica demo"));
+    }
+
+    @Test
+    @DisplayName("CP-RF14-02: plain localhost keeps the default clinic")
+    void plainLocalhostKeepsTheDefaultClinic() throws Exception {
+        mockMvc.perform(get("/api/v1/public/clinic").header(HttpHeaders.HOST, "localhost:8080"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("villadent"));
+    }
+
+    @Test
     @DisplayName("CP-RF14-02: an inactive clinic returns 404 with code clinic_not_found")
     void anInactiveClinicIsNotFound() throws Exception {
         jdbcTemplate.update("""

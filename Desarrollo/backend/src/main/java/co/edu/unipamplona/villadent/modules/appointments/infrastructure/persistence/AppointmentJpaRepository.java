@@ -34,6 +34,4 @@ public interface AppointmentJpaRepository extends JpaRepository<AppointmentJpaEn
     long countByPatientIdAndDateGreaterThanEqualAndStatusIn(
             Long patientId, LocalDate date, Collection<AppointmentStatus> statuses);
 
-    @Query(value = "SELECT nextval('citas_codigo_seq')", nativeQuery = true)
-    long nextCodeSequence();
 }

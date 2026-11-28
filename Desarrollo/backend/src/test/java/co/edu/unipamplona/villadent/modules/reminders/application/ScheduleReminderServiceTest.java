@@ -12,6 +12,7 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.CancelReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
+import co.edu.unipamplona.villadent.support.BogotaReminderPolicy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,7 +41,7 @@ class ScheduleReminderServiceTest {
     private ReminderRepository reminders;
 
     @Mock
-    private ReminderDeliveryService delivery;
+    private ReminderDispatcher dispatcher;
 
     @Mock
     private CancelReminderUseCase cancelReminder;
@@ -49,7 +50,9 @@ class ScheduleReminderServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ScheduleReminderService(appointments, reminders, delivery, cancelReminder, CLOCK);
+        service = new ScheduleReminderService(
+                appointments, reminders, dispatcher, Runnable::run, cancelReminder, CLOCK,
+                new BogotaReminderPolicy());
     }
 
     private ReminderAppointment view(boolean active, boolean future) {
@@ -100,7 +103,7 @@ class ScheduleReminderServiceTest {
         assertThat(saved.getValue().scheduledFor())
                 .isEqualTo(LocalDateTime.of(2026, 10, 25, 18, 0));
         assertThat(saved.getValue().status()).isEqualTo(ReminderStatus.PROGRAMADO);
-        verify(delivery, never()).deliver(any());
+        verify(dispatcher, never()).dispatch(any());
     }
 
     @Test
@@ -130,11 +133,12 @@ class ScheduleReminderServiceTest {
                     null, ReminderStatus.PROGRAMADO, 0, null);
         });
         ScheduleReminderService dueService = new ScheduleReminderService(
-                appointments, reminders, delivery, cancelReminder,
-                Clock.fixed(Instant.parse("2026-10-26T14:00:00Z"), ZoneId.of("America/Bogota")));
+                appointments, reminders, dispatcher, Runnable::run, cancelReminder,
+                Clock.fixed(Instant.parse("2026-10-26T14:00:00Z"), ZoneId.of("America/Bogota")),
+                new BogotaReminderPolicy());
 
         dueService.schedule(7L);
 
-        verify(delivery).deliver(9L);
+        verify(dispatcher).dispatch(9L);
     }
 }

@@ -28,4 +28,21 @@ public interface ClinicaJpaRepository extends JpaRepository<ClinicaJpaEntity, Lo
                AND c.activa = TRUE
             """, nativeQuery = true)
     List<String> findVerifiedDomains();
+
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM dominios_clinica WHERE dominio = :domain)", nativeQuery = true)
+    boolean domainExists(@Param("domain") String domain);
+
+    @Query(value = """
+            SELECT d.dominio
+              FROM dominios_clinica d
+              JOIN clinicas c ON c.id_clinica = d.id_clinica
+             WHERE d.id_clinica = :clinicId
+               AND d.verificado = TRUE
+               AND c.activa = TRUE
+             ORDER BY d.dominio
+             LIMIT 1
+            """, nativeQuery = true)
+    Optional<String> findPrimaryVerifiedDomain(@Param("clinicId") Long clinicId);
+
+    List<ClinicaJpaEntity> findByActiveTrueOrderByIdAsc();
 }

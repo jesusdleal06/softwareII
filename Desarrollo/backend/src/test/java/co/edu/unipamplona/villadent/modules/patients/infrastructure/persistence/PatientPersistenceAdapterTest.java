@@ -25,11 +25,12 @@ class PatientPersistenceAdapterTest {
     @Test
     @DisplayName("createIfAbsent fails closed when the request has no clinic")
     void createIfAbsentFailsClosedWithoutClinic() {
+        TenantContext.clear();
         TenantContext.beginRequest();
 
         assertThatThrownBy(() -> adapter.createIfAbsent("Paciente de prueba", "3001234567"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("No hay una clínica en el contexto de la petición.");
+                .hasMessage("No hay una clínica en el contexto.");
 
         verifyNoInteractions(patients);
     }

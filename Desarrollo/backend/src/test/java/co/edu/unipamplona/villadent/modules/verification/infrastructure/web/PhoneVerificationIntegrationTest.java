@@ -41,6 +41,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
+import co.edu.unipamplona.villadent.support.ClinicOneTenantExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +60,7 @@ import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 @Import({TestcontainersConfiguration.class, VerificationTestConfiguration.class})
 @SpringBootTest(properties = "app.bootstrap-admin.enabled=false")
 @AutoConfigureMockMvc
+@ExtendWith(ClinicOneTenantExtension.class)
 class PhoneVerificationIntegrationTest {
 
     private static final ZoneId BOGOTA = ZoneId.of("America/Bogota");
@@ -568,11 +572,14 @@ class PhoneVerificationIntegrationTest {
 
     private boolean consumeAfterLatch(CountDownLatch start, String token, String phone) throws Exception {
         start.await();
+        TenantContext.set(TenantContext.DEFAULT_CLINIC_ID);
         try {
             consumeVerificationToken.consume(token, phone);
             return true;
         } catch (PhoneNotVerifiedException exception) {
             return false;
+        } finally {
+            TenantContext.clear();
         }
     }
 

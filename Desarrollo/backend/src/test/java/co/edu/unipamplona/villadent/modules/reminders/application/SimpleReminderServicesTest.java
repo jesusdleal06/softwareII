@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
+import co.edu.unipamplona.villadent.support.BogotaReminderPolicy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -31,7 +32,7 @@ class SimpleReminderServicesTest {
     private ReminderRepository reminders;
 
     @Mock
-    private ReminderDeliveryService delivery;
+    private ReminderDispatcher dispatcher;
 
     private CancelReminderService cancel;
 
@@ -42,7 +43,7 @@ class SimpleReminderServicesTest {
     @BeforeEach
     void setUp() {
         cancel = new CancelReminderService(reminders);
-        send = new SendDueRemindersService(reminders, delivery, CLOCK);
+        send = new SendDueRemindersService(reminders, dispatcher, CLOCK, new BogotaReminderPolicy());
         status = new GetReminderStatusService(reminders);
     }
 
@@ -77,7 +78,7 @@ class SimpleReminderServicesTest {
         when(reminders.findDue(any())).thenReturn(List.of(
                 reminder(ReminderStatus.PROGRAMADO), reminder(ReminderStatus.PROGRAMADO)));
         assertThat(send.sendDue()).isEqualTo(2);
-        verify(delivery, org.mockito.Mockito.times(2)).deliver(1L);
+        verify(dispatcher, org.mockito.Mockito.times(2)).dispatch(1L);
     }
 
     @Test
@@ -85,7 +86,7 @@ class SimpleReminderServicesTest {
         when(reminders.findDue(any())).thenReturn(List.of());
 
         assertThat(send.sendDue()).isZero();
-        verify(delivery, never()).deliver(any());
+        verify(dispatcher, never()).dispatch(any());
     }
 
     @Test

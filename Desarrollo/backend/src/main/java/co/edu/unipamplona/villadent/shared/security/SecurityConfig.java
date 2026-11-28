@@ -40,7 +40,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
 @EnableWebSecurity
@@ -103,6 +102,11 @@ public class SecurityConfig {
             @Value("${app.cors.allowed-origin:http://localhost:4200}") String allowedOrigin,
             @Value("${app.platform.domain:}") String platformDomain,
             ObjectProvider<ClinicRepository> clinics) {
+        return request -> corsConfiguration(allowedOrigin, platformDomain, clinics);
+    }
+
+    private static CorsConfiguration corsConfiguration(
+            String allowedOrigin, String platformDomain, ObjectProvider<ClinicRepository> clinics) {
         List<String> patterns = new ArrayList<>();
         patterns.add(allowedOrigin);
         patterns.add("http://localhost:*");
@@ -119,9 +123,7 @@ public class SecurityConfig {
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setExposedHeaders(List.of("Location", "Content-Disposition"));
         configuration.setAllowCredentials(true);
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
-        return source;
+        return configuration;
     }
 
     private static List<String> verifiedClinicDomains(ObjectProvider<ClinicRepository> clinics) {
@@ -164,8 +166,8 @@ public class SecurityConfig {
                     // on a public path into a 401. The original request was already authorized.
                     .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     .requestMatchers("/api/v1/public/**", "/api/v1/auth/login", "/actuator/health").permitAll()
-                    // TODO(A12): the platform API surface is completed in task A12.
                     .requestMatchers("/api/v1/platform/**").hasRole("PLATAFORMA")
+                    .requestMatchers("/api/v1/clinic/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/reports/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/staff/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/dentists/me/profile", "/api/v1/dentists/me/photo").hasRole("ODONTOLOGO")

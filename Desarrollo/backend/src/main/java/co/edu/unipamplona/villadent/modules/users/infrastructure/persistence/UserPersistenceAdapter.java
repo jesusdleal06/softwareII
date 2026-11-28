@@ -63,16 +63,11 @@ public class UserPersistenceAdapter implements UserRepository {
     }
 
     /**
-     * The clinic that scopes user queries. Inside an HTTP request it must come
-     * from {@link TenantContext} (empty means fail closed); background work with
-     * no request keeps the default clinic until it selects one explicitly.
+     * The clinic that scopes user queries. It always comes from {@link TenantContext};
+     * empty means fail closed, and background work selects its clinic explicitly.
      */
     private Long scopedClinicId() {
-        Optional<Long> current = TenantContext.currentClinicId();
-        if (current.isPresent()) {
-            return current.get();
-        }
-        return TenantContext.isRequestScoped() ? null : TenantContext.DEFAULT_CLINIC_ID;
+        return TenantContext.currentClinicId().orElse(null);
     }
 
     @Override

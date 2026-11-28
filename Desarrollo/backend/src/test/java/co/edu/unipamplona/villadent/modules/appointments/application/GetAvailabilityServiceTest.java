@@ -8,6 +8,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointmen
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentStatus;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAvailabilityUseCase.AvailabilityQuery;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
@@ -33,9 +34,10 @@ class GetAvailabilityServiceTest {
     private final ListSchedulesUseCase schedules = org.mockito.Mockito.mock(ListSchedulesUseCase.class);
     private final FindProcedureUseCase procedures = org.mockito.Mockito.mock(FindProcedureUseCase.class);
     private final AppointmentRepository appointments = org.mockito.Mockito.mock(AppointmentRepository.class);
+    private final ClinicZonePort zones = () -> ZoneId.of("America/Bogota");
 
     private final GetAvailabilityService service =
-            new GetAvailabilityService(dentists, schedules, procedures, appointments, CLOCK);
+            new GetAvailabilityService(dentists, schedules, procedures, appointments, CLOCK, zones);
 
     @Test
     void excludesTheSlotOfAnOccupyingAppointment() {

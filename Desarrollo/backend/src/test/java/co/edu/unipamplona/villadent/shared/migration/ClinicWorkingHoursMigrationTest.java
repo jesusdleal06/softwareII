@@ -10,6 +10,8 @@ import java.sql.Connection;
 import java.time.LocalTime;
 import java.util.List;
 import javax.sql.DataSource;
+import co.edu.unipamplona.villadent.support.ClinicOneTenantExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +29,7 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "app.bootstrap-admin.enabled=false")
+@ExtendWith(ClinicOneTenantExtension.class)
 class ClinicWorkingHoursMigrationTest {
 
     private static final Resource MIGRATION =

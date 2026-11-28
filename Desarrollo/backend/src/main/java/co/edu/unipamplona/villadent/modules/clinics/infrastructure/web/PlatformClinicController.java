@@ -1,23 +1,72 @@
 package co.edu.unipamplona.villadent.modules.clinics.infrastructure.web;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ListPlatformClinicsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicWhatsAppCredentialsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdatePlatformClinicUseCase;
+import co.edu.unipamplona.villadent.shared.security.CurrentUser;
+import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Minimal platform surface so the ROLE_PLATAFORMA route rule is testable.
- */
-// TODO(A12): replace this stub with the real platform clinic management API.
+/** Platform administration: role PLATAFORMA, no clinic in the request (spec 6.0). */
 @RestController
 @RequestMapping("/api/v1/platform/clinics")
 public class PlatformClinicController {
 
-    @GetMapping
-    public List<PlatformClinicResponse> list() {
-        return List.of();
+    private final ListPlatformClinicsUseCase listClinics;
+    private final ProvisionClinicUseCase provisionClinic;
+    private final UpdatePlatformClinicUseCase updateClinic;
+    private final SaveClinicWhatsAppCredentialsUseCase saveCredentials;
+    private final ClinicWebMapper mapper;
+    private final CurrentUser currentUser;
+
+    public PlatformClinicController(
+            ListPlatformClinicsUseCase listClinics,
+            ProvisionClinicUseCase provisionClinic,
+            UpdatePlatformClinicUseCase updateClinic,
+            SaveClinicWhatsAppCredentialsUseCase saveCredentials,
+            ClinicWebMapper mapper,
+            CurrentUser currentUser) {
+        this.listClinics = listClinics;
+        this.provisionClinic = provisionClinic;
+        this.updateClinic = updateClinic;
+        this.saveCredentials = saveCredentials;
+        this.mapper = mapper;
+        this.currentUser = currentUser;
     }
 
-    public record PlatformClinicResponse(Long id, String slug, String name, boolean active) {
+    @GetMapping
+    public List<PlatformClinicResponse> list() {
+        return listClinics.list().stream().map(mapper::toPlatformResponse).toList();
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public PlatformClinicResponse create(@Valid @RequestBody CreateClinicRequest request) {
+        return mapper.toPlatformResponse(provisionClinic.provision(
+                mapper.toProvisionCommand(request, currentUser.userId())));
+    }
+
+    @PatchMapping("/{id}")
+    public PlatformClinicResponse update(
+            @PathVariable long id, @Valid @RequestBody UpdatePlatformClinicRequest request) {
+        return mapper.toPlatformResponse(updateClinic.update(id, mapper.toUpdateCommand(request)));
+    }
+
+    @PutMapping("/{id}/whatsapp")
+    public ClinicWhatsAppResponse updateWhatsApp(
+            @PathVariable long id, @Valid @RequestBody ClinicWhatsAppRequest request) {
+        return mapper.toWhatsAppResponse(saveCredentials.save(
+                id, mapper.toWhatsAppCommand(request, currentUser.userId())));
     }
 }

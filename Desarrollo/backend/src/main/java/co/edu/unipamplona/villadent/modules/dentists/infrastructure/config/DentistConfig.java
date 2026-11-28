@@ -23,6 +23,7 @@ import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.Regist
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.SetDentistActiveUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.SetScheduleActiveUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.UpdateDentistIdentityUseCase;
+import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.DentistRepository;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.FutureAppointmentQuery;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.ScheduleRepository;
@@ -74,8 +75,9 @@ public class DentistConfig {
     public SetDentistActiveUseCase setDentistActiveUseCase(
             DentistRepository dentists,
             FutureAppointmentQuery futureAppointments,
-            Clock clock) {
-        return new SetDentistActiveService(dentists, futureAppointments, clock);
+            Clock clock,
+            ClinicZonePort zones) {
+        return new SetDentistActiveService(dentists, futureAppointments, clock, zones);
     }
 
     @Bean

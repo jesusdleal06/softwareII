@@ -7,6 +7,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.TimeWindow
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.ManageAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.ManagedAppointmentResult;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
@@ -37,6 +38,7 @@ public class ManageAppointmentService implements ManageAppointmentUseCase {
     private final CancelReminderUseCase cancelReminder;
     private final ManageTokenGenerator tokenGenerator;
     private final Clock clock;
+    private final ClinicZonePort zones;
 
     public ManageAppointmentService(
             AppointmentRepository appointments,
@@ -47,7 +49,8 @@ public class ManageAppointmentService implements ManageAppointmentUseCase {
             ScheduleReminderUseCase scheduleReminder,
             CancelReminderUseCase cancelReminder,
             ManageTokenGenerator tokenGenerator,
-            Clock clock) {
+            Clock clock,
+            ClinicZonePort zones) {
         this.appointments = appointments;
         this.patients = patients;
         this.dentists = dentists;
@@ -57,6 +60,7 @@ public class ManageAppointmentService implements ManageAppointmentUseCase {
         this.cancelReminder = cancelReminder;
         this.tokenGenerator = tokenGenerator;
         this.clock = clock;
+        this.zones = zones;
     }
 
     @Override
@@ -85,7 +89,7 @@ public class ManageAppointmentService implements ManageAppointmentUseCase {
     @Transactional
     public ManagedAppointmentResult reschedule(String token, LocalDate date, LocalTime time) {
         Appointment appointment = load(token);
-        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), zones.zone());
         List<Appointment> booked = appointments
                 .findByDentistIdAndDate(appointment.dentistId(), date)
                 .stream()
@@ -115,7 +119,7 @@ public class ManageAppointmentService implements ManageAppointmentUseCase {
         if (rawToken == null || rawToken.isBlank()) {
             throw new NotFoundException("No se encontró la cita.");
         }
-        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), zones.zone());
         return appointments.findByTokenHash(tokenGenerator.hash(rawToken))
                 .filter(appointment -> appointment.canBeManaged(now))
                 .orElseThrow(() -> new NotFoundException("No se encontró la cita."));

@@ -4,6 +4,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointmen
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetReminderAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.ReminderAppointment;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.FindPatientUseCase;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivers.FindProcedureUseCase;
@@ -18,23 +19,26 @@ public class GetReminderAppointmentService implements GetReminderAppointmentUseC
     private final FindDentistUseCase dentists;
     private final FindProcedureUseCase procedures;
     private final Clock clock;
+    private final ClinicZonePort zones;
 
     public GetReminderAppointmentService(
             AppointmentRepository appointments,
             FindPatientUseCase patients,
             FindDentistUseCase dentists,
             FindProcedureUseCase procedures,
-            Clock clock) {
+            Clock clock,
+            ClinicZonePort zones) {
         this.appointments = appointments;
         this.patients = patients;
         this.dentists = dentists;
         this.procedures = procedures;
         this.clock = clock;
+        this.zones = zones;
     }
 
     @Override
     public Optional<ReminderAppointment> find(Long appointmentId) {
-        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), zones.zone());
         return appointments.findById(appointmentId).map(appointment -> toView(appointment, now));
     }
 
