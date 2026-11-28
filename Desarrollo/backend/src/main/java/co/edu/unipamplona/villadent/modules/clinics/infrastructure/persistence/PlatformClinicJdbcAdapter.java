@@ -82,6 +82,13 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
     }
 
     @Override
+    public Optional<Long> findDomainOwner(String domain) {
+        return jdbc.queryForList(
+                "select id_clinica from dominios_clinica where lower(dominio) = lower(?)",
+                Long.class, domain).stream().findFirst();
+    }
+
+    @Override
     public boolean phoneNumberIdInUse(String phoneNumberId, long exceptClinicId) {
         Long total = jdbc.queryForObject("""
                 select count(*) from credenciales_whatsapp
@@ -151,7 +158,8 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
                     insert into dominios_clinica (dominio, id_clinica, verificado)
                     values (?, ?, true)
                     on conflict (dominio) do update
-                        set id_clinica = excluded.id_clinica, verificado = true
+                        set verificado = true
+                        where dominios_clinica.id_clinica = excluded.id_clinica
                     """, domain, clinicId);
         });
     }

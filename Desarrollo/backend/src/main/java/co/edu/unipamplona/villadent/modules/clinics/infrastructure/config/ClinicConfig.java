@@ -78,8 +78,13 @@ public class ClinicConfig {
     }
 
     @Bean
-    public UpdatePlatformClinicUseCase updatePlatformClinicUseCase(PlatformClinicRepository clinics) {
-        return new UpdatePlatformClinicService(clinics);
+    public UpdatePlatformClinicUseCase updatePlatformClinicUseCase(
+            PlatformClinicRepository clinics,
+            @Value("${app.platform.domain:}") String platformDomain,
+            @Value("${app.platform.admin-domain:}") String platformAdminDomain,
+            @Value("${app.platform.reserved-hosts:}") String reservedHosts) {
+        return new UpdatePlatformClinicService(
+                clinics, platformDomain, platformAdminDomain, reservedHosts);
     }
 
     @Bean

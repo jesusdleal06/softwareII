@@ -14,6 +14,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import java.time.DateTimeException;
 import java.time.ZoneId;
+import java.util.Set;
 
 /**
  * Creates a clinic with its default settings and its first auxiliary.
@@ -23,6 +24,8 @@ import java.time.ZoneId;
  * registration uses); the whole insert set is one platform transaction.
  */
 public class ProvisionClinicService implements ProvisionClinicUseCase {
+
+    private static final Set<String> RESERVED_SLUGS = Set.of("admin", "www", "localhost", "api");
 
     private final PlatformClinicRepository clinics;
     private final PasswordHasher passwordHasher;
@@ -35,12 +38,16 @@ public class ProvisionClinicService implements ProvisionClinicUseCase {
     @Override
     public PlatformClinicSummary provision(ProvisionClinicCommand command) {
         ClinicSlug slug = new ClinicSlug(command.slug());
+        if (RESERVED_SLUGS.contains(slug.value())) {
+            throw new InvalidClinicSettingsException(
+                    "El identificador de la clínica está reservado.");
+        }
         if (clinics.existsBySlug(slug.value())) {
             throw new ClinicSlugTakenException();
         }
         User assistant = User.create(
                 command.assistantName(),
-                command.assistantEmail(),
+                requireEmail(command.assistantEmail()),
                 passwordHasher.hash(requirePassword(command.assistantPassword())),
                 Role.AUXILIAR);
         Clinic created = clinics.provision(new PlatformClinicRepository.NewClinic(
@@ -55,6 +62,18 @@ public class ProvisionClinicService implements ProvisionClinicUseCase {
                 assistant,
                 command.createdBy()));
         return PlatformClinicSummaries.of(created, null);
+    }
+
+    private String requireEmail(String email) {
+        if (email == null || email.isBlank()) {
+            throw new InvalidClinicSettingsException("El correo del auxiliar es obligatorio.");
+        }
+        String value = email.trim();
+        if (value.length() > 255) {
+            throw new InvalidClinicSettingsException(
+                    "El correo del auxiliar no puede superar 255 caracteres.");
+        }
+        return value;
     }
 
     private String requirePassword(String password) {

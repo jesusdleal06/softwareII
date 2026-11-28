@@ -23,6 +23,9 @@ public interface PlatformClinicRepository {
 
     Optional<String> findVerifiedDomain(long clinicId);
 
+    /** Owner of a domain, verified or not; empty when no clinic registered it. */
+    Optional<Long> findDomainOwner(String domain);
+
     boolean phoneNumberIdInUse(String phoneNumberId, long exceptClinicId);
 
     /** Creates the clinic, its settings, its schedule and its first auxiliary atomically. */

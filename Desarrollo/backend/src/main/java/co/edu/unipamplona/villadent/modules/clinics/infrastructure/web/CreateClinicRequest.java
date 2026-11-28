@@ -35,6 +35,7 @@ public record CreateClinicRequest(
             @NotBlank(message = "El nombre del auxiliar es obligatorio.")
             String name,
             @NotBlank(message = "El correo del auxiliar es obligatorio.")
+            @Size(max = 255, message = "El correo del auxiliar no puede superar 255 caracteres.")
             String email,
             @NotBlank(message = "La contraseña del auxiliar es obligatoria.")
             String password) {

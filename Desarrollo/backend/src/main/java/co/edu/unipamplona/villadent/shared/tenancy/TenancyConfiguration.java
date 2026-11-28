@@ -29,9 +29,10 @@ public class TenancyConfiguration {
             FindClinicBySlugUseCase findClinicBySlug,
             @Value("${app.platform.domain:}") String platformDomain,
             @Value("${app.platform.admin-domain:}") String platformAdminDomain,
-            @Value("${app.tenancy.default-slug:villadent}") String defaultClinicSlug) {
+            @Value("${app.tenancy.default-slug:villadent}") String defaultClinicSlug,
+            @Value("${app.platform.reserved-hosts:}") String reservedHosts) {
         return new TenantResolutionFilter(
-                findClinicBySlug, platformDomain, platformAdminDomain, defaultClinicSlug);
+                findClinicBySlug, platformDomain, platformAdminDomain, defaultClinicSlug, reservedHosts);
     }
 
     @Bean
