@@ -8,6 +8,8 @@ public interface GetPublicClinicProfileUseCase {
 
     PublicClinicProfile getBySlug(String slug);
 
+    PublicClinicProfile getById(long clinicId);
+
     record PublicClinicProfile(
             Clinic clinic,
             ClinicSchedule schedule,

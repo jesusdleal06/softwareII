@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 
 @Repository
 public class AppointmentPersistenceAdapter implements AppointmentRepository {
@@ -36,6 +37,10 @@ public class AppointmentPersistenceAdapter implements AppointmentRepository {
 
     @Override
     public Optional<Appointment> findByTokenHash(String tokenHash) {
+        if (TenantContext.currentClinicId().isEmpty()) {
+            Long clinicId = appointments.findClinicIdByTokenHash(tokenHash);
+            TenantContext.set(clinicId);
+        }
         return appointments.findByTokenHash(tokenHash).map(mapper::toDomain);
     }
 

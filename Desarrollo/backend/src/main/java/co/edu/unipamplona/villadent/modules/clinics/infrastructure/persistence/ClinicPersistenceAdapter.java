@@ -33,6 +33,16 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
     }
 
     @Override
+    public Optional<Clinic> findByDomain(String domain) {
+        return clinics.findByVerifiedDomain(domain).map(mapper::toDomain);
+    }
+
+    @Override
+    public List<String> findVerifiedDomains() {
+        return clinics.findVerifiedDomains();
+    }
+
+    @Override
     public Optional<Clinic> findById(Long id) {
         return clinics.findById(id).map(mapper::toDomain);
     }

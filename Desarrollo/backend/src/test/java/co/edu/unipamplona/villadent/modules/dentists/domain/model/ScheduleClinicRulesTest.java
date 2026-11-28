@@ -11,6 +11,7 @@ import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 
 class ScheduleClinicRulesTest {
 
@@ -22,24 +23,24 @@ class ScheduleClinicRulesTest {
     @DisplayName("A4: the Villadent hours still validate exactly as before")
     void keepsTheVilladentHours() {
         for (int day = 1; day <= 5; day++) {
-            assertThat(Schedule.create(1L, day, LocalTime.of(8, 0), LocalTime.of(12, 0)).dayOfWeek())
+            assertThat(Schedule.create(1L, day, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicScheduleFixture.villadent()).dayOfWeek())
                     .isEqualTo(day);
-            assertThat(Schedule.create(1L, day, LocalTime.of(14, 0), LocalTime.of(18, 0)).end())
+            assertThat(Schedule.create(1L, day, LocalTime.of(14, 0), LocalTime.of(18, 0), ClinicScheduleFixture.villadent()).end())
                     .isEqualTo(LocalTime.of(18, 0));
         }
-        assertThat(Schedule.create(1L, 7, LocalTime.of(8, 0), LocalTime.of(13, 0)).dayOfWeek())
+        assertThat(Schedule.create(1L, 7, LocalTime.of(8, 0), LocalTime.of(13, 0), ClinicScheduleFixture.villadent()).dayOfWeek())
                 .isEqualTo(7);
 
-        assertThatThrownBy(() -> Schedule.create(1L, 1, LocalTime.of(11, 0), LocalTime.of(15, 0)))
+        assertThatThrownBy(() -> Schedule.create(1L, 1, LocalTime.of(11, 0), LocalTime.of(15, 0), ClinicScheduleFixture.villadent()))
                 .isInstanceOf(InvalidScheduleException.class)
                 .hasMessage(OUTSIDE_HOURS);
-        assertThatThrownBy(() -> Schedule.create(1L, 3, LocalTime.of(7, 0), LocalTime.of(11, 0)))
+        assertThatThrownBy(() -> Schedule.create(1L, 3, LocalTime.of(7, 0), LocalTime.of(11, 0), ClinicScheduleFixture.villadent()))
                 .isInstanceOf(InvalidScheduleException.class)
                 .hasMessage(OUTSIDE_HOURS);
-        assertThatThrownBy(() -> Schedule.create(1L, 7, LocalTime.of(8, 0), LocalTime.of(14, 0)))
+        assertThatThrownBy(() -> Schedule.create(1L, 7, LocalTime.of(8, 0), LocalTime.of(14, 0), ClinicScheduleFixture.villadent()))
                 .isInstanceOf(InvalidScheduleException.class)
                 .hasMessage(OUTSIDE_HOURS);
-        assertThatThrownBy(() -> Schedule.create(1L, 6, LocalTime.of(8, 0), LocalTime.of(12, 0)))
+        assertThatThrownBy(() -> Schedule.create(1L, 6, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicScheduleFixture.villadent()))
                 .isInstanceOf(InvalidScheduleException.class)
                 .hasMessage(SATURDAY_CLOSED);
     }

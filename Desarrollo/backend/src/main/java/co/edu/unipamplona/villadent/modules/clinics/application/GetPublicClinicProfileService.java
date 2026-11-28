@@ -20,6 +20,18 @@ public class GetPublicClinicProfileService implements GetPublicClinicProfileUseC
         Clinic clinic = clinics.findBySlug(requiredSlug.value())
                 .filter(Clinic::active)
                 .orElseThrow(ClinicNotFoundException::new);
+        return profileOf(clinic);
+    }
+
+    @Override
+    public PublicClinicProfile getById(long clinicId) {
+        Clinic clinic = clinics.findById(clinicId)
+                .filter(Clinic::active)
+                .orElseThrow(ClinicNotFoundException::new);
+        return profileOf(clinic);
+    }
+
+    private PublicClinicProfile profileOf(Clinic clinic) {
         Long clinicId = clinic.id();
         return new PublicClinicProfile(
                 clinic,

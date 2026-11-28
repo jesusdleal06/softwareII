@@ -25,6 +25,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 
 /**
  * Demo-only appointments, so the agenda and the reports are not empty. It repeats a
@@ -101,6 +102,11 @@ public class DemoAppointmentSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        // TODO(A10): seed every clinic instead of the default one.
+        TenantContext.runWith(TenantContext.DEFAULT_CLINIC_ID, this::seed);
+    }
+
+    private void seed() {
         if (appointments.count() > 0) {
             LOG.info("Demo appointments skipped: the database already has appointments");
             return;

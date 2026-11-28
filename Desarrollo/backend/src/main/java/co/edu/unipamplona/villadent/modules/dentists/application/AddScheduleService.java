@@ -7,6 +7,7 @@ import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.Schedu
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.DentistRepository;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.ScheduleRepository;
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
+import java.util.function.LongSupplier;
 import org.springframework.transaction.annotation.Transactional;
 
 public class AddScheduleService implements AddScheduleUseCase {
@@ -14,13 +15,13 @@ public class AddScheduleService implements AddScheduleUseCase {
     private final DentistRepository dentists;
     private final ScheduleRepository schedules;
     private final GetClinicScheduleUseCase clinicSchedules;
-    private final long clinicId;
+    private final LongSupplier clinicId;
 
     public AddScheduleService(
             DentistRepository dentists,
             ScheduleRepository schedules,
             GetClinicScheduleUseCase clinicSchedules,
-            long clinicId) {
+            LongSupplier clinicId) {
         this.dentists = dentists;
         this.schedules = schedules;
         this.clinicSchedules = clinicSchedules;
@@ -37,7 +38,7 @@ public class AddScheduleService implements AddScheduleUseCase {
                 command.dayOfWeek(),
                 command.start(),
                 command.end(),
-                clinicSchedules.getSchedule(clinicId));
+                clinicSchedules.getSchedule(clinicId.getAsLong()));
         return toResult(schedules.save(schedule));
     }
 

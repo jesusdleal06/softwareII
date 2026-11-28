@@ -17,6 +17,10 @@ public interface AppointmentJpaRepository extends JpaRepository<AppointmentJpaEn
 
     Optional<AppointmentJpaEntity> findByTokenHash(String tokenHash);
 
+    /** Native, tenant-free lookup: the manage link resolves its clinic from the row itself. */
+    @Query(value = "SELECT id_clinica FROM citas WHERE token_gestion_hash = :tokenHash", nativeQuery = true)
+    Long findClinicIdByTokenHash(@Param("tokenHash") String tokenHash);
+
     @Query("""
             select appointment from AppointmentJpaEntity appointment
             where appointment.date between :from and :to

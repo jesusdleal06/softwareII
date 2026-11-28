@@ -16,7 +16,11 @@ public class FindClinicBySlugService implements FindClinicBySlugUseCase {
 
     @Override
     public Optional<Clinic> findBySlug(String slug) {
-        ClinicSlug requiredSlug = new ClinicSlug(slug);
-        return clinics.findBySlug(requiredSlug.value());
+        return clinics.findBySlug(new ClinicSlug(slug).value());
+    }
+
+    @Override
+    public Optional<Clinic> findByDomain(String domain) {
+        return clinics.findByDomain(domain);
     }
 }

@@ -18,9 +18,12 @@ public interface PatientJpaRepository extends JpaRepository<PatientJpaEntity, Lo
 
     @Modifying
     @Query(value = """
-            INSERT INTO pacientes (nombre_completo, telefono, activo)
-            VALUES (:fullName, :phone, true)
-            ON CONFLICT (telefono) DO NOTHING
+            INSERT INTO pacientes (nombre_completo, telefono, activo, id_clinica)
+            VALUES (:fullName, :phone, true, :clinicId)
+            ON CONFLICT (id_clinica, telefono) DO NOTHING
             """, nativeQuery = true)
-    void insertIfAbsent(@Param("fullName") String fullName, @Param("phone") String phone);
+    void insertIfAbsent(
+            @Param("fullName") String fullName,
+            @Param("phone") String phone,
+            @Param("clinicId") Long clinicId);
 }

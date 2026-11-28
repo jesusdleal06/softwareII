@@ -37,6 +37,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.test.context.ActiveProfiles;
 import com.jayway.jsonpath.JsonPath;
 import org.springframework.test.web.servlet.MockMvc;
+import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 
 @Import({TestcontainersConfiguration.class, E2eManageLinkIntegrationTest.ClockConfiguration.class})
 @ActiveProfiles("e2e")
@@ -81,8 +82,8 @@ class E2eManageLinkIntegrationTest {
         dentist = dentists.save(Dentist.create(
                 "Dra. Camila Ortiz " + UUID.randomUUID(), "Ortodoncia", null));
         int day = MONDAY.getDayOfWeek().getValue();
-        schedules.save(Schedule.create(dentist.id(), day, LocalTime.of(8, 0), LocalTime.of(12, 0)));
-        schedules.save(Schedule.create(dentist.id(), day, LocalTime.of(14, 0), LocalTime.of(18, 0)));
+        schedules.save(Schedule.create(dentist.id(), day, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicScheduleFixture.villadent()));
+        schedules.save(Schedule.create(dentist.id(), day, LocalTime.of(14, 0), LocalTime.of(18, 0), ClinicScheduleFixture.villadent()));
         procedure = procedures.save(Procedure.create("Limpieza " + UUID.randomUUID(), 30));
     }
 

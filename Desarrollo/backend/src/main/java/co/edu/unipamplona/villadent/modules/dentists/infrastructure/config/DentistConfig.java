@@ -29,12 +29,11 @@ import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.Schedu
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 
 @Configuration
 public class DentistConfig {
 
-    // TODO(A6): resolve the clinic from the tenant context instead of a fixed id.
-    private static final long DEFAULT_CLINIC_ID = 1L;
 
     @Bean
     public DentistProfileService dentistProfileService(DentistRepository dentists, ImageStorage images) {
@@ -84,7 +83,7 @@ public class DentistConfig {
             DentistRepository dentists,
             ScheduleRepository schedules,
             GetClinicScheduleUseCase clinicSchedules) {
-        return new AddScheduleService(dentists, schedules, clinicSchedules, DEFAULT_CLINIC_ID);
+        return new AddScheduleService(dentists, schedules, clinicSchedules, TenantContext::requireClinicId);
     }
 
     @Bean
@@ -98,6 +97,6 @@ public class DentistConfig {
     public SetScheduleActiveUseCase setScheduleActiveUseCase(
             ScheduleRepository schedules,
             GetClinicScheduleUseCase clinicSchedules) {
-        return new SetScheduleActiveService(schedules, clinicSchedules, DEFAULT_CLINIC_ID);
+        return new SetScheduleActiveService(schedules, clinicSchedules, TenantContext::requireClinicId);
     }
 }

@@ -5,6 +5,7 @@ import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivens.Patien
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 
 @Repository
 public class PatientPersistenceAdapter implements PatientRepository {
@@ -36,7 +37,8 @@ public class PatientPersistenceAdapter implements PatientRepository {
 
     @Override
     public void createIfAbsent(String fullName, String phone) {
-        patients.insertIfAbsent(fullName, phone);
+        patients.insertIfAbsent(
+                fullName, phone, TenantContext.currentClinicId().orElse(TenantContext.DEFAULT_CLINIC_ID));
     }
 
     @Override

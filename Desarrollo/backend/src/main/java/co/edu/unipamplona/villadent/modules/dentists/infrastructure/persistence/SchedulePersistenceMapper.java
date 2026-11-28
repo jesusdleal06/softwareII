@@ -17,12 +17,13 @@ public interface SchedulePersistenceMapper {
     @Mapping(target = "active", expression = "java(schedule.isActive())")
     void updateEntity(Schedule schedule, @MappingTarget ScheduleJpaEntity entity);
 
-    @Mapping(target = "id", source = "entity.id")
-    @Mapping(target = "dentistId", source = "entity.dentistId")
-    @Mapping(target = "dayOfWeek", source = "entity.dayOfWeek")
-    @Mapping(target = "start", source = "entity.start")
-    @Mapping(target = "end", source = "entity.end")
-    @Mapping(target = "active", source = "entity.active")
-    @Mapping(target = "changeActive", ignore = true)
-    Schedule toDomain(ScheduleJpaEntity entity);
+    default Schedule toDomain(ScheduleJpaEntity entity) {
+        return Schedule.restore(
+                entity.getId(),
+                entity.getDentistId(),
+                entity.getDayOfWeek(),
+                entity.getStart(),
+                entity.getEnd(),
+                entity.isActive());
+    }
 }

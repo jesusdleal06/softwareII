@@ -18,10 +18,6 @@ public final class Schedule {
     private final LocalTime end;
     private final boolean active;
 
-    public Schedule(Long id, Long dentistId, int dayOfWeek, LocalTime start, LocalTime end, boolean active) {
-        this(id, dentistId, dayOfWeek, start, end, active, ClinicSchedule.villadent());
-    }
-
     private Schedule(
             Long id,
             Long dentistId,
@@ -54,10 +50,6 @@ public final class Schedule {
         this.active = active;
     }
 
-    public static Schedule create(Long dentistId, int dayOfWeek, LocalTime start, LocalTime end) {
-        return new Schedule(null, dentistId, dayOfWeek, start, end, true, ClinicSchedule.villadent());
-    }
-
     public static Schedule create(
             Long dentistId,
             int dayOfWeek,
@@ -67,8 +59,44 @@ public final class Schedule {
         return new Schedule(null, dentistId, dayOfWeek, start, end, true, clinicSchedule);
     }
 
-    public Schedule changeActive(boolean active) {
-        return changeActive(active, ClinicSchedule.villadent());
+    /**
+     * Rebuilds a schedule read from the database. The stored row was already
+     * validated when it was created, so clinic hours are not re-applied here.
+     */
+    public static Schedule restore(
+            Long id,
+            Long dentistId,
+            int dayOfWeek,
+            java.time.LocalTime start,
+            java.time.LocalTime end,
+            boolean active) {
+        requireBasics(dentistId, dayOfWeek, start, end);
+        return new Schedule(id, dentistId, dayOfWeek, start, end, active);
+    }
+
+    private static void requireBasics(
+            Long dentistId, int dayOfWeek, java.time.LocalTime start, java.time.LocalTime end) {
+        if (dentistId == null) {
+            throw new InvalidScheduleException("El odontólogo del horario es obligatorio.");
+        }
+        if (dayOfWeek < 1 || dayOfWeek > 7) {
+            throw new InvalidScheduleException("El día de la semana debe estar entre 1 y 7.");
+        }
+        if (start == null || end == null) {
+            throw new InvalidScheduleException("La hora de inicio y la hora de fin son obligatorias.");
+        }
+        if (!end.isAfter(start)) {
+            throw new InvalidScheduleException("La hora de fin debe ser posterior a la hora de inicio.");
+        }
+    }
+
+    private Schedule(Long id, Long dentistId, int dayOfWeek, LocalTime start, LocalTime end, boolean active) {
+        this.id = id;
+        this.dentistId = dentistId;
+        this.dayOfWeek = dayOfWeek;
+        this.start = start;
+        this.end = end;
+        this.active = active;
     }
 
     public Schedule changeActive(boolean active, ClinicSchedule clinicSchedule) {
