@@ -85,7 +85,10 @@ public class AppointmentPersistenceAdapter implements AppointmentRepository {
                 UPDATE clinicas
                    SET siguiente_cita = siguiente_cita + 1
                  WHERE id_clinica = :clinicId
-             RETURNING prefijo_cita || '-' || lpad((siguiente_cita - 1)::text, 4, '0')
+             RETURNING prefijo_cita || '-' || lpad(
+                 (siguiente_cita - 1)::text,
+                 GREATEST(4, length((siguiente_cita - 1)::text)),
+                 '0')
                 """)
                 .setParameter("clinicId", clinicId)
                 .getSingleResult();
