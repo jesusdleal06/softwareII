@@ -25,4 +25,21 @@ public record ClinicWhatsAppCredentials(
             throw new IllegalArgumentException("El token de WhatsApp es obligatorio.");
         }
     }
+
+    /**
+     * Masks the token: the record may end up in a log line or a debugger view,
+     * and the decrypted token must never be readable there.
+     */
+    @Override
+    public String toString() {
+        return "ClinicWhatsAppCredentials[clinicId=" + clinicId
+                + ", phoneNumberId=" + phoneNumberId
+                + ", businessNumber=" + businessNumber
+                + ", token=***"
+                + ", reminderTemplate=" + reminderTemplate
+                + ", verificationTemplate=" + verificationTemplate
+                + ", language=" + language
+                + ", active=" + active
+                + "]";
+    }
 }
