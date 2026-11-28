@@ -9,13 +9,12 @@ import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.Dentis
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistByUserIdUseCase;
 import co.edu.unipamplona.villadent.shared.error.ForbiddenException;
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
+import co.edu.unipamplona.villadent.shared.security.CurrentUser;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,6 +35,7 @@ public class AppointmentController {
     private final RescheduleStaffAppointmentUseCase rescheduleStaffAppointmentUseCase;
     private final FindDentistByUserIdUseCase findDentistByUserIdUseCase;
     private final AppointmentWebMapper mapper;
+    private final CurrentUser currentUser;
 
     public AppointmentController(
             BookAppointmentUseCase bookAppointmentUseCase,
@@ -43,21 +43,22 @@ public class AppointmentController {
             ChangeAppointmentStatusUseCase changeAppointmentStatusUseCase,
             RescheduleStaffAppointmentUseCase rescheduleStaffAppointmentUseCase,
             FindDentistByUserIdUseCase findDentistByUserIdUseCase,
-            AppointmentWebMapper mapper) {
+            AppointmentWebMapper mapper,
+            CurrentUser currentUser) {
         this.bookAppointmentUseCase = bookAppointmentUseCase;
         this.getAgendaUseCase = getAgendaUseCase;
         this.changeAppointmentStatusUseCase = changeAppointmentStatusUseCase;
         this.rescheduleStaffAppointmentUseCase = rescheduleStaffAppointmentUseCase;
         this.findDentistByUserIdUseCase = findDentistByUserIdUseCase;
         this.mapper = mapper;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
     public List<StaffAppointmentResponse> agenda(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam(required = false) Long dentistId,
-            @AuthenticationPrincipal Jwt jwt) {
-        return getAgendaUseCase.agenda(date, ownDentistId(jwt, dentistId)).stream()
+            @RequestParam(required = false) Long dentistId) {
+        return getAgendaUseCase.agenda(date, ownDentistId(dentistId)).stream()
                 .map(mapper::toStaffResponse)
                 .toList();
     }
@@ -72,26 +73,24 @@ public class AppointmentController {
     @PatchMapping("/{id}/status")
     public StaffAppointmentResponse changeStatus(
             @PathVariable Long id,
-            @Valid @RequestBody ChangeAppointmentStatusRequest request,
-            @AuthenticationPrincipal Jwt jwt) {
+            @Valid @RequestBody ChangeAppointmentStatusRequest request) {
         return mapper.toStaffResponse(
-                changeAppointmentStatusUseCase.changeStatus(id, request.status(), ownDentistId(jwt, null)));
+                changeAppointmentStatusUseCase.changeStatus(id, request.status(), ownDentistId(null)));
     }
 
     @PatchMapping("/{id}/reschedule")
     public StaffAppointmentResponse reschedule(
             @PathVariable Long id,
-            @Valid @RequestBody RescheduleAppointmentRequest request,
-            @AuthenticationPrincipal Jwt jwt) {
+            @Valid @RequestBody RescheduleAppointmentRequest request) {
         return mapper.toStaffResponse(rescheduleStaffAppointmentUseCase.reschedule(
-                id, request.date(), request.time(), ownDentistId(jwt, null)));
+                id, request.date(), request.time(), ownDentistId(null)));
     }
 
-    private Long ownDentistId(Jwt jwt, Long requestedDentistId) {
-        if (!"ODONTOLOGO".equals(jwt.getClaimAsString("role"))) {
+    private Long ownDentistId(Long requestedDentistId) {
+        if (!currentUser.isDentist()) {
             return requestedDentistId;
         }
-        Long userId = ((Number) jwt.getClaim("userId")).longValue();
+        Long userId = currentUser.userId();
         DentistResult own = findDentistByUserIdUseCase.findByUserId(userId)
                 .orElseThrow(() -> new NotFoundException("No se encontró el odontólogo."));
         if (requestedDentistId != null && !requestedDentistId.equals(own.id())) {

@@ -16,16 +16,19 @@ public interface UserPersistenceMapper {
     @Mapping(target = "passwordHash", expression = "java(user.passwordHash())")
     @Mapping(target = "active", expression = "java(user.isActive())")
     @Mapping(target = "roleId", source = "roleId")
+    @Mapping(target = "clinicId", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     void updateEntity(User user, Long roleId, @MappingTarget UserJpaEntity entity);
 
-    @Mapping(target = "id", source = "entity.id")
-    @Mapping(target = "name", source = "entity.name")
-    @Mapping(target = "email", source = "entity.email")
-    @Mapping(target = "passwordHash", source = "entity.passwordHash")
-    @Mapping(target = "role", source = "role")
-    @Mapping(target = "active", source = "entity.active")
-    @Mapping(target = "changeActive", ignore = true)
-    User toDomain(UserJpaEntity entity, Role role);
+    default User toDomain(UserJpaEntity entity, Role role) {
+        return new User(
+                entity.getId(),
+                entity.getName(),
+                entity.getEmail(),
+                entity.getPasswordHash(),
+                role,
+                entity.isActive(),
+                entity.getClinicId());
+    }
 }

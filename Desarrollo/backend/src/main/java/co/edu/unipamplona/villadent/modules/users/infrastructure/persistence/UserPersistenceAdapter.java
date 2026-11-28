@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.users.infrastructure.persistence;
 import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
@@ -29,6 +30,11 @@ public class UserPersistenceAdapter implements UserRepository {
     }
 
     @Override
+    public Optional<User> findByClinicAndEmail(Long clinicId, String email) {
+        return users.findByClinicIdAndEmailIgnoreCase(clinicId, email).map(this::toDomain);
+    }
+
+    @Override
     public Optional<User> findById(Long id) {
         return users.findById(id).map(this::toDomain);
     }
@@ -49,6 +55,7 @@ public class UserPersistenceAdapter implements UserRepository {
                 ? new UserJpaEntity()
                 : users.findById(user.id()).orElseGet(UserJpaEntity::new);
         mapper.updateEntity(user, roleId(user.role()), entity);
+        entity.setClinicId(effectiveClinicId(user));
         return toDomain(users.save(entity));
     }
 
@@ -56,6 +63,20 @@ public class UserPersistenceAdapter implements UserRepository {
         RoleJpaEntity role = roles.findById(entity.getRoleId())
                 .orElseThrow(() -> new IllegalStateException("Role not found for user " + entity.getId()));
         return mapper.toDomain(entity, Role.valueOf(role.getName()));
+    }
+
+    /**
+     * Platform staff have no clinic. Every other user belongs to the request
+     * clinic, or to the default clinic for non-request work (seeders, scheduler).
+     */
+    private Long effectiveClinicId(User user) {
+        if (user.clinicId() != null) {
+            return user.clinicId();
+        }
+        if (user.role() == Role.PLATAFORMA) {
+            return null;
+        }
+        return TenantContext.currentClinicId().orElse(TenantContext.DEFAULT_CLINIC_ID);
     }
 
     private Long roleId(Role role) {

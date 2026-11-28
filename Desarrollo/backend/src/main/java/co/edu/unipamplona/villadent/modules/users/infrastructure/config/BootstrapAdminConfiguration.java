@@ -12,7 +12,11 @@ public class BootstrapAdminConfiguration {
             @Value("${app.bootstrap-admin.enabled:true}") boolean enabled,
             @Value("${BOOTSTRAP_ADMIN_EMAIL:}") String email,
             @Value("${BOOTSTRAP_ADMIN_PASSWORD:}") String password,
-            @Value("${BOOTSTRAP_ADMIN_NAME:Auxiliar administrativo}") String name) {
-        return new BootstrapAdminSettings(enabled, email, password, name);
+            @Value("${BOOTSTRAP_ADMIN_NAME:Auxiliar administrativo}") String name,
+            @Value("${BOOTSTRAP_PLATFORM_EMAIL:}") String platformEmail,
+            @Value("${BOOTSTRAP_PLATFORM_PASSWORD:}") String platformPassword,
+            @Value("${BOOTSTRAP_PLATFORM_NAME:Administrador de plataforma}") String platformName) {
+        return new BootstrapAdminSettings(
+                enabled, email, password, name, platformEmail, platformPassword, platformName);
     }
 }

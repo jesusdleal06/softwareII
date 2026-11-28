@@ -13,26 +13,43 @@ public final class User {
     private final String passwordHash;
     private final Role role;
     private final boolean active;
+    private final Long clinicId;
 
     public User(Long id, String name, String email, String passwordHash, Role role, boolean active) {
+        this(id, name, email, passwordHash, role, active, null);
+    }
+
+    public User(
+            Long id,
+            String name,
+            String email,
+            String passwordHash,
+            Role role,
+            boolean active,
+            Long clinicId) {
         this.id = id;
         this.name = requireName(name);
         this.email = normalizeEmail(email);
         this.passwordHash = requirePasswordHash(passwordHash);
         this.role = Objects.requireNonNull(role, "role is required");
         this.active = active;
+        this.clinicId = clinicId;
     }
 
     public static User create(String name, String email, String passwordHash, Role role) {
-        return new User(null, name, email, passwordHash, role, true);
+        return new User(null, name, email, passwordHash, role, true, null);
+    }
+
+    public static User create(String name, String email, String passwordHash, Role role, Long clinicId) {
+        return new User(null, name, email, passwordHash, role, true, clinicId);
     }
 
     public User changeActive(boolean active) {
-        return new User(id, name, email, passwordHash, role, active);
+        return new User(id, name, email, passwordHash, role, active, clinicId);
     }
 
     public User changeIdentity(String name, String email) {
-        return new User(id, name, email, passwordHash, role, active);
+        return new User(id, name, email, passwordHash, role, active, clinicId);
     }
 
     public static String normalizeEmail(String email) {
@@ -78,5 +95,9 @@ public final class User {
 
     public boolean isActive() {
         return active;
+    }
+
+    public Long clinicId() {
+        return clinicId;
     }
 }

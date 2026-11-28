@@ -3,12 +3,15 @@ package co.edu.unipamplona.villadent.shared.security;
 import co.edu.unipamplona.villadent.shared.e2e.E2eManageLinkController;
 import co.edu.unipamplona.villadent.shared.e2e.E2ePhoneVerificationController;
 import co.edu.unipamplona.villadent.shared.error.ProblemDetailAccessDeniedHandler;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.shared.error.ProblemDetailAuthenticationEntryPoint;
 import jakarta.servlet.DispatcherType;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,8 +25,14 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -38,13 +47,30 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     private static final String CATALOGS = "/api/v1/users/**";
+    private static final String ISSUER = "agendapro";
+    private static final OAuth2TokenValidator<Jwt> CLINIC_CLAIM_VALIDATOR = SecurityConfig::validateClinicClaim;
 
     @Value("${JWT_SECRET:local-dev-jwt-secret-at-least-32-bytes-long-enough}")
     private String jwtSecret;
 
     @Bean
     public JwtDecoder jwtDecoder() {
-        return NimbusJwtDecoder.withSecretKey(secretKey()).macAlgorithm(MacAlgorithm.HS256).build();
+        NimbusJwtDecoder decoder =
+                NimbusJwtDecoder.withSecretKey(secretKey()).macAlgorithm(MacAlgorithm.HS256).build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(ISSUER), CLINIC_CLAIM_VALIDATOR));
+        return decoder;
+    }
+
+    /** Staff tokens must name their clinic; only platform administrators may omit it. */
+    private static OAuth2TokenValidatorResult validateClinicClaim(Jwt jwt) {
+        Object clinicId = jwt.getClaim("clinicId");
+        boolean platform = "PLATAFORMA".equals(jwt.getClaimAsString("role"));
+        if (clinicId instanceof Number || platform) {
+            return OAuth2TokenValidatorResult.success();
+        }
+        return OAuth2TokenValidatorResult.failure(new OAuth2Error(
+                "invalid_token", "El token no indica la clínica del usuario.", null));
     }
 
     @Bean
@@ -74,9 +100,21 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.cors.allowed-origin:http://localhost:4200}") String allowedOrigin) {
+            @Value("${app.cors.allowed-origin:http://localhost:4200}") String allowedOrigin,
+            @Value("${app.platform.domain:}") String platformDomain,
+            ObjectProvider<ClinicRepository> clinics) {
+        List<String> patterns = new ArrayList<>();
+        patterns.add(allowedOrigin);
+        patterns.add("http://localhost:*");
+        patterns.add("http://127.0.0.1:*");
+        if (platformDomain != null && !platformDomain.isBlank()) {
+            String domain = platformDomain.trim();
+            patterns.add("https://" + domain);
+            patterns.add("https://*." + domain);
+        }
+        patterns.addAll(verifiedClinicDomains(clinics));
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of(allowedOrigin));
+        configuration.setAllowedOriginPatterns(patterns);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setExposedHeaders(List.of("Location", "Content-Disposition"));
@@ -84,6 +122,20 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
+    }
+
+    private static List<String> verifiedClinicDomains(ObjectProvider<ClinicRepository> clinics) {
+        try {
+            ClinicRepository repository = clinics.getIfAvailable();
+            if (repository == null) {
+                return List.of();
+            }
+            return repository.findVerifiedDomains().stream()
+                    .map(domain -> "https://" + domain)
+                    .toList();
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
     }
 
     @Bean
@@ -112,6 +164,8 @@ public class SecurityConfig {
                     // on a public path into a 401. The original request was already authorized.
                     .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     .requestMatchers("/api/v1/public/**", "/api/v1/auth/login", "/actuator/health").permitAll()
+                    // TODO(A12): the platform API surface is completed in task A12.
+                    .requestMatchers("/api/v1/platform/**").hasRole("PLATAFORMA")
                     .requestMatchers("/api/v1/reports/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/staff/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/dentists/me/profile", "/api/v1/dentists/me/photo").hasRole("ODONTOLOGO")

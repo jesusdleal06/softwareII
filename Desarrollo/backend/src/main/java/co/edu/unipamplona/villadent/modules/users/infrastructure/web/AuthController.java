@@ -1,6 +1,8 @@
 package co.edu.unipamplona.villadent.modules.users.infrastructure.web;
 
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase.LoginCommand;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,6 +23,9 @@ public class AuthController {
 
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        return mapper.toLoginResponse(loginUseCase.login(mapper.toCommand(request)));
+        LoginCommand command = mapper.toCommand(request);
+        LoginCommand scoped = new LoginCommand(
+                command.email(), command.password(), TenantContext.currentClinicId().orElse(null));
+        return mapper.toLoginResponse(loginUseCase.login(scoped));
     }
 }

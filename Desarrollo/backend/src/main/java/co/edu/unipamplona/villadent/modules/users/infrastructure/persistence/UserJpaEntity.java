@@ -31,6 +31,9 @@ public class UserJpaEntity {
     @Column(name = "id_rol", nullable = false)
     private Long roleId;
 
+    @Column(name = "id_clinica")
+    private Long clinicId;
+
     @Column(name = "activo", nullable = false)
     private boolean active;
 
@@ -88,6 +91,14 @@ public class UserJpaEntity {
 
     public boolean isActive() {
         return active;
+    }
+
+    public Long getClinicId() {
+        return clinicId;
+    }
+
+    public void setClinicId(Long clinicId) {
+        this.clinicId = clinicId;
     }
 
     public Instant getCreatedAt() {
