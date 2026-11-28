@@ -1,5 +1,7 @@
 package co.edu.unipamplona.villadent.shared.demo;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.AddScheduleUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.AddScheduleUseCase.AddScheduleCommand;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
@@ -27,7 +29,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 
 /**
@@ -66,6 +68,8 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final ListSchedulesUseCase listSchedules;
     private final RegisterProcedureUseCase registerProcedure;
     private final ListProceduresUseCase listProcedures;
+    private final ClinicRepository clinics;
+    private final TransactionTemplate transactions;
 
     public DemoDataSeeder(
             RegisterUserUseCase registerUser,
@@ -75,7 +79,9 @@ public class DemoDataSeeder implements ApplicationRunner {
             AddScheduleUseCase addSchedule,
             ListSchedulesUseCase listSchedules,
             RegisterProcedureUseCase registerProcedure,
-            ListProceduresUseCase listProcedures) {
+            ListProceduresUseCase listProcedures,
+            ClinicRepository clinics,
+            TransactionTemplate transactions) {
         this.registerUser = registerUser;
         this.listUsers = listUsers;
         this.registerDentist = registerDentist;
@@ -84,13 +90,16 @@ public class DemoDataSeeder implements ApplicationRunner {
         this.listSchedules = listSchedules;
         this.registerProcedure = registerProcedure;
         this.listProcedures = listProcedures;
+        this.clinics = clinics;
+        this.transactions = transactions;
     }
 
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
-        // TODO(A10): seed every clinic instead of the default one.
-        TenantContext.runWith(TenantContext.DEFAULT_CLINIC_ID, this::seed);
+        for (Clinic clinic : clinics.findAllActive()) {
+            TenantContext.runWith(clinic.id(),
+                    () -> transactions.executeWithoutResult(status -> seed()));
+        }
     }
 
     private void seed() {

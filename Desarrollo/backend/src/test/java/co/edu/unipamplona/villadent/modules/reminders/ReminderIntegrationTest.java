@@ -27,12 +27,14 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 
 @Import({TestcontainersConfiguration.class, ReminderTestConfiguration.class})
@@ -83,6 +85,7 @@ class ReminderIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        TenantContext.set(TenantContext.DEFAULT_CLINIC_ID);
         clock.set(LocalDateTime.of(2026, 10, 20, 10, 0));
         sender.clear();
         dentist = dentists.save(Dentist.create(
@@ -91,6 +94,11 @@ class ReminderIntegrationTest {
         schedules.save(Schedule.create(dentist.id(), day, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicScheduleFixture.villadent()));
         schedules.save(Schedule.create(dentist.id(), day, LocalTime.of(14, 0), LocalTime.of(18, 0), ClinicScheduleFixture.villadent()));
         procedure = procedures.save(Procedure.create("Limpieza " + UUID.randomUUID(), 30));
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
     }
 
     private Appointment book(LocalDate date, LocalTime time) {

@@ -10,8 +10,11 @@ import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSc
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ScheduleResult;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivers.ListProceduresUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ListUsersUseCase;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import java.time.LocalTime;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
@@ -41,6 +44,16 @@ class DemoDataSeederTest {
 
     @Autowired
     private ListProceduresUseCase procedures;
+
+    @BeforeEach
+    void selectClinic() {
+        TenantContext.set(TenantContext.DEFAULT_CLINIC_ID);
+    }
+
+    @AfterEach
+    void clearTenant() {
+        TenantContext.clear();
+    }
 
     @Test
     void seedsThePrototypeDataAndCanRunAgain() throws Exception {

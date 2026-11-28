@@ -15,11 +15,9 @@ import org.springframework.jdbc.datasource.DelegatingDataSource;
  * (a plain derived finder, for example), and such a query would otherwise reach the
  * database with no {@code app.clinic_id} and see zero rows.
  *
- * <p>The value mirrors {@link TenantIdentifierResolver}: the clinic of the request
- * when there is one; an empty value inside a request that resolved no clinic, which
- * the policies read as "no rows" (fail closed); and the default clinic for background
- * work, which has no request and keeps working until the scheduler becomes per-clinic
- * (TODO(A10)).
+ * <p>The value mirrors {@link TenantIdentifierResolver}: the clinic of the current
+ * work when there is one, and an empty value otherwise, which the policies read as
+ * "no rows" (fail closed). Every task, request or background, selects its clinic.
  */
 public final class ClinicScopedDataSource extends DelegatingDataSource {
 
@@ -64,8 +62,6 @@ public final class ClinicScopedDataSource extends DelegatingDataSource {
     static String clinicTag() {
         return TenantContext.currentClinicId()
                 .map(String::valueOf)
-                .orElseGet(() -> TenantContext.isRequestScoped()
-                        ? NO_CLINIC
-                        : String.valueOf(TenantContext.DEFAULT_CLINIC_ID));
+                .orElse(NO_CLINIC);
     }
 }

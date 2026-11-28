@@ -8,10 +8,7 @@ import java.util.Optional;
  */
 public final class TenantContext {
 
-    /**
-     * Clinic used by background work and by non-request work until the scheduler
-     * becomes per-clinic (TODO(A10)).
-     */
+    /** Clinic 1 is Villadent; background work must select its clinic explicitly. */
     public static final long DEFAULT_CLINIC_ID = 1L;
 
     /**
@@ -57,24 +54,15 @@ public final class TenantContext {
     }
 
     /**
-     * The clinic of the current work, or a failure when an HTTP request has none.
+     * The clinic of the current work, or a failure when none was selected.
      *
-     * <p>Inside a request it must come from {@link #currentClinicId()}: returning a
-     * guessed clinic would write a row into the wrong tenant behind the caller's
-     * back, so a request without a clinic fails closed. Background work (seeders,
-     * bootstrap, the reminder scheduler until A10) keeps the default clinic, the
-     * same one {@link TenantIdentifierResolver} and {@link TenantAwareJpaTransactionManager}
-     * use when there is no request.
+     * <p>Returning a guessed clinic would write a row into the wrong tenant behind
+     * the caller's back, so every caller, request or background task, must have
+     * selected its clinic (seeders and the scheduler do it per clinic).
      */
     public static Long requireClinicId() {
-        Optional<Long> current = currentClinicId();
-        if (current.isPresent()) {
-            return current.get();
-        }
-        if (isRequestScoped()) {
-            throw new IllegalStateException("No hay una clínica en el contexto de la petición.");
-        }
-        return DEFAULT_CLINIC_ID;
+        return currentClinicId()
+                .orElseThrow(() -> new IllegalStateException("No hay una clínica en el contexto."));
     }
 
     public static void clear() {
@@ -101,19 +89,29 @@ public final class TenantContext {
     }
 
     public static <T> T callWith(Long clinicId, java.util.function.Supplier<T> action) {
+        Optional<Long> previous = currentClinicId();
         set(clinicId);
         try {
             return action.get();
         } finally {
-            clear();
+            restore(previous);
         }
     }
 
     public static void runWith(Long clinicId, Runnable action) {
+        Optional<Long> previous = currentClinicId();
         set(clinicId);
         try {
             action.run();
         } finally {
+            restore(previous);
+        }
+    }
+
+    private static void restore(Optional<Long> previous) {
+        if (previous.isPresent()) {
+            set(previous.get());
+        } else {
             clear();
         }
     }
