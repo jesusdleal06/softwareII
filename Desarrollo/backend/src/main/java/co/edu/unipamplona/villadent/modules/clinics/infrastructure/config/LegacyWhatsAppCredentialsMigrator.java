@@ -77,18 +77,27 @@ public class LegacyWhatsAppCredentialsMigrator implements ApplicationRunner {
             log.info("Legacy WhatsApp credentials skipped: the environment is not configured");
             return;
         }
+        if (businessNumber.isEmpty()) {
+            log.info("Legacy WhatsApp credentials skipped: APP_WHATSAPP_BUSINESS_NUMBER is required");
+            return;
+        }
         if (clinics.findWhatsAppCredentials(LEGACY_CLINIC_ID).isPresent()) {
             return;
         }
-        clinics.saveWhatsAppCredentials(LEGACY_CLINIC_ID, new WhatsAppCredentials(
-                phoneNumberId,
-                businessNumber.isEmpty() ? phoneNumberId : businessNumber,
-                cipher.encrypt(token),
-                reminderTemplate,
-                verificationTemplate.isEmpty() ? null : verificationTemplate,
-                DEFAULT_LANGUAGE,
-                true));
-        credentials.invalidate(LEGACY_CLINIC_ID);
-        log.info("Legacy WhatsApp credentials migrated to clinic {}", LEGACY_CLINIC_ID);
+        try {
+            clinics.saveWhatsAppCredentials(LEGACY_CLINIC_ID, new WhatsAppCredentials(
+                    phoneNumberId,
+                    businessNumber,
+                    cipher.encrypt(token),
+                    reminderTemplate,
+                    verificationTemplate.isEmpty() ? null : verificationTemplate,
+                    DEFAULT_LANGUAGE,
+                    true));
+            credentials.invalidate(LEGACY_CLINIC_ID);
+            log.info("Legacy WhatsApp credentials migrated to clinic {}", LEGACY_CLINIC_ID);
+        } catch (RuntimeException exception) {
+            log.warn("Legacy WhatsApp credentials migration failed ({}); startup continues",
+                    exception.getClass().getSimpleName());
+        }
     }
 }
