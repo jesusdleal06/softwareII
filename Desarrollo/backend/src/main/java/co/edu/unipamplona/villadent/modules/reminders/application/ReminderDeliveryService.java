@@ -11,6 +11,7 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.Remin
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 public class ReminderDeliveryService {
@@ -45,8 +46,12 @@ public class ReminderDeliveryService {
      * without the message that carries it) would break the link the patient
      * already got. The caller records the attempt in its own transaction, after
      * this one has rolled back.
+     *
+     * <p>It always runs in its own transaction: the scheduler and the
+     * after-commit hook both call it with no transaction of their own, and a
+     * commit hook must never join the transaction that has just finished.
      */
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void deliver(Long reminderId) {
         Optional<Reminder> found = reminders.findById(reminderId);
         if (found.isEmpty() || found.get().status() != ReminderStatus.PROGRAMADO) {

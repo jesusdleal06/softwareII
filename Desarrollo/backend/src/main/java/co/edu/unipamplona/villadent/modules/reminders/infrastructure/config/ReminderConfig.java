@@ -6,6 +6,7 @@ import co.edu.unipamplona.villadent.modules.reminders.application.CancelReminder
 import co.edu.unipamplona.villadent.modules.reminders.application.GetReminderStatusService;
 import co.edu.unipamplona.villadent.modules.reminders.application.ManageLinkIssuer;
 import co.edu.unipamplona.villadent.modules.reminders.application.ReminderDeliveryService;
+import co.edu.unipamplona.villadent.modules.reminders.application.ReminderDispatcher;
 import co.edu.unipamplona.villadent.modules.reminders.application.ReminderFailureRecorder;
 import co.edu.unipamplona.villadent.modules.reminders.application.ScheduleReminderService;
 import co.edu.unipamplona.villadent.modules.reminders.application.SendDueRemindersService;
@@ -13,12 +14,14 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.Cance
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.GetReminderStatusUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
+import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.AfterCommitExecutor;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ClinicReminderPolicyPort;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageLinkBaseProvider;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageTokenGenerator;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderSender;
 import co.edu.unipamplona.villadent.modules.reminders.infrastructure.security.SecureManageTokenAdapter;
+import co.edu.unipamplona.villadent.modules.reminders.infrastructure.transaction.TransactionSynchronizationAfterCommitExecutor;
 import co.edu.unipamplona.villadent.modules.reminders.infrastructure.whatsapp.WhatsAppReminderSender;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
@@ -72,6 +75,18 @@ public class ReminderConfig {
     }
 
     @Bean
+    public AfterCommitExecutor afterCommitExecutor() {
+        return new TransactionSynchronizationAfterCommitExecutor();
+    }
+
+    @Bean
+    public ReminderDispatcher reminderDispatcher(
+            ReminderDeliveryService delivery,
+            ReminderFailureRecorder failures) {
+        return new ReminderDispatcher(delivery, failures);
+    }
+
+    @Bean
     public CancelReminderUseCase cancelReminderUseCase(ReminderRepository reminders) {
         return new CancelReminderService(reminders);
     }
@@ -80,21 +95,22 @@ public class ReminderConfig {
     public ScheduleReminderUseCase scheduleReminderUseCase(
             GetReminderAppointmentUseCase appointments,
             ReminderRepository reminders,
-            ReminderDeliveryService delivery,
+            ReminderDispatcher dispatcher,
+            AfterCommitExecutor afterCommit,
             CancelReminderUseCase cancelReminder,
             Clock clock,
             ClinicReminderPolicyPort policy) {
-        return new ScheduleReminderService(appointments, reminders, delivery, cancelReminder, clock, policy);
+        return new ScheduleReminderService(
+                appointments, reminders, dispatcher, afterCommit, cancelReminder, clock, policy);
     }
 
     @Bean
     public SendDueRemindersUseCase sendDueRemindersUseCase(
             ReminderRepository reminders,
-            ReminderDeliveryService delivery,
-            ReminderFailureRecorder failures,
+            ReminderDispatcher dispatcher,
             Clock clock,
             ClinicReminderPolicyPort policy) {
-        return new SendDueRemindersService(reminders, delivery, failures, clock, policy);
+        return new SendDueRemindersService(reminders, dispatcher, clock, policy);
     }
 
     @Bean

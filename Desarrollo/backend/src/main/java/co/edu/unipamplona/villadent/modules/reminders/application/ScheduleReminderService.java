@@ -6,6 +6,7 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderSchedule;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.CancelReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
+import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.AfterCommitExecutor;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ClinicReminderPolicyPort;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
 import java.time.Clock;
@@ -17,7 +18,8 @@ public class ScheduleReminderService implements ScheduleReminderUseCase {
 
     private final GetReminderAppointmentUseCase appointments;
     private final ReminderRepository reminders;
-    private final ReminderDeliveryService delivery;
+    private final ReminderDispatcher dispatcher;
+    private final AfterCommitExecutor afterCommit;
     private final CancelReminderUseCase cancelReminder;
     private final Clock clock;
     private final ClinicReminderPolicyPort policy;
@@ -25,13 +27,15 @@ public class ScheduleReminderService implements ScheduleReminderUseCase {
     public ScheduleReminderService(
             GetReminderAppointmentUseCase appointments,
             ReminderRepository reminders,
-            ReminderDeliveryService delivery,
+            ReminderDispatcher dispatcher,
+            AfterCommitExecutor afterCommit,
             CancelReminderUseCase cancelReminder,
             Clock clock,
             ClinicReminderPolicyPort policy) {
         this.appointments = appointments;
         this.reminders = reminders;
-        this.delivery = delivery;
+        this.dispatcher = dispatcher;
+        this.afterCommit = afterCommit;
         this.cancelReminder = cancelReminder;
         this.clock = clock;
         this.policy = policy;
@@ -58,7 +62,10 @@ public class ScheduleReminderService implements ScheduleReminderUseCase {
                 });
         Reminder saved = reminders.save(Reminder.scheduled(appointmentId, scheduledFor));
         if (saved.isDue(now)) {
-            delivery.deliver(saved.id());
+            // The booking still holds the clinic row lock taken by nextCode();
+            // the message leaves only after this transaction commits.
+            Long reminderId = saved.id();
+            afterCommit.execute(() -> dispatcher.dispatch(reminderId));
         }
     }
 }

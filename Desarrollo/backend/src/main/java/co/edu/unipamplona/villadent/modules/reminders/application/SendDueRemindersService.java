@@ -9,20 +9,17 @@ import java.time.LocalDateTime;
 public class SendDueRemindersService implements SendDueRemindersUseCase {
 
     private final ReminderRepository reminders;
-    private final ReminderDeliveryService delivery;
-    private final ReminderFailureRecorder failures;
+    private final ReminderDispatcher dispatcher;
     private final Clock clock;
     private final ClinicReminderPolicyPort policy;
 
     public SendDueRemindersService(
             ReminderRepository reminders,
-            ReminderDeliveryService delivery,
-            ReminderFailureRecorder failures,
+            ReminderDispatcher dispatcher,
             Clock clock,
             ClinicReminderPolicyPort policy) {
         this.reminders = reminders;
-        this.delivery = delivery;
-        this.failures = failures;
+        this.dispatcher = dispatcher;
         this.clock = clock;
         this.policy = policy;
     }
@@ -34,11 +31,7 @@ public class SendDueRemindersService implements SendDueRemindersUseCase {
         // transaction and is recorded separately, so the rest of the batch of
         // this clinic still goes out.
         for (var reminder : due) {
-            try {
-                delivery.deliver(reminder.id());
-            } catch (RuntimeException exception) {
-                failures.record(reminder.id(), exception);
-            }
+            dispatcher.dispatch(reminder.id());
         }
         return due.size();
     }

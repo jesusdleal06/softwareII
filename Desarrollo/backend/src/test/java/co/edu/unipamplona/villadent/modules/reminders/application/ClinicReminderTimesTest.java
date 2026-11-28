@@ -54,7 +54,7 @@ class ClinicReminderTimesTest {
 
     private final GetReminderAppointmentUseCase appointments = mock(GetReminderAppointmentUseCase.class);
     private final ReminderRepository reminders = mock(ReminderRepository.class);
-    private final ReminderDeliveryService delivery = mock(ReminderDeliveryService.class);
+    private final ReminderDispatcher dispatcher = mock(ReminderDispatcher.class);
     private final CancelReminderUseCase cancelReminder = mock(CancelReminderUseCase.class);
 
     private ScheduleReminderService service;
@@ -62,7 +62,7 @@ class ClinicReminderTimesTest {
     @BeforeEach
     void setUp() {
         service = new ScheduleReminderService(
-                appointments, reminders, delivery, cancelReminder, CLOCK, POLICY);
+                appointments, reminders, dispatcher, Runnable::run, cancelReminder, CLOCK, POLICY);
         when(reminders.findProgrammedByAppointmentId(any())).thenReturn(Optional.empty());
         when(reminders.save(any())).thenAnswer(invocation -> {
             Reminder reminder = invocation.getArgument(0);
