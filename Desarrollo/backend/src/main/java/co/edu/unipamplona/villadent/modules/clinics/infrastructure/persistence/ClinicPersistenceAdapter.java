@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.clinics.infrastructure.persistence;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicBranding;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import java.util.List;
 import java.util.Optional;
@@ -53,6 +54,13 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
     }
 
     @Override
+    public List<Clinic> findAllActive() {
+        return clinics.findByActiveTrueOrderByIdAsc().stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public ClinicSchedule findSchedule(Long clinicId) {
         List<HorarioClinicaJpaEntity> rows =
                 schedules.findByClinicIdOrderByDayOfWeekAscStartAsc(clinicId);
@@ -71,5 +79,19 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
         return configurations.findById(clinicId)
                 .map(ConfiguracionClinicaJpaEntity::getPrivacyPolicy)
                 .orElse(null);
+    }
+
+    @Override
+    public ReminderTimes findReminderTimes(Long clinicId) {
+        return configurations.findById(clinicId)
+                .map(configuration -> new ReminderTimes(
+                        configuration.getReminderDayBefore(),
+                        configuration.getReminderSameDay()))
+                .orElseGet(ReminderTimes::defaults);
+    }
+
+    @Override
+    public Optional<String> findPrimaryDomain(Long clinicId) {
+        return clinics.findPrimaryVerifiedDomain(clinicId);
     }
 }

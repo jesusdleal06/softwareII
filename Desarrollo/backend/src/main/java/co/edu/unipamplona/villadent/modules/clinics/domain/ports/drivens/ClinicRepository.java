@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicBranding;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,9 +20,18 @@ public interface ClinicRepository {
 
     Optional<Clinic> findById(Long id);
 
+    /** Every active clinic, for background work that must run per clinic. */
+    List<Clinic> findAllActive();
+
     ClinicSchedule findSchedule(Long clinicId);
 
     ClinicBranding findBranding(Long clinicId);
 
     String findPrivacyPolicy(Long clinicId);
+
+    /** Configured reminder times, or the platform defaults when the clinic has none. */
+    ReminderTimes findReminderTimes(Long clinicId);
+
+    /** First verified domain of the clinic, used as its primary public host. */
+    Optional<String> findPrimaryDomain(Long clinicId);
 }

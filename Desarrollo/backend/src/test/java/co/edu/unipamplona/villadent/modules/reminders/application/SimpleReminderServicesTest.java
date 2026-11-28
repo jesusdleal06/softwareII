@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
+import co.edu.unipamplona.villadent.support.BogotaReminderPolicy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -42,7 +43,7 @@ class SimpleReminderServicesTest {
     @BeforeEach
     void setUp() {
         cancel = new CancelReminderService(reminders);
-        send = new SendDueRemindersService(reminders, delivery, CLOCK);
+        send = new SendDueRemindersService(reminders, delivery, CLOCK, new BogotaReminderPolicy());
         status = new GetReminderStatusService(reminders);
     }
 

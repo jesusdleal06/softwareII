@@ -5,6 +5,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.Availabili
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.TimeWindow;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAvailabilityUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
@@ -25,18 +26,21 @@ public class GetAvailabilityService implements GetAvailabilityUseCase {
     private final FindProcedureUseCase procedures;
     private final AppointmentRepository appointments;
     private final Clock clock;
+    private final ClinicZonePort zones;
 
     public GetAvailabilityService(
             FindDentistUseCase dentists,
             ListSchedulesUseCase schedules,
             FindProcedureUseCase procedures,
             AppointmentRepository appointments,
-            Clock clock) {
+            Clock clock,
+            ClinicZonePort zones) {
         this.dentists = dentists;
         this.schedules = schedules;
         this.procedures = procedures;
         this.appointments = appointments;
         this.clock = clock;
+        this.zones = zones;
     }
 
     @Override
@@ -54,7 +58,7 @@ public class GetAvailabilityService implements GetAvailabilityUseCase {
                     dentist.id(), query.date(), procedure.id(), List.of());
         }
 
-        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), zones.zone());
         if (query.date().isBefore(now.toLocalDate())) {
             return new AvailabilityResult(
                     dentist.id(), query.date(), procedure.id(), List.of());

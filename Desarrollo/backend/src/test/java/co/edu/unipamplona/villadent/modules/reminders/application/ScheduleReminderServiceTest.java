@@ -12,6 +12,7 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.CancelReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
+import co.edu.unipamplona.villadent.support.BogotaReminderPolicy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -49,7 +50,8 @@ class ScheduleReminderServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ScheduleReminderService(appointments, reminders, delivery, cancelReminder, CLOCK);
+        service = new ScheduleReminderService(
+                appointments, reminders, delivery, cancelReminder, CLOCK, new BogotaReminderPolicy());
     }
 
     private ReminderAppointment view(boolean active, boolean future) {
@@ -131,7 +133,8 @@ class ScheduleReminderServiceTest {
         });
         ScheduleReminderService dueService = new ScheduleReminderService(
                 appointments, reminders, delivery, cancelReminder,
-                Clock.fixed(Instant.parse("2026-10-26T14:00:00Z"), ZoneId.of("America/Bogota")));
+                Clock.fixed(Instant.parse("2026-10-26T14:00:00Z"), ZoneId.of("America/Bogota")),
+                new BogotaReminderPolicy());
 
         dueService.schedule(7L);
 

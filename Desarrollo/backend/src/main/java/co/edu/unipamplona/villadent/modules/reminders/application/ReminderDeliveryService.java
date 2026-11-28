@@ -5,6 +5,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.Re
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderMessage;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
+import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ClinicReminderPolicyPort;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderSender;
 import java.time.Clock;
@@ -21,18 +22,21 @@ public class ReminderDeliveryService {
     private final ManageLinkIssuer manageLinks;
     private final ReminderSender sender;
     private final Clock clock;
+    private final ClinicReminderPolicyPort policy;
 
     public ReminderDeliveryService(
             ReminderRepository reminders,
             GetReminderAppointmentUseCase appointments,
             ManageLinkIssuer manageLinks,
             ReminderSender sender,
-            Clock clock) {
+            Clock clock,
+            ClinicReminderPolicyPort policy) {
         this.reminders = reminders;
         this.appointments = appointments;
         this.manageLinks = manageLinks;
         this.sender = sender;
         this.clock = clock;
+        this.policy = policy;
     }
 
     @Transactional
@@ -42,7 +46,7 @@ public class ReminderDeliveryService {
             return;
         }
         Reminder reminder = found.get();
-        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), policy.zone());
         Optional<ReminderAppointment> appointment = appointments.find(reminder.appointmentId());
         if (appointment.isEmpty()
                 || !appointment.get().active()

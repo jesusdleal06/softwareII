@@ -12,6 +12,8 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.Cance
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.GetReminderStatusUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
+import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ClinicReminderPolicyPort;
+import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageLinkBaseProvider;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageTokenGenerator;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderSender;
@@ -45,7 +47,7 @@ public class ReminderConfig {
     public ManageLinkIssuer manageLinkIssuer(
             AttachManageTokenUseCase attachManageToken,
             ManageTokenGenerator tokenGenerator,
-            @Value("${app.manage-link-base:http://localhost:4200/cita/}") String manageLinkBase) {
+            ManageLinkBaseProvider manageLinkBase) {
         return new ManageLinkIssuer(attachManageToken, tokenGenerator, manageLinkBase);
     }
 
@@ -55,8 +57,9 @@ public class ReminderConfig {
             GetReminderAppointmentUseCase appointments,
             ManageLinkIssuer manageLinks,
             ReminderSender sender,
-            Clock clock) {
-        return new ReminderDeliveryService(reminders, appointments, manageLinks, sender, clock);
+            Clock clock,
+            ClinicReminderPolicyPort policy) {
+        return new ReminderDeliveryService(reminders, appointments, manageLinks, sender, clock, policy);
     }
 
     @Bean
@@ -70,16 +73,18 @@ public class ReminderConfig {
             ReminderRepository reminders,
             ReminderDeliveryService delivery,
             CancelReminderUseCase cancelReminder,
-            Clock clock) {
-        return new ScheduleReminderService(appointments, reminders, delivery, cancelReminder, clock);
+            Clock clock,
+            ClinicReminderPolicyPort policy) {
+        return new ScheduleReminderService(appointments, reminders, delivery, cancelReminder, clock, policy);
     }
 
     @Bean
     public SendDueRemindersUseCase sendDueRemindersUseCase(
             ReminderRepository reminders,
             ReminderDeliveryService delivery,
-            Clock clock) {
-        return new SendDueRemindersService(reminders, delivery, clock);
+            Clock clock,
+            ClinicReminderPolicyPort policy) {
+        return new SendDueRemindersService(reminders, delivery, clock, policy);
     }
 
     @Bean

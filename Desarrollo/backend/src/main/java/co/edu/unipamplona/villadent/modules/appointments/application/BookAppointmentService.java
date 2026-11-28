@@ -10,6 +10,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.TimeWindow
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.AppointmentResult;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
@@ -37,6 +38,7 @@ public class BookAppointmentService implements BookAppointmentUseCase {
     private final ScheduleReminderUseCase scheduleReminder;
     private final ConsumeVerificationTokenUseCase verificationTokens;
     private final Clock clock;
+    private final ClinicZonePort zones;
 
     public BookAppointmentService(
             FindDentistUseCase dentists,
@@ -46,7 +48,8 @@ public class BookAppointmentService implements BookAppointmentUseCase {
             AppointmentRepository appointments,
             ScheduleReminderUseCase scheduleReminder,
             ConsumeVerificationTokenUseCase verificationTokens,
-            Clock clock) {
+            Clock clock,
+            ClinicZonePort zones) {
         this.dentists = dentists;
         this.schedules = schedules;
         this.procedures = procedures;
@@ -55,6 +58,7 @@ public class BookAppointmentService implements BookAppointmentUseCase {
         this.scheduleReminder = scheduleReminder;
         this.verificationTokens = verificationTokens;
         this.clock = clock;
+        this.zones = zones;
     }
 
     @Override
@@ -71,7 +75,7 @@ public class BookAppointmentService implements BookAppointmentUseCase {
             throw new DentistDoesNotPerformProcedureException();
         }
 
-        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), zones.zone());
         List<Appointment> booked = appointments.findByDentistIdAndDate(dentist.id(), command.date());
         List<LocalTime> slots = AvailabilityCalculator.availableSlots(
                 command.date(), now, procedure.durationMinutes(), windows(dentist.id(), command.date()), booked);

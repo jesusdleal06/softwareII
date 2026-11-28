@@ -4,6 +4,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointmen
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentOrigin;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentStatus;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListDentistsUseCase;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.PatientResult;
@@ -85,18 +86,21 @@ public class DemoAppointmentSeeder implements ApplicationRunner {
     private final ListDentistsUseCase dentists;
     private final ListProceduresUseCase procedures;
     private final Clock clock;
+    private final ClinicZonePort zones;
 
     public DemoAppointmentSeeder(
             AppointmentRepository appointments,
             ResolvePatientUseCase patients,
             ListDentistsUseCase dentists,
             ListProceduresUseCase procedures,
-            Clock clock) {
+            Clock clock,
+            ClinicZonePort zones) {
         this.appointments = appointments;
         this.patients = patients;
         this.dentists = dentists;
         this.procedures = procedures;
         this.clock = clock;
+        this.zones = zones;
     }
 
     @Override
@@ -111,7 +115,7 @@ public class DemoAppointmentSeeder implements ApplicationRunner {
             LOG.info("Demo appointments skipped: the database already has appointments");
             return;
         }
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = LocalDate.ofInstant(clock.instant(), zones.zone());
         LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         int created = 0;
         for (int w = 0; w < WEEKS.length; w++) {

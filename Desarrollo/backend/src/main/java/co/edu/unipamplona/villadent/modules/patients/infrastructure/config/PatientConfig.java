@@ -12,6 +12,7 @@ import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.Normal
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.RegisterPatientUseCase;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.ResolvePatientUseCase;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.SetPatientActiveUseCase;
+import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivens.ClinicCountryPort;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivens.PatientRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -45,7 +46,7 @@ public class PatientConfig {
     }
 
     @Bean
-    public NormalizePhoneUseCase normalizePhoneUseCase() {
-        return new NormalizePhoneService();
+    public NormalizePhoneUseCase normalizePhoneUseCase(ClinicCountryPort countries) {
+        return new NormalizePhoneService(countries);
     }
 }

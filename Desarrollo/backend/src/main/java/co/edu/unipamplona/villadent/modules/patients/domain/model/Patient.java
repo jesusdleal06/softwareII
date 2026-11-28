@@ -11,6 +11,9 @@ public final class Patient {
     public static final String PHONE_LENGTH = "El celular debe tener 10 dígitos.";
     public static final String PHONE_PREFIX = "Escribe un celular colombiano válido (empieza por 3).";
 
+    /** The only country whose phone format is supported today (spec D4). */
+    public static final String COUNTRY_CODE = "57";
+
     private final Long id;
     private final String fullName;
     private final String phone;
@@ -47,6 +50,17 @@ public final class Patient {
     }
 
     public static String normalizePhone(String phone) {
+        return normalizePhone(phone, COUNTRY_CODE);
+    }
+
+    /**
+     * Colombia's rule is the only one this product defines (spec D4). The clinic's
+     * country code is checked so a new format can never be accepted silently.
+     */
+    public static String normalizePhone(String phone, String countryCode) {
+        if (!COUNTRY_CODE.equals(countryCode)) {
+            throw new IllegalStateException("El formato de celular de este país todavía no está soportado.");
+        }
         if (phone == null || phone.isBlank()) {
             throw new InvalidPatientDataException(PHONE_REQUIRED);
         }

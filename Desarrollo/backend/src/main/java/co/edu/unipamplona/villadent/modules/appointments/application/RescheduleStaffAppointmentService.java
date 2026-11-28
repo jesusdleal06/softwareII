@@ -8,6 +8,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.TimeWindow
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.AppointmentResult;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.RescheduleStaffAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ScheduleResult;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
@@ -27,18 +28,21 @@ public class RescheduleStaffAppointmentService implements RescheduleStaffAppoint
     private final ScheduleReminderUseCase scheduleReminder;
     private final AppointmentResultAssembler assembler;
     private final Clock clock;
+    private final ClinicZonePort zones;
 
     public RescheduleStaffAppointmentService(
             AppointmentRepository appointments,
             ListSchedulesUseCase schedules,
             ScheduleReminderUseCase scheduleReminder,
             AppointmentResultAssembler assembler,
-            Clock clock) {
+            Clock clock,
+            ClinicZonePort zones) {
         this.appointments = appointments;
         this.schedules = schedules;
         this.scheduleReminder = scheduleReminder;
         this.assembler = assembler;
         this.clock = clock;
+        this.zones = zones;
     }
 
     @Override
@@ -50,7 +54,7 @@ public class RescheduleStaffAppointmentService implements RescheduleStaffAppoint
         if (dentistScope != null && !dentistScope.equals(appointment.dentistId())) {
             throw new ForbiddenException("No puedes cambiar la cita de otro odontólogo.");
         }
-        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), zones.zone());
         if (!appointment.canBeManaged(now)) {
             throw new AppointmentNotManageableException();
         }

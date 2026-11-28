@@ -3,8 +3,9 @@ package co.edu.unipamplona.villadent.modules.reminders.infrastructure.persistenc
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
-import co.edu.unipamplona.villadent.shared.clock.ClockConfig;
+import co.edu.unipamplona.villadent.shared.tenancy.ClinicSettings;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
@@ -14,37 +15,45 @@ public class ReminderPersistenceAdapter implements ReminderRepository {
 
     private final ReminderJpaRepository reminders;
     private final ReminderPersistenceMapper mapper;
+    private final ClinicSettings settings;
 
     public ReminderPersistenceAdapter(
             ReminderJpaRepository reminders,
-            ReminderPersistenceMapper mapper) {
+            ReminderPersistenceMapper mapper,
+            ClinicSettings settings) {
         this.reminders = reminders;
         this.mapper = mapper;
+        this.settings = settings;
     }
 
     @Override
     public Optional<Reminder> findById(Long id) {
-        return reminders.findById(id).map(mapper::toDomain);
+        ZoneId zone = settings.zone();
+        return reminders.findById(id).map(entity -> mapper.toDomain(entity, zone));
     }
 
     @Override
     public Optional<Reminder> findProgrammedByAppointmentId(Long appointmentId) {
+        ZoneId zone = settings.zone();
         return reminders.findFirstByAppointmentIdAndStatusOrderByIdDesc(
                         appointmentId, ReminderStatus.PROGRAMADO)
-                .map(mapper::toDomain);
+                .map(entity -> mapper.toDomain(entity, zone));
     }
 
     @Override
     public Optional<Reminder> findLatestByAppointmentId(Long appointmentId) {
-        return reminders.findFirstByAppointmentIdOrderByIdDesc(appointmentId).map(mapper::toDomain);
+        ZoneId zone = settings.zone();
+        return reminders.findFirstByAppointmentIdOrderByIdDesc(appointmentId)
+                .map(entity -> mapper.toDomain(entity, zone));
     }
 
     @Override
     public List<Reminder> findDue(LocalDateTime now) {
+        ZoneId zone = settings.zone();
         return reminders.findByStatusAndScheduledForLessThanEqualOrderByScheduledForAsc(
-                        ReminderStatus.PROGRAMADO, now.atZone(ClockConfig.ZONE).toInstant())
+                        ReminderStatus.PROGRAMADO, now.atZone(zone).toInstant())
                 .stream()
-                .map(mapper::toDomain)
+                .map(entity -> mapper.toDomain(entity, zone))
                 .toList();
     }
 
@@ -55,10 +64,11 @@ public class ReminderPersistenceAdapter implements ReminderRepository {
 
     @Override
     public Reminder save(Reminder reminder) {
+        ZoneId zone = settings.zone();
         ReminderJpaEntity entity = reminder.id() == null
                 ? new ReminderJpaEntity()
                 : reminders.findById(reminder.id()).orElseGet(ReminderJpaEntity::new);
-        mapper.updateEntity(reminder, entity);
-        return mapper.toDomain(reminders.save(entity));
+        mapper.updateEntity(reminder, entity, zone);
+        return mapper.toDomain(reminders.save(entity), zone);
     }
 }

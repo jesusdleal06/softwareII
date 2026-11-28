@@ -14,6 +14,7 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatu
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageTokenGenerator;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderSender;
+import co.edu.unipamplona.villadent.support.BogotaReminderPolicy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -57,7 +58,7 @@ class ReminderDeliveryServiceTest {
         service = new ReminderDeliveryService(
                 reminders, appointments,
                 new ManageLinkIssuer(attachManageToken, tokenGenerator, "http://localhost:4200/cita/"),
-                sender, CLOCK);
+                sender, CLOCK, new BogotaReminderPolicy());
     }
 
     private Reminder programmed() {
