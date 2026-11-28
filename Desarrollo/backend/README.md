@@ -25,6 +25,7 @@ docker compose up -d
 - API en <http://localhost:8080> — `/actuator/health` y `/api/v1/public/**` responden sin sesión; el resto exige un JWT (`401` sin token, `403` con el rol equivocado).
 - PostgreSQL en `localhost:5434`. Si ese puerto ya está ocupado por otro proyecto, se cambia al arrancar: `DB_HOST_PORT=5435 docker compose up -d`.
 - La API arranca con el perfil `demo`: trae los odontólogos, procedimientos, horarios y usuarios de prueba (ver «Datos de demostración»). Para arrancarla sin esos datos: `SPRING_PROFILES_ACTIVE=default docker compose up -d`.
+- Las credenciales de WhatsApp por clínica se cifran con `APP_CREDENTIALS_KEY`: sin ella la API arranca, pero leer o guardar credenciales falla. Agrégala al archivo `.env` de `Desarrollo/backend` (ver «Recordatorios y enlace de gestión»).
 
 La **primera vez tarda unos minutos**: dentro del contenedor se descargan las dependencias de Spring. Quedan guardadas en el volumen `gradle-cache`, así que los siguientes arranques son de segundos (medido: 16 s desde `docker compose up -d` hasta la aplicación lista). Para seguirlo mientras tanto:
 
@@ -250,8 +251,11 @@ El mensaje sale por WhatsApp mediante un cliente detrás de una interfaz (`Remin
 | `app.cloudinary.cloud-name` (`APP_CLOUDINARY_CLOUD_NAME`) | Cloudinary cloud name |
 | `app.cloudinary.api-key` (`APP_CLOUDINARY_API_KEY`) | Cloudinary API key |
 | `app.cloudinary.api-secret` (`APP_CLOUDINARY_API_SECRET`) | Server-side signing secret; never expose to the frontend |
-| `app.manage-link-base` (`APP_MANAGE_LINK_BASE`) | Dirección pública de la página de la cita, terminada en `/cita/` (por defecto `http://localhost:4200/cita/`). Debe ser la misma que el prefijo del botón de la plantilla |
+| `app.manage-link-base` (`APP_MANAGE_LINK_BASE`) | Dirección pública de la página de la cita, terminada en `/cita/`. Sin valor se usa el dominio verificado de la clínica o, si todavía no tiene, `https://<slug>.<app.platform.domain>/cita/`. En producción conviene fijar `APP_MANAGE_LINK_BASE` mientras el dominio de la clínica no sirva la aplicación. Debe ser la misma que el prefijo del botón de la plantilla |
+| `app.credentials-key` (`APP_CREDENTIALS_KEY`) | Clave con la que se cifran (AES-GCM) las credenciales de WhatsApp de cada clínica. No hay valor por defecto: sin ella la aplicación arranca, pero leer o guardar credenciales falla con un error que nombra esta variable. Cada entorno y el desarrollo local deben fijar su propia clave larga y aleatoria |
 | `app.reminders.scheduler.enabled` (`APP_REMINDERS_SCHEDULER_ENABLED`) | `false` apaga el sondeo (las pruebas de integración lo apagan) |
+
+`APP_CREDENTIALS_KEY` también es obligatoria en local: agrégala al archivo `.env` de `Desarrollo/backend` (ignorado por git) con un valor largo y aleatorio, por ejemplo `APP_CREDENTIALS_KEY=$(openssl rand -base64 32)`. Cambiarla deja ilegibles las credenciales ya cifradas, así que conserva la misma mientras dure la base de datos local.
 
 **La plantilla de WhatsApp** se crea y se aprueba en Meta (categoría *utility*, idioma `es`). El backend le envía:
 

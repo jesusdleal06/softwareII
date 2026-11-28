@@ -11,6 +11,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetPubl
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.AesGcmCredentialCipher;
+import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.UnconfiguredCredentialCipher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,8 +41,11 @@ public class ClinicConfig {
     }
 
     @Bean
-    public AesGcmCredentialCipher credentialCipher(
-            @Value("${app.credentials-key}") String credentialsKey) {
+    public CredentialCipher credentialCipher(
+            @Value("${app.credentials-key:}") String credentialsKey) {
+        if (credentialsKey == null || credentialsKey.isBlank()) {
+            return new UnconfiguredCredentialCipher();
+        }
         return new AesGcmCredentialCipher(credentialsKey);
     }
 }
