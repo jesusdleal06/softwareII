@@ -119,6 +119,14 @@ En este modo la recarga en caliente necesita la segunda terminal (`./gradlew -t 
 
 **No uses las dos formas a la vez**: ambas publican el puerto 8080.
 
+### Clínica por defecto detrás de un proxy
+
+En producción el frontend de Vercel reescribe hacia `*.ts.net`, el frontend de Docker llega con `host.docker.internal:8080` y el e2e con `api:8080`. Ninguno de esos `Host` es un dominio registrado en `dominios_clinica`, así que los endpoints públicos devolverían 404 si la resolución dependiera solo del `Host`.
+
+`app.tenancy.default-slug` (`APP_DEFAULT_CLINIC_SLUG`, por defecto `villadent`) resuelve esa petición pública con la clínica por defecto. Solo aplica cuando **no** llega `X-Clinic-Slug` y el `Host` no es un dominio registrado ni un `<label>.<app.platform.domain>`. Un slug explícito desconocido y un subdominio de plataforma desconocido siguen devolviendo 404 `clinic_not_found`. Un valor vacío desactiva el fallback.
+
+> TODO(B1): vaciar este valor cuando el frontend siempre envíe `X-Clinic-Slug`; el fallback existe solo hasta que ese cambio se despliegue.
+
 ### Inicio de sesión del administrador de plataforma
 
 El personal de una clínica entra por el host de su clínica y el administrador de plataforma entra por el host de la plataforma (especificación §5.3). El backend distingue los dos casos al resolver la clínica del `POST /api/v1/auth/login`:

@@ -26,8 +26,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class TenantResolutionFilter extends OncePerRequestFilter {
 
     public static final String CLINIC_SLUG_HEADER = "X-Clinic-Slug";
-    /** Local development fallback only; production hosts resolve through dominios_clinica. */
-    public static final String DEFAULT_CLINIC_SLUG = "villadent";
     private static final String PLATFORM_PREFIX = "/api/v1/platform/";
     private static final String MANAGE_LINK_PREFIX = "/api/v1/public/appointments/manage/";
     private static final String LOGIN_PATH = "/api/v1/auth/login";
@@ -35,12 +33,34 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     private final FindClinicBySlugUseCase findClinicBySlug;
     private final String platformDomain;
     private final String platformAdminDomain;
+    /**
+     * Fallback clinic for a public request whose Host is not a registered domain
+     * and that does not send {@code X-Clinic-Slug} (Vercel rewrites, the Docker
+     * dev frontend and the e2e proxy all reach the API with an internal Host).
+     * Empty disables the fallback (spec 9).
+     *
+     * <p>TODO(B1): empty this default once the frontend always sends
+     * {@code X-Clinic-Slug}; the fallback exists only until that deploy lands.
+     */
+    private final String defaultClinicSlug;
 
     public TenantResolutionFilter(
-            FindClinicBySlugUseCase findClinicBySlug, String platformDomain, String platformAdminDomain) {
+            FindClinicBySlugUseCase findClinicBySlug,
+            String platformDomain,
+            String platformAdminDomain,
+            String defaultClinicSlug) {
         this.findClinicBySlug = findClinicBySlug;
         this.platformDomain = platformDomain;
         this.platformAdminDomain = platformAdminDomain;
+        this.defaultClinicSlug = normalizeSlug(defaultClinicSlug);
+    }
+
+    private static String normalizeSlug(String slug) {
+        if (slug == null) {
+            return null;
+        }
+        String trimmed = slug.trim();
+        return trimmed.isEmpty() ? null : trimmed.toLowerCase(Locale.ROOT);
     }
 
     @Override
@@ -133,11 +153,17 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             TenantContext.set(null);
             return true;
         }
+        String host = normalizedHost(request.getHeader(HttpHeaders.HOST));
+        if (host != null && isPlatformSubdomain(host)) {
+            // A platform subdomain is a clinic host: an unknown label is a 404,
+            // never the development default.
+            return selectLoginClinic(clinicFromHost(request), response);
+        }
         Optional<Clinic> hostClinic = clinicFromHost(request);
         if (hostClinic.isPresent()) {
             return selectLoginClinic(hostClinic, response);
         }
-        Optional<Clinic> fallback = findClinicBySlug.findBySlug(DEFAULT_CLINIC_SLUG);
+        Optional<Clinic> fallback = findByDefaultSlug();
         if (fallback.isPresent() && fallback.get().active()) {
             TenantContext.set(fallback.get().id());
             TenantContext.setLoginFallbackClinicId(fallback.get().id());
@@ -183,11 +209,46 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             // An explicit, unknown slug is a 404; it never falls back to the default clinic.
             return clinicFromSlugHeader(request);
         }
-        if (normalizedHost(request.getHeader(HttpHeaders.HOST)) != null) {
-            // A public host that resolves to no clinic is a 404, never the default clinic.
-            return clinicFromHost(request);
+        if (isPlatformHost(request)) {
+            // The platform host is not a clinic site.
+            return Optional.empty();
         }
-        return findClinicBySlug.findBySlug(DEFAULT_CLINIC_SLUG);
+        String host = normalizedHost(request.getHeader(HttpHeaders.HOST));
+        if (host == null) {
+            return findByDefaultSlug();
+        }
+        try {
+            Optional<Clinic> byDomain = findClinicBySlug.findByDomain(host);
+            if (byDomain.isPresent()) {
+                return byDomain;
+            }
+            if (isPlatformSubdomain(host)) {
+                // {slug}.{platform-domain}: an unknown label is a 404, never the default.
+                String label = firstLabel(host);
+                return label == null ? Optional.empty() : findClinicBySlug.findBySlug(label);
+            }
+        } catch (RuntimeException invalidHost) {
+            return Optional.empty();
+        }
+        // Unknown Host (Vercel rewrite to *.ts.net, host.docker.internal:8080,
+        // api:8080 in e2e): only the configured default clinic applies.
+        return findByDefaultSlug();
+    }
+
+    private Optional<Clinic> findByDefaultSlug() {
+        if (defaultClinicSlug == null) {
+            return Optional.empty();
+        }
+        try {
+            return findClinicBySlug.findBySlug(defaultClinicSlug);
+        } catch (RuntimeException invalidSlug) {
+            return Optional.empty();
+        }
+    }
+
+    private boolean isPlatformSubdomain(String host) {
+        String base = normalizedConfiguredHost(platformDomain);
+        return base != null && host.endsWith("." + base);
     }
 
     /**

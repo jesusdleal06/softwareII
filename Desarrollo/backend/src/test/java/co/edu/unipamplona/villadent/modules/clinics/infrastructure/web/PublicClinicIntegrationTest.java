@@ -81,6 +81,24 @@ class PublicClinicIntegrationTest {
     }
 
     @Test
+    @DisplayName("CP-RF14-02: an unknown Host without a slug falls back to the default clinic")
+    void anUnknownHostWithoutASlugUsesTheDefaultClinic() throws Exception {
+        // Vercel rewrites to *.ts.net, the Docker dev frontend and the e2e proxy
+        // all reach the API with a Host that is not a registered clinic domain.
+        mockMvc.perform(get("/api/v1/public/clinic").header(HttpHeaders.HOST, "api:8080"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("villadent"));
+    }
+
+    @Test
+    @DisplayName("CP-RF14-02: an unknown platform subdomain is not saved by the default clinic")
+    void anUnknownPlatformSubdomainIsNotFound() throws Exception {
+        mockMvc.perform(get("/api/v1/public/clinic").header(HttpHeaders.HOST, "no-existe.agendapro.co"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("clinic_not_found"));
+    }
+
+    @Test
     @DisplayName("CP-RF14-02: an inactive clinic returns 404 with code clinic_not_found")
     void anInactiveClinicIsNotFound() throws Exception {
         jdbcTemplate.update("""
