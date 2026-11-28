@@ -42,7 +42,7 @@ test('CP-RF02-04: books a public appointment after verifying the WhatsApp code',
   await expect(page.getByRole('heading', { name: 'Tus datos' })).toBeVisible();
   await expect(
     page.getByText(
-      '10 dígitos. A este número enviaremos un código de verificación y el recordatorio por WhatsApp.',
+      '10 dígitos. Lo verificaremos por WhatsApp y a este número enviaremos el recordatorio.',
     ),
   ).toBeVisible();
   await page.locator('#pac-nombre').fill(patient.name);
@@ -50,11 +50,9 @@ test('CP-RF02-04: books a public appointment after verifying the WhatsApp code',
   await page.getByRole('button', { name: 'Continuar' }).click();
 
   await expect(page.getByRole('heading', { name: 'Confirma tu cita' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Verificar por WhatsApp' })).toBeVisible();
   await verifyPublicPhone(page, api, patient.phone);
-  const codeField = page.locator('#booking-code');
-  await expect(codeField).toHaveAttribute('inputmode', 'numeric');
-  await expect(codeField).toHaveAttribute('autocomplete', 'one-time-code');
-  await expect(page.getByRole('button', { name: 'Reenviar código' })).toBeDisabled();
+  await expect(page.getByText('Número verificado')).toBeVisible();
 
   await page.getByRole('button', { name: 'Confirmar cita' }).click();
   await expect(

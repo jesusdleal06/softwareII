@@ -16,6 +16,7 @@ import {
   EmailVerificationDto,
   LoginResponseDto,
   ManagedAppointmentDto,
+  PhoneVerificationStartDto,
   PhoneVerificationTokenDto,
   PlatformClinicDto,
   ProcedureDto,
@@ -189,18 +190,18 @@ export class ClinicApi {
     return this.request(this.http.get<AvailabilityDto>('/api/v1/public/availability', { params }));
   }
 
-  /** Sends a WhatsApp code to the phone; the backend answers 202 with an empty body. */
-  async requestPhoneCode(phone: string): Promise<void> {
-    return this.request(this.http.post<void>('/api/v1/public/phone-verifications', { phone }));
+  /** Starts the WhatsApp verification and returns the code the patient must send. */
+  async startPhoneVerification(phone: string): Promise<PhoneVerificationStartDto> {
+    return this.request(
+      this.http.post<PhoneVerificationStartDto>('/api/v1/public/phone-verifications', { phone }),
+    );
   }
 
-  /** Exchanges the received code for the token that proves phone ownership. */
-  async verifyPhoneCode(phone: string, code: string): Promise<PhoneVerificationTokenDto> {
+  /** Polls for the token once the patient has sent the WhatsApp message. */
+  async exchangeVerificationToken(verificationId: string): Promise<PhoneVerificationTokenDto> {
+    const id = encodeURIComponent(verificationId);
     return this.request(
-      this.http.post<PhoneVerificationTokenDto>('/api/v1/public/phone-verifications/verify', {
-        phone,
-        code,
-      }),
+      this.http.post<PhoneVerificationTokenDto>(`/api/v1/public/phone-verifications/${id}/token`, {}),
     );
   }
 

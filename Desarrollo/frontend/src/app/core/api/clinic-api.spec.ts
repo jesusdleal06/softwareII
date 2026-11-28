@@ -116,36 +116,42 @@ describe('ClinicApi', () => {
     await pending;
   });
 
-  it('requests a WhatsApp verification code for a phone number', async () => {
-    const pending = api.requestPhoneCode('3009998877');
+  it('starts a WhatsApp phone verification and returns the code to send', async () => {
+    const start = {
+      verificationId: 'v-1',
+      code: '482913',
+      whatsappUrl: 'https://wa.me/573160992256?text=Mi%20c%C3%B3digo',
+      expiresAt: '2026-10-26T10:10:00Z',
+    };
+    const pending = api.startPhoneVerification('3009998877');
     const request = http.expectOne('/api/v1/public/phone-verifications');
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({ phone: '3009998877' });
     expect(request.request.headers.has('Authorization')).toBe(false);
-    request.flush({}, { status: 202, statusText: 'Accepted' });
-    await pending;
+    request.flush(start, { status: 201, statusText: 'Created' });
+    await expect(pending).resolves.toEqual(start);
   });
 
-  it('verifies the WhatsApp code and returns its verification token', async () => {
-    const pending = api.verifyPhoneCode('3009998877', '123456');
-    const request = http.expectOne('/api/v1/public/phone-verifications/verify');
+  it('exchanges the token for a verification id', async () => {
+    const pending = api.exchangeVerificationToken('v-1');
+    const request = http.expectOne('/api/v1/public/phone-verifications/v-1/token');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ phone: '3009998877', code: '123456' });
+    expect(request.request.body).toEqual({});
     expect(request.request.headers.has('Authorization')).toBe(false);
     request.flush({ verificationToken: 'vt-1' });
     await expect(pending).resolves.toEqual({ verificationToken: 'vt-1' });
   });
 
-  it('normalizes a rejected WhatsApp code into an ApiError with its code', async () => {
-    const pending = api.verifyPhoneCode('3009998877', '000000');
+  it('normalizes a pending exchange into an ApiError with its code', async () => {
+    const pending = api.exchangeVerificationToken('v-1');
     http
-      .expectOne('/api/v1/public/phone-verifications/verify')
+      .expectOne('/api/v1/public/phone-verifications/v-1/token')
       .flush(
-        { code: 'INVALID_CODE', detail: 'El código no es correcto.' },
-        { status: 400, statusText: 'Bad Request' },
+        { code: 'VERIFICATION_PENDING', detail: 'Aún no recibimos tu mensaje de WhatsApp.' },
+        { status: 409, statusText: 'Conflict' },
       );
     await expect(pending).rejects.toEqual(
-      new ApiError(400, 'INVALID_CODE', 'El código no es correcto.'),
+      new ApiError(409, 'VERIFICATION_PENDING', 'Aún no recibimos tu mensaje de WhatsApp.'),
     );
   });
 
