@@ -1,12 +1,11 @@
 package co.edu.unipamplona.villadent.modules.dentists.infrastructure.web;
 
+import co.edu.unipamplona.villadent.shared.security.CurrentUser;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.GetOwnDentistProfileUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ReplaceOwnDentistPhotoUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.UpdateOwnDentistProfileUseCase;
 import java.io.IOException;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,34 +21,34 @@ public class DentistProfileController {
     private final UpdateOwnDentistProfileUseCase updateProfile;
     private final ReplaceOwnDentistPhotoUseCase replacePhoto;
     private final DentistWebMapper mapper;
+    private final CurrentUser currentUser;
 
     public DentistProfileController(GetOwnDentistProfileUseCase getProfile,
                                     UpdateOwnDentistProfileUseCase updateProfile,
-                                    ReplaceOwnDentistPhotoUseCase replacePhoto, DentistWebMapper mapper) {
+                                    ReplaceOwnDentistPhotoUseCase replacePhoto, DentistWebMapper mapper,
+                                    CurrentUser currentUser) {
         this.getProfile = getProfile;
         this.updateProfile = updateProfile;
         this.replacePhoto = replacePhoto;
         this.mapper = mapper;
+        this.currentUser = currentUser;
     }
 
     @GetMapping("/profile")
-    public DentistProfileResponse get(@AuthenticationPrincipal Jwt jwt) {
-        return mapper.toProfileResponse(getProfile.get(userId(jwt)));
+    public DentistProfileResponse get() {
+        return mapper.toProfileResponse(getProfile.get(currentUser.userId()));
     }
 
     @PutMapping("/profile")
-    public DentistProfileResponse update(@AuthenticationPrincipal Jwt jwt,
+    public DentistProfileResponse update(
                                           @RequestBody UpdateDentistProfileRequest request) {
-        return mapper.toProfileResponse(updateProfile.update(userId(jwt), mapper.toCommand(request)));
+        return mapper.toProfileResponse(updateProfile.update(currentUser.userId(), mapper.toCommand(request)));
     }
 
     @PutMapping(path = "/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public DentistProfileResponse upload(@AuthenticationPrincipal Jwt jwt,
+    public DentistProfileResponse upload(
                                           @RequestPart("photo") MultipartFile photo) throws IOException {
-        return mapper.toProfileResponse(replacePhoto.replace(userId(jwt), photo.getBytes()));
+        return mapper.toProfileResponse(replacePhoto.replace(currentUser.userId(), photo.getBytes()));
     }
 
-    private static long userId(Jwt jwt) {
-        return ((Number) jwt.getClaim("userId")).longValue();
-    }
 }

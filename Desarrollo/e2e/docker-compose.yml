@@ -11,6 +11,10 @@ services:
       - "127.0.0.1:${E2E_DB_PORT:-5446}:5432"
     tmpfs:
       - /var/lib/postgresql/data
+    volumes:
+      # Same runtime roles as the dev database. The tmpfs above is empty on every
+      # `up`, so this init script always runs.
+      - ../backend/scripts/db/dev-roles.sql:/docker-entrypoint-initdb.d/10-dev-roles.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "villadent", "-d", "villadent_e2e"]
       interval: 3s
@@ -28,8 +32,13 @@ services:
       SPRING_PROFILES_ACTIVE: demo,e2e
       APP_MANAGE_LINK_BASE: http://localhost:${E2E_WEB_PORT:-4291}/cita/
       DB_URL: jdbc:postgresql://postgres:5432/villadent_e2e
-      DB_USER: villadent
-      DB_PASSWORD: villadent
+      # Row level security is enforced exactly as in production.
+      DB_USER: agendapro_app
+      DB_PASSWORD: dev-app-password
+      DB_OWNER_USER: villadent
+      DB_OWNER_PASSWORD: villadent
+      PLATFORM_DB_USER: agendapro_platform
+      PLATFORM_DB_PASSWORD: dev-platform-password
     ports:
       - "127.0.0.1:${E2E_API_PORT:-8091}:8080"
     volumes:

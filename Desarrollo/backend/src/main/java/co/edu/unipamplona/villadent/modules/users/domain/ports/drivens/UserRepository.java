@@ -9,6 +9,11 @@ public interface UserRepository {
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByClinicAndEmail(Long clinicId, String email);
+
+    /** Email uniqueness inside the request clinic (AD4: unique per clinic). */
+    boolean existsByClinicAndEmail(String email);
+
     Optional<User> findById(Long id);
 
     List<User> findAll();

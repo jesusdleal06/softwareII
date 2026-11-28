@@ -24,10 +24,28 @@ public class LoginService implements LoginUseCase {
         this.tokenGenerator = tokenGenerator;
     }
 
+    /**
+     * With a clinic, the account is looked up only inside that clinic because the
+     * email is unique per clinic. Without one, only platform accounts (no clinic)
+     * can log in. On a Host that only fell back to the default clinic (local
+     * development), a clinic miss still tries the platform accounts, so the
+     * platform admin can sign in there too.
+     */
+    private java.util.Optional<User> resolveUser(LoginCommand command) {
+        if (command.clinicId() != null) {
+            java.util.Optional<User> clinicUser =
+                    users.findByClinicAndEmail(command.clinicId(), command.email());
+            if (clinicUser.isPresent() || command.fallbackClinicId() == null) {
+                return clinicUser;
+            }
+        }
+        return users.findByEmail(command.email());
+    }
+
     @Override
     @Transactional(readOnly = true)
     public LoginResult login(LoginCommand command) {
-        User user = users.findByEmail(command.email())
+        User user = resolveUser(command)
                 .filter(User::isActive)
                 .orElseThrow(InvalidCredentialsException::new);
         if (!passwordHasher.matches(command.password(), user.passwordHash())) {

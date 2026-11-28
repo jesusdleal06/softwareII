@@ -1,0 +1,70 @@
+package co.edu.unipamplona.villadent.modules.dentists.domain.model;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicDaySchedule;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicShift;
+import co.edu.unipamplona.villadent.modules.dentists.domain.error.InvalidScheduleException;
+import java.time.LocalTime;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
+
+class ScheduleClinicRulesTest {
+
+    private static final String SATURDAY_CLOSED = "La clínica no atiende los sábados.";
+    private static final String OUTSIDE_HOURS = "El horario debe quedar dentro de la jornada de la clínica: "
+            + "lunes a viernes 08:00-12:00 y 14:00-18:00, domingo 08:00-13:00.";
+
+    @Test
+    @DisplayName("A4: the Villadent hours still validate exactly as before")
+    void keepsTheVilladentHours() {
+        for (int day = 1; day <= 5; day++) {
+            assertThat(Schedule.create(1L, day, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicScheduleFixture.villadent()).dayOfWeek())
+                    .isEqualTo(day);
+            assertThat(Schedule.create(1L, day, LocalTime.of(14, 0), LocalTime.of(18, 0), ClinicScheduleFixture.villadent()).end())
+                    .isEqualTo(LocalTime.of(18, 0));
+        }
+        assertThat(Schedule.create(1L, 7, LocalTime.of(8, 0), LocalTime.of(13, 0), ClinicScheduleFixture.villadent()).dayOfWeek())
+                .isEqualTo(7);
+
+        assertThatThrownBy(() -> Schedule.create(1L, 1, LocalTime.of(11, 0), LocalTime.of(15, 0), ClinicScheduleFixture.villadent()))
+                .isInstanceOf(InvalidScheduleException.class)
+                .hasMessage(OUTSIDE_HOURS);
+        assertThatThrownBy(() -> Schedule.create(1L, 3, LocalTime.of(7, 0), LocalTime.of(11, 0), ClinicScheduleFixture.villadent()))
+                .isInstanceOf(InvalidScheduleException.class)
+                .hasMessage(OUTSIDE_HOURS);
+        assertThatThrownBy(() -> Schedule.create(1L, 7, LocalTime.of(8, 0), LocalTime.of(14, 0), ClinicScheduleFixture.villadent()))
+                .isInstanceOf(InvalidScheduleException.class)
+                .hasMessage(OUTSIDE_HOURS);
+        assertThatThrownBy(() -> Schedule.create(1L, 6, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicScheduleFixture.villadent()))
+                .isInstanceOf(InvalidScheduleException.class)
+                .hasMessage(SATURDAY_CLOSED);
+    }
+
+    @Test
+    @DisplayName("A4: a clinic open on Saturday accepts Saturday windows")
+    void acceptsSaturdayWhenTheClinicIsOpen() {
+        ClinicSchedule saturdayOpen = new ClinicSchedule(List.of(
+                new ClinicDaySchedule(6, List.of(
+                        new ClinicShift("Mañana", LocalTime.of(8, 0), LocalTime.of(13, 0))))));
+
+        Schedule schedule = Schedule.create(1L, 6, LocalTime.of(8, 0), LocalTime.of(12, 0), saturdayOpen);
+
+        assertThat(schedule.dayOfWeek()).isEqualTo(6);
+        assertThat(schedule.start()).isEqualTo(LocalTime.of(8, 0));
+        assertThat(schedule.end()).isEqualTo(LocalTime.of(12, 0));
+    }
+
+    @Test
+    @DisplayName("A4: a clinic closed on Saturday still rejects Saturday windows")
+    void rejectsSaturdayWhenTheClinicIsClosed() {
+        assertThatThrownBy(() -> Schedule.create(
+                1L, 6, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicSchedule.villadent()))
+                .isInstanceOf(InvalidScheduleException.class)
+                .hasMessage(SATURDAY_CLOSED);
+    }
+}

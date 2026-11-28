@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 
 @Import({TestcontainersConfiguration.class, ReminderTestConfiguration.class})
 @SpringBootTest(properties = {
@@ -87,8 +88,8 @@ class ReminderIntegrationTest {
         dentist = dentists.save(Dentist.create(
                 "Dra. Laura Villamizar " + UUID.randomUUID(), "Odontología general", null));
         int day = MONDAY.getDayOfWeek().getValue();
-        schedules.save(Schedule.create(dentist.id(), day, LocalTime.of(8, 0), LocalTime.of(12, 0)));
-        schedules.save(Schedule.create(dentist.id(), day, LocalTime.of(14, 0), LocalTime.of(18, 0)));
+        schedules.save(Schedule.create(dentist.id(), day, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicScheduleFixture.villadent()));
+        schedules.save(Schedule.create(dentist.id(), day, LocalTime.of(14, 0), LocalTime.of(18, 0), ClinicScheduleFixture.villadent()));
         procedure = procedures.save(Procedure.create("Limpieza " + UUID.randomUUID(), 30));
     }
 

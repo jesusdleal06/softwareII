@@ -43,6 +43,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 
 @Import({
         TestcontainersConfiguration.class,
@@ -150,8 +151,8 @@ class PhoneVerificationTokenLifecycleIntegrationTest {
 
     private void clinicHours(Dentist dentist, LocalDate date) {
         int dayOfWeek = date.getDayOfWeek().getValue();
-        schedules.save(Schedule.create(dentist.id(), dayOfWeek, LocalTime.of(8, 0), LocalTime.of(12, 0)));
-        schedules.save(Schedule.create(dentist.id(), dayOfWeek, LocalTime.of(14, 0), LocalTime.of(18, 0)));
+        schedules.save(Schedule.create(dentist.id(), dayOfWeek, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicScheduleFixture.villadent()));
+        schedules.save(Schedule.create(dentist.id(), dayOfWeek, LocalTime.of(14, 0), LocalTime.of(18, 0), ClinicScheduleFixture.villadent()));
     }
 
     private Procedure procedure(String name) {

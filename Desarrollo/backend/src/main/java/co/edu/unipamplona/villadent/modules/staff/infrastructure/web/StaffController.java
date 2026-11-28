@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.staff.infrastructure.web;
 
+import co.edu.unipamplona.villadent.shared.security.CurrentUser;
 import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.ListStaffUseCase;
 import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.RegisterStaffUseCase;
 import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.SetStaffActiveUseCase;
@@ -7,8 +8,6 @@ import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.UpdateSta
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/staff")
 public class StaffController {
 
+    private final CurrentUser currentUser;
+
     private final ListStaffUseCase listStaff;
     private final RegisterStaffUseCase registerStaff;
     private final UpdateStaffUseCase updateStaff;
@@ -32,12 +33,13 @@ public class StaffController {
 
     public StaffController(ListStaffUseCase listStaff, RegisterStaffUseCase registerStaff,
                            UpdateStaffUseCase updateStaff, SetStaffActiveUseCase setStaffActive,
-                           StaffWebMapper mapper) {
+                           StaffWebMapper mapper, CurrentUser currentUser) {
         this.listStaff = listStaff;
         this.registerStaff = registerStaff;
         this.updateStaff = updateStaff;
         this.setStaffActive = setStaffActive;
         this.mapper = mapper;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
@@ -57,17 +59,13 @@ public class StaffController {
     }
 
     @PatchMapping("/{id}/activar")
-    public StaffResponse activate(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        return mapper.toResponse(setStaffActive.setActive(actingUserId(jwt), id, true));
+    public StaffResponse activate(@PathVariable Long id) {
+        return mapper.toResponse(setStaffActive.setActive(currentUser.userId(), id, true));
     }
 
     @PatchMapping("/{id}/desactivar")
-    public StaffResponse deactivate(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        return mapper.toResponse(setStaffActive.setActive(actingUserId(jwt), id, false));
+    public StaffResponse deactivate(@PathVariable Long id) {
+        return mapper.toResponse(setStaffActive.setActive(currentUser.userId(), id, false));
     }
 
-    private static Long actingUserId(Jwt jwt) {
-        Number userId = jwt.getClaim("userId");
-        return userId == null ? null : userId.longValue();
-    }
 }

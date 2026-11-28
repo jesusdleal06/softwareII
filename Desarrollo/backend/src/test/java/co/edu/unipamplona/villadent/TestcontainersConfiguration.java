@@ -1,21 +1,125 @@
 package co.edu.unipamplona.villadent;
 
+import co.edu.unipamplona.villadent.shared.tenancy.ClinicScopedDataSource;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
+/**
+ * PostgreSQL for the integration suite.
+ *
+ * <p>Every application context gets its own container, because each cached context
+ * must start from an empty database: several suites create the same clinic, the same
+ * weekday shifts or count rows of a table, and running them against one shared
+ * database makes them see each other's rows.
+ *
+ * <p>Inside that container the suite must exercise row level security for real, so
+ * the application pool connects as {@code agendapro_app} (no BYPASSRLS) and the
+ * platform pool as {@code agendapro_platform} (BYPASSRLS). Flyway runs as the
+ * container superuser, which owns the tables and therefore can migrate them; the
+ * superuser also bypasses row level security, which is what the fixtures need.
+ *
+ * <p>These beans replace the ones declared by
+ * {@code shared.tenancy.DataSourceConfiguration} by name, so the test properties
+ * file enables bean definition overriding for the test suite only.
+ */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
-	@Bean
-	@ServiceConnection
-	public PostgreSQLContainer postgresContainer() {
-		// Pinned to the same major as Desarrollo/backend/docker-compose.yml, so
-		// tests and the dev database cannot drift apart; `latest` would change
-		// the PostgreSQL version under the suite whenever Docker pulls again.
-		return new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine"));
-	}
+    private static final String APP_USER = "agendapro_app";
+    private static final String APP_PASSWORD = "test-app-password";
+    private static final String PLATFORM_USER = "agendapro_platform";
+    private static final String PLATFORM_PASSWORD = "test-platform-password";
 
+    /**
+     * Pinned to the same major as Desarrollo/backend/docker-compose.yml, so tests
+     * and the dev database cannot drift apart; {@code latest} would change the
+     * PostgreSQL version under the suite whenever Docker pulls again.
+     */
+    @Bean
+    public PostgreSQLContainer postgresContainer() {
+        PostgreSQLContainer container = new PostgreSQLContainer(
+                        DockerImageName.parse("postgres:17-alpine"))
+                // A context opens three pools (application, platform and fixtures),
+                // so leave headroom over the default 100 connections.
+                .withCommand("postgres", "-c", "max_connections=300")
+                .withInitScript("db/test-db-roles.sql");
+        container.start();
+        return container;
+    }
+
+    /** Application pool: row level security applies to every query. */
+    @Bean
+    @Primary
+    public DataSource dataSource(
+            @Qualifier("postgresContainer") PostgreSQLContainer container,
+            Flyway flyway) {
+        return new ClinicScopedDataSource(pool(container, APP_USER, APP_PASSWORD));
+    }
+
+    /** Platform pool: bypasses row level security (spec section 4.3). */
+    @Bean
+    public DataSource platformDataSource(
+            @Qualifier("postgresContainer") PostgreSQLContainer container,
+            Flyway flyway) {
+        return pool(container, PLATFORM_USER, PLATFORM_PASSWORD);
+    }
+
+    @Bean
+    public JdbcTemplate platformJdbcTemplate(
+            @Qualifier("platformDataSource") DataSource platformDataSource) {
+        return new JdbcTemplate(platformDataSource);
+    }
+
+    /**
+     * Fixtures write and read every clinic and replay migrations, so they need the
+     * owner connection: it owns the tables and a superuser bypasses row level
+     * security. The application code keeps using the restricted pool.
+     */
+    @Bean
+    @Primary
+    public JdbcTemplate fixtureJdbcTemplate(
+            @Qualifier("ownerDataSource") DataSource ownerDataSource) {
+        return new JdbcTemplate(ownerDataSource);
+    }
+
+    /** Owner (container superuser) connection, used only to migrate and drop. */
+    @Bean
+    public DataSource ownerDataSource(
+            @Qualifier("postgresContainer") PostgreSQLContainer container) {
+        return pool(container, container.getUsername(), container.getPassword());
+    }
+
+    /**
+     * Migrates here and not through {@code FlywayAutoConfiguration}: the suite
+     * declares its own pools, so nothing would create and run the migration
+     * initializer before Hibernate validates the schema. Receiving this bean in the
+     * pool factories orders the migration before the first connection.
+     */
+    @Bean
+    public Flyway flyway(@Qualifier("ownerDataSource") DataSource ownerDataSource) {
+        Flyway flyway = Flyway.configure()
+                .dataSource(ownerDataSource)
+                .locations("classpath:db/migration")
+                .load();
+        flyway.migrate();
+        return flyway;
+    }
+
+    private static DataSource pool(
+            PostgreSQLContainer container, String username, String password) {
+        return DataSourceBuilder.create()
+                .driverClassName("org.postgresql.Driver")
+                .url(container.getJdbcUrl())
+                .username(username)
+                .password(password)
+                .build();
+    }
 }

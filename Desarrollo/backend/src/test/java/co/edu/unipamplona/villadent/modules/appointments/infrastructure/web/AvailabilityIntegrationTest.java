@@ -37,6 +37,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "app.bootstrap-admin.enabled=false")
@@ -89,8 +90,8 @@ class AvailabilityIntegrationTest {
 
     private void schedule(Dentist dentist, LocalDate date) {
         int dayOfWeek = date.getDayOfWeek().getValue();
-        schedules.save(Schedule.create(dentist.id(), dayOfWeek, LocalTime.of(8, 0), LocalTime.of(12, 0)));
-        schedules.save(Schedule.create(dentist.id(), dayOfWeek, LocalTime.of(14, 0), LocalTime.of(18, 0)));
+        schedules.save(Schedule.create(dentist.id(), dayOfWeek, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicScheduleFixture.villadent()));
+        schedules.save(Schedule.create(dentist.id(), dayOfWeek, LocalTime.of(14, 0), LocalTime.of(18, 0), ClinicScheduleFixture.villadent()));
     }
 
     private Procedure procedure() {
@@ -192,7 +193,7 @@ class AvailabilityIntegrationTest {
         Procedure procedure = procedure();
         // Nothing to occupy: a Saturday schedule cannot even be created any more.
         assertThatThrownBy(() -> Schedule.create(
-                        dentist.id(), DayOfWeek.SATURDAY.getValue(), LocalTime.of(8, 0), LocalTime.of(12, 0)))
+                        dentist.id(), DayOfWeek.SATURDAY.getValue(), LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicScheduleFixture.villadent()))
                 .isInstanceOf(InvalidScheduleException.class);
 
         mockMvc.perform(get(availabilityUrl(dentist, saturday, procedure)))
@@ -206,7 +207,7 @@ class AvailabilityIntegrationTest {
         LocalDate sunday = nextDayOfWeek(DayOfWeek.SUNDAY);
         Dentist dentist = dentist("Dra. Camila Ortiz");
         schedules.save(Schedule.create(
-                dentist.id(), DayOfWeek.SUNDAY.getValue(), LocalTime.of(8, 0), LocalTime.of(13, 0)));
+                dentist.id(), DayOfWeek.SUNDAY.getValue(), LocalTime.of(8, 0), LocalTime.of(13, 0), ClinicScheduleFixture.villadent()));
         Procedure procedure = procedure();
 
         mockMvc.perform(get(availabilityUrl(dentist, sunday, procedure)))

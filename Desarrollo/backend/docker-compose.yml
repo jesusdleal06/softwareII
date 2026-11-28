@@ -21,6 +21,12 @@ services:
       - "${DB_HOST_PORT:-5434}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      # Creates the two runtime roles (agendapro_app, agendapro_platform) with
+      # development passwords. The application connects as agendapro_app, which
+      # row level security restricts to the clinic of the request; Flyway keeps
+      # using the owner below. Init scripts run only on an empty volume: after
+      # pulling this change run `docker compose down -v` once.
+      - ./scripts/db/dev-roles.sql:/docker-entrypoint-initdb.d/10-dev-roles.sql:ro
     healthcheck:
       # Makes `docker compose up -d --wait` block until queries are served.
       test: ["CMD-SHELL", "pg_isready -U villadent -d villadent"]
@@ -46,8 +52,16 @@ services:
       # its internal port, so the host defaults in application.properties
       # (localhost:5434) do not apply here.
       DB_URL: jdbc:postgresql://postgres:5432/villadent
-      DB_USER: villadent
-      DB_PASSWORD: villadent
+      # The application role does not bypass row level security (spec 4.3).
+      DB_USER: agendapro_app
+      DB_PASSWORD: dev-app-password
+      # Flyway migrates as the owner, which also lets it grant the roles.
+      DB_OWNER_USER: villadent
+      DB_OWNER_PASSWORD: villadent
+      # Platform role: bypasses row level security for platform administration,
+      # the per-IP verification count and the manage-link clinic lookup.
+      PLATFORM_DB_USER: agendapro_platform
+      PLATFORM_DB_PASSWORD: dev-platform-password
       # Dev compose only: demo data and demo staff users (see README).
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
     ports:

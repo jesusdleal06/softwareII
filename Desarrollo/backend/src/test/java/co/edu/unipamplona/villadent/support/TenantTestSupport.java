@@ -1,0 +1,193 @@
+package co.edu.unipamplona.villadent.support;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.concurrent.ThreadLocalRandom;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * Creates a second clinic with its own staff, patients and appointments so
+ * tenant-isolation cases can be exercised against real PostgreSQL.
+ */
+public final class TenantTestSupport {
+
+    public static final String CLINIC_B_SLUG = "clinica-b";
+    private static final String CLINIC_SLUG_HEADER = "X-Clinic-Slug";
+
+    private TenantTestSupport() {
+    }
+
+    public static long createClinic(JdbcTemplate db, String slug, String name, boolean active) {
+        Long id = db.queryForObject("""
+                INSERT INTO clinicas (slug, nombre, nombre_corto, activa)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (slug) DO UPDATE SET nombre = EXCLUDED.nombre, activa = EXCLUDED.activa
+                RETURNING id_clinica
+                """, Long.class, slug, name, name, active);
+        db.update("""
+                INSERT INTO configuracion_clinica (id_clinica) VALUES (?)
+                ON CONFLICT (id_clinica) DO NOTHING
+                """, id);
+        db.update("DELETE FROM horarios_clinica WHERE id_clinica = ?", id);
+        for (int day = 1; day <= 5; day++) {
+            addShift(db, id, day, "Mañana", "08:00", "12:00");
+            addShift(db, id, day, "Tarde", "14:00", "18:00");
+        }
+        addShift(db, id, 7, "Mañana", "08:00", "13:00");
+        return id;
+    }
+
+    private static void addShift(
+            JdbcTemplate db, long clinicId, int day, String name, String start, String end) {
+        db.update("""
+                INSERT INTO horarios_clinica (id_clinica, dia_semana, nombre_turno, hora_inicio, hora_fin, activo)
+                VALUES (?, ?, ?, ?, ?, TRUE)
+                """, clinicId, day, name, LocalTime.parse(start), LocalTime.parse(end));
+    }
+
+    public static long createUser(
+            JdbcTemplate db, long clinicId, String name, String email, String passwordHash, String role) {
+        return db.queryForObject("""
+                INSERT INTO usuarios (nombre, correo, password_hash, id_rol, id_clinica)
+                SELECT ?, ?, ?, id_rol, ? FROM roles WHERE nombre_rol = ?
+                RETURNING id_usuario
+                """, Long.class, name, email, passwordHash, clinicId, role);
+    }
+
+    public static long createDentist(JdbcTemplate db, long clinicId, String name) {
+        return db.queryForObject("""
+                INSERT INTO odontologos (nombre, especialidad, id_clinica)
+                VALUES (?, ?, ?)
+                RETURNING id_odontologo
+                """, Long.class, name, "Odontología general", clinicId);
+    }
+
+    public static void createDentistSchedule(JdbcTemplate db, long clinicId, long dentistId) {
+        for (int day = 1; day <= 5; day++) {
+            db.update("""
+                    INSERT INTO horarios_odontologo
+                        (id_clinica, id_odontologo, dia_semana, hora_inicio, hora_fin, activo)
+                    VALUES (?, ?, ?, '08:00', '12:00', TRUE)
+                    """, clinicId, dentistId, day);
+            db.update("""
+                    INSERT INTO horarios_odontologo
+                        (id_clinica, id_odontologo, dia_semana, hora_inicio, hora_fin, activo)
+                    VALUES (?, ?, ?, '14:00', '18:00', TRUE)
+                    """, clinicId, dentistId, day);
+        }
+    }
+
+    public static long createProcedure(
+            JdbcTemplate db, long clinicId, String name, int durationMinutes) {
+        return db.queryForObject("""
+                INSERT INTO procedimientos (nombre, duracion_min, id_clinica)
+                VALUES (?, ?, ?)
+                RETURNING id_procedimiento
+                """, Long.class, name, durationMinutes, clinicId);
+    }
+
+    public static void linkProcedure(
+            JdbcTemplate db, long clinicId, long procedureId, long dentistId) {
+        db.update("""
+                INSERT INTO procedimiento_odontologos (id_procedimiento, id_odontologo, id_clinica)
+                VALUES (?, ?, ?)
+                ON CONFLICT (id_procedimiento, id_odontologo) DO NOTHING
+                """, procedureId, dentistId, clinicId);
+    }
+
+    public static long createPatient(
+            JdbcTemplate db, long clinicId, String fullName, String phone) {
+        return db.queryForObject("""
+                INSERT INTO pacientes (nombre_completo, telefono, id_clinica)
+                VALUES (?, ?, ?)
+                RETURNING id_paciente
+                """, Long.class, fullName, phone, clinicId);
+    }
+
+    public static long createAppointment(
+            JdbcTemplate db,
+            long clinicId,
+            long patientId,
+            long dentistId,
+            long procedureId,
+            LocalDate date,
+            LocalTime time,
+            String code,
+            String status) {
+        return db.queryForObject("""
+                INSERT INTO citas (codigo, id_paciente, id_odontologo, id_procedimiento, fecha, hora,
+                                   duracion_min, estado, origen, id_clinica)
+                SELECT ?, ?, ?, ?, ?, ?, p.duracion_min, ?, 'MANUAL', ?
+                  FROM procedimientos p WHERE p.id_procedimiento = ?
+                RETURNING id_cita
+                """, Long.class,
+                code, patientId, dentistId, procedureId, date, time, status, clinicId, procedureId);
+    }
+
+    public static String login(MockMvc mvc, String clinicSlug, String email, String password)
+            throws Exception {
+        var request = post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"email":"%s","password":"%s"}
+                        """.formatted(email, password));
+        if (clinicSlug != null) {
+            request.header(CLINIC_SLUG_HEADER, clinicSlug);
+        }
+        String body = mvc.perform(request)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.token");
+    }
+
+    public static String bearer(String token) {
+        return "Bearer " + token;
+    }
+
+    public static String verificationToken(
+            MockMvc mvc,
+            CapturingVerificationSender sender,
+            String clinicSlug,
+            String phone) throws Exception {
+        mvc.perform(post("/api/v1/public/phone-verifications")
+                        .header(CLINIC_SLUG_HEADER, clinicSlug)
+                        .header(HttpHeaders.HOST, "localhost")
+                        .with(request -> {
+                            request.setRemoteAddr(randomIp());
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"%s\"}".formatted(phone)))
+                .andExpect(status().isAccepted());
+        String code = sender.latestCode(phone).orElseThrow();
+        String body = mvc.perform(post("/api/v1/public/phone-verifications/verify")
+                        .header(CLINIC_SLUG_HEADER, clinicSlug)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"%s\",\"code\":\"%s\"}".formatted(phone, code)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.verificationToken");
+    }
+
+    public static String uniqueEmail(String prefix) {
+        return prefix + "-" + java.util.UUID.randomUUID() + "@example.test";
+    }
+
+    public static String uniquePhone() {
+        return "3" + ThreadLocalRandom.current().nextInt(100_000_000, 1_000_000_000);
+    }
+
+    private static String randomIp() {
+        return "10.%d.%d.%d".formatted(
+                ThreadLocalRandom.current().nextInt(1, 250),
+                ThreadLocalRandom.current().nextInt(1, 250),
+                ThreadLocalRandom.current().nextInt(1, 250));
+    }
+}

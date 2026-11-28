@@ -1,6 +1,7 @@
 package co.edu.unipamplona.villadent.modules.reports.infrastructure.web;
 
 import co.edu.unipamplona.villadent.modules.reports.domain.error.ReportExportException;
+import co.edu.unipamplona.villadent.shared.security.CurrentUser;
 import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivers.ExportReportPdfUseCase;
 import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivers.GenerateReportUseCase;
 import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivers.ReportHistoryUseCase;
@@ -10,8 +11,6 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,13 +28,15 @@ public class ReportController {
     private final ReportWebMapper mapper;
     private final ExportReportPdfUseCase pdf;
     private final ReportHistoryUseCase history;
+    private final CurrentUser currentUser;
 
     public ReportController(GenerateReportUseCase generateReportUseCase, ReportWebMapper mapper,
-                            ExportReportPdfUseCase pdf, ReportHistoryUseCase history) {
+                            ExportReportPdfUseCase pdf, ReportHistoryUseCase history, CurrentUser currentUser) {
         this.generateReportUseCase = generateReportUseCase;
         this.mapper = mapper;
         this.pdf = pdf;
         this.history = history;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
@@ -51,10 +52,9 @@ public class ReportController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) Long dentistId,
-            @RequestParam(required = false) String format,
-            @AuthenticationPrincipal Jwt jwt) {
+            @RequestParam(required = false) String format) {
         if ("pdf".equals(format)) {
-            long userId = ((Number) jwt.getClaim("userId")).longValue();
+            long userId = currentUser.userId();
             return attachment(MediaType.APPLICATION_PDF, from, to, "pdf")
                     .body(pdf.export(from, to, dentistId, userId));
         }

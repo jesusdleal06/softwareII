@@ -13,7 +13,6 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.RegisterUserUseCase.RegisterUserCommand;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,7 +37,7 @@ class RegisterUserServiceTest {
 
     @Test
     void storesTheHashAndNormalizesTheEmail() {
-        when(users.findByEmail("ana@villadent.co")).thenReturn(Optional.empty());
+        when(users.existsByClinicAndEmail("ana@villadent.co")).thenReturn(false);
         when(passwordHasher.hash("secret")).thenReturn("hash");
         when(users.save(any(User.class))).thenAnswer(invocation -> {
             User user = invocation.getArgument(0);
@@ -56,8 +55,7 @@ class RegisterUserServiceTest {
 
     @Test
     void rejectsADuplicateEmailWithoutHashing() {
-        when(users.findByEmail("ana@villadent.co")).thenReturn(Optional.of(
-                new User(1L, "Ana", "ana@villadent.co", "hash", Role.AUXILIAR, true)));
+        when(users.existsByClinicAndEmail("ana@villadent.co")).thenReturn(true);
 
         assertThatThrownBy(() -> service.register(new RegisterUserCommand(
                 "Ana", "ana@villadent.co", "secret", Role.AUXILIAR)))

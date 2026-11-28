@@ -14,8 +14,6 @@ public interface VerificationCodeJpaRepository
 
     long countByPhoneAndCreatedAtGreaterThanEqual(String phone, Instant since);
 
-    long countByClientIpAndCreatedAtGreaterThanEqual(String clientIp, Instant since);
-
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update VerificationCodeJpaEntity code

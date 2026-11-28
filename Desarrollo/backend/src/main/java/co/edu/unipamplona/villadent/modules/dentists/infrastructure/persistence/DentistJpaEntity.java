@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.dentists.infrastructure.persistence;
 
+import org.hibernate.annotations.TenantId;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -168,4 +169,10 @@ public class DentistJpaEntity {
     public void setDescription(String description) {
         this.description = description;
     }
+    // Tenant discriminator managed by Hibernate (@TenantId). No accessors on purpose:
+    // Hibernate sets it on persist and filters every query by the current tenant.
+    @TenantId
+    @Column(name = "id_clinica", nullable = false)
+    private Long clinicId;
+
 }

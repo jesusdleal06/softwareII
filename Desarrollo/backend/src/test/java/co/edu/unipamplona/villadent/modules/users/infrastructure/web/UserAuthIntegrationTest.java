@@ -134,7 +134,7 @@ class UserAuthIntegrationTest {
         String email = uniqueEmail("bcrypt");
         createUser(email, "clave-segura", Role.AUXILIAR);
 
-        User saved = users.findByEmail(email).orElseThrow();
+        User saved = users.findByClinicAndEmail(1L, email).orElseThrow();
 
         assertThat(saved.passwordHash()).startsWith("$2");
         assertThat(saved.passwordHash()).isNotEqualTo("clave-segura");
@@ -163,6 +163,67 @@ class UserAuthIntegrationTest {
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:4200"));
+    }
+
+    @Test
+    @DisplayName("CP-RF14-12: the platform admin logs in on the platform host")
+    void platformAdminLogsInOnThePlatformHost() throws Exception {
+        String email = uniqueEmail("platform");
+        createUser(email, "clave-segura", Role.PLATAFORMA);
+
+        for (String host : new String[] {"agendapro.co", "admin.agendapro.co", "admin.agendapro.co:443"}) {
+            MvcResult result = loginAttempt(host, email)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.token").isNotEmpty())
+                    .andExpect(jsonPath("$.user.role").value("PLATAFORMA"))
+                    .andReturn();
+            String token = JsonPath.read(result.getResponse().getContentAsString(), "$.token");
+            mockMvc.perform(get("/api/v1/platform/clinics")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isOk());
+        }
+
+        // Local development: no Host header means the default clinic, then the
+        // platform lookup as a second chance for a platform account.
+        loginAttempt(null, email)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value("PLATAFORMA"));
+    }
+
+    @Test
+    @DisplayName("CP-RF14-12: a platform admin cannot log in on a clinic host")
+    void platformAdminCannotLogInOnAClinicHost() throws Exception {
+        String email = uniqueEmail("platform-clinic-host");
+        createUser(email, "clave-segura", Role.PLATAFORMA);
+
+        loginAttempt("villadent.localhost", email)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
+    @DisplayName("CP-RF14-12: clinic staff cannot log in on the platform host")
+    void clinicStaffCannotLogInOnThePlatformHost() throws Exception {
+        String email = uniqueEmail("clinic-on-platform-host");
+        createUser(email, "clave-segura", Role.AUXILIAR);
+
+        loginAttempt("agendapro.co", email)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions loginAttempt(String host, String email)
+            throws Exception {
+        org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request =
+                post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"clave-segura"}
+                                """.formatted(email));
+        if (host != null) {
+            request = request.header(HttpHeaders.HOST, host);
+        }
+        return mockMvc.perform(request);
     }
 
     @Test

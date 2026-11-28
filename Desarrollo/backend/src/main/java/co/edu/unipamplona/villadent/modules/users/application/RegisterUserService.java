@@ -1,6 +1,8 @@
 package co.edu.unipamplona.villadent.modules.users.application;
 
 import co.edu.unipamplona.villadent.modules.users.domain.error.EmailAlreadyExistsException;
+import co.edu.unipamplona.villadent.modules.users.domain.error.PlatformRoleNotAssignableException;
+import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.RegisterUserUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.UserSummary;
@@ -21,8 +23,14 @@ public class RegisterUserService implements RegisterUserUseCase {
     @Override
     @Transactional
     public UserSummary register(RegisterUserCommand command) {
+        // Platform accounts are provisioned only by the bootstrap (and later by
+        // platform-only endpoints); a clinic endpoint must never grant them.
+        // Enforced here, not only in the request DTO, so every caller is covered.
+        if (command.role() == Role.PLATAFORMA) {
+            throw new PlatformRoleNotAssignableException();
+        }
         String email = User.normalizeEmail(command.email());
-        if (users.findByEmail(email).isPresent()) {
+        if (users.existsByClinicAndEmail(email)) {
             throw new EmailAlreadyExistsException();
         }
         User user = User.create(

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class JwtTokenGeneratorAdapter implements TokenGenerator {
 
+    public static final String ISSUER = "agendapro";
     private static final Duration TOKEN_LIFETIME = Duration.ofHours(8);
 
     private final JwtEncoder jwtEncoder;
@@ -30,15 +31,18 @@ public class JwtTokenGeneratorAdapter implements TokenGenerator {
     public IssuedToken issue(User user) {
         Instant issuedAt = Instant.now(clock);
         Instant expiresAt = issuedAt.plus(TOKEN_LIFETIME);
-        JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("villadent-agendapro")
+        JwtClaimsSet.Builder claimsBuilder = JwtClaimsSet.builder()
+                .issuer(ISSUER)
                 .subject(user.email())
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)
                 .claim("role", user.role().name())
                 .claim("name", user.name())
-                .claim("userId", user.id())
-                .build();
+                .claim("userId", user.id());
+        if (user.clinicId() != null) {
+            claimsBuilder.claim("clinicId", user.clinicId());
+        }
+        JwtClaimsSet claims = claimsBuilder.build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
         return new IssuedToken(token, expiresAt, TOKEN_LIFETIME.toSeconds());

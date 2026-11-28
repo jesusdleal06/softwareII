@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.users.infrastructure.persistence;
 import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
@@ -13,42 +14,87 @@ public class UserPersistenceAdapter implements UserRepository {
     private final UserJpaRepository users;
     private final RoleJpaRepository roles;
     private final UserPersistenceMapper mapper;
+    private final PlatformUserJdbcAdapter platformUsers;
 
     public UserPersistenceAdapter(
             UserJpaRepository users,
             RoleJpaRepository roles,
-            UserPersistenceMapper mapper) {
+            UserPersistenceMapper mapper,
+            PlatformUserJdbcAdapter platformUsers) {
         this.users = users;
         this.roles = roles;
         this.mapper = mapper;
+        this.platformUsers = platformUsers;
     }
 
     @Override
     public Optional<User> findByEmail(String email) {
-        return users.findByEmailIgnoreCase(email).map(this::toDomain);
+        // Platform login only: a clinic email never resolves outside its clinic (AD4).
+        // Platform rows bypass row level security, so the lookup uses the platform pool.
+        return platformUsers.findByEmail(email);
+    }
+
+    @Override
+    public Optional<User> findByClinicAndEmail(Long clinicId, String email) {
+        return users.findByClinicIdAndEmailIgnoreCase(clinicId, email).map(this::toDomain);
+    }
+
+    @Override
+    public boolean existsByClinicAndEmail(String email) {
+        Long clinicId = scopedClinicId();
+        return clinicId != null
+                && users.findByClinicIdAndEmailIgnoreCase(clinicId, email).isPresent();
     }
 
     @Override
     public Optional<User> findById(Long id) {
-        return users.findById(id).map(this::toDomain);
+        Long clinicId = scopedClinicId();
+        return clinicId == null
+                ? Optional.empty()
+                : users.findByIdAndClinicId(id, clinicId).map(this::toDomain);
     }
 
     @Override
     public List<User> findAll() {
-        return users.findAll().stream().map(this::toDomain).toList();
+        Long clinicId = scopedClinicId();
+        return clinicId == null
+                ? List.of()
+                : users.findAllByClinicId(clinicId).stream().map(this::toDomain).toList();
+    }
+
+    /**
+     * The clinic that scopes user queries. Inside an HTTP request it must come
+     * from {@link TenantContext} (empty means fail closed); background work with
+     * no request keeps the default clinic until it selects one explicitly.
+     */
+    private Long scopedClinicId() {
+        Optional<Long> current = TenantContext.currentClinicId();
+        if (current.isPresent()) {
+            return current.get();
+        }
+        return TenantContext.isRequestScoped() ? null : TenantContext.DEFAULT_CLINIC_ID;
     }
 
     @Override
     public boolean existsActiveByRole(Role role) {
+        if (role == Role.PLATAFORMA) {
+            return platformUsers.existsActiveByRole(role);
+        }
         return users.existsByRoleIdAndActiveTrue(roleId(role));
     }
 
     @Override
     public User save(User user) {
+        Long clinicId = effectiveClinicId(user);
+        if (clinicId == null) {
+            // Platform staff belong to no clinic, so the clinic pool cannot see them.
+            return platformUsers.save(user);
+        }
         UserJpaEntity entity = user.id() == null
                 ? new UserJpaEntity()
                 : users.findById(user.id()).orElseGet(UserJpaEntity::new);
         mapper.updateEntity(user, roleId(user.role()), entity);
+        entity.setClinicId(clinicId);
         return toDomain(users.save(entity));
     }
 
@@ -56,6 +102,20 @@ public class UserPersistenceAdapter implements UserRepository {
         RoleJpaEntity role = roles.findById(entity.getRoleId())
                 .orElseThrow(() -> new IllegalStateException("Role not found for user " + entity.getId()));
         return mapper.toDomain(entity, Role.valueOf(role.getName()));
+    }
+
+    /**
+     * Platform staff have no clinic. Every other user belongs to the request
+     * clinic, or to the default clinic for non-request work (seeders, scheduler).
+     */
+    private Long effectiveClinicId(User user) {
+        if (user.clinicId() != null) {
+            return user.clinicId();
+        }
+        if (user.role() == Role.PLATAFORMA) {
+            return null;
+        }
+        return scopedClinicId();
     }
 
     private Long roleId(Role role) {

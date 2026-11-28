@@ -16,6 +16,7 @@ public class BootstrapAdminRunner implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(BootstrapAdminRunner.class);
     private static final int MINIMUM_PASSWORD_LENGTH = 12;
+    private static final long DEFAULT_CLINIC_ID = 1L;
 
     private final BootstrapAdminSettings settings;
     private final UserRepository users;
@@ -37,19 +38,21 @@ public class BootstrapAdminRunner implements ApplicationRunner {
             log.info("Bootstrap admin disabled; no account was created.");
             return;
         }
+        createClinicAdmin();
+        createPlatformAdmin();
+    }
+
+    private void createClinicAdmin() {
         if (isBlank(settings.email()) || isBlank(settings.password())) {
             log.warn("Bootstrap admin skipped: BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD are required.");
             return;
         }
-        if (settings.password().length() < MINIMUM_PASSWORD_LENGTH) {
-            throw new IllegalStateException(
-                    "BOOTSTRAP_ADMIN_PASSWORD must have at least " + MINIMUM_PASSWORD_LENGTH + " characters.");
-        }
+        requireStrongPassword("BOOTSTRAP_ADMIN_PASSWORD", settings.password());
         if (users.existsActiveByRole(Role.AUXILIAR)) {
             log.info("Bootstrap admin skipped: an active AUXILIAR account already exists.");
             return;
         }
-        if (users.findByEmail(settings.email()).isPresent()) {
+        if (users.findByClinicAndEmail(DEFAULT_CLINIC_ID, settings.email()).isPresent()) {
             log.warn("Bootstrap admin skipped: a user with that email already exists; its password was not changed.");
             return;
         }
@@ -57,9 +60,41 @@ public class BootstrapAdminRunner implements ApplicationRunner {
                 settings.name(),
                 settings.email(),
                 passwordHasher.hash(settings.password()),
-                Role.AUXILIAR);
+                Role.AUXILIAR,
+                DEFAULT_CLINIC_ID);
         users.save(admin);
         log.info("Bootstrap admin created for {}.", admin.email());
+    }
+
+    private void createPlatformAdmin() {
+        if (isBlank(settings.platformEmail()) || isBlank(settings.platformPassword())) {
+            log.info("Platform admin skipped: BOOTSTRAP_PLATFORM_EMAIL and BOOTSTRAP_PLATFORM_PASSWORD are not set.");
+            return;
+        }
+        requireStrongPassword("BOOTSTRAP_PLATFORM_PASSWORD", settings.platformPassword());
+        if (users.existsActiveByRole(Role.PLATAFORMA)) {
+            log.info("Platform admin skipped: an active PLATAFORMA account already exists.");
+            return;
+        }
+        if (users.findByEmail(settings.platformEmail()).isPresent()) {
+            log.warn("Platform admin skipped: a user with that email already exists; its password was not changed.");
+            return;
+        }
+        String name = isBlank(settings.platformName()) ? "Administrador de plataforma" : settings.platformName();
+        User admin = User.create(
+                name,
+                settings.platformEmail(),
+                passwordHasher.hash(settings.platformPassword()),
+                Role.PLATAFORMA);
+        users.save(admin);
+        log.info("Platform admin created for {}.", admin.email());
+    }
+
+    private void requireStrongPassword(String variable, String password) {
+        if (password.length() < MINIMUM_PASSWORD_LENGTH) {
+            throw new IllegalStateException(
+                    variable + " must have at least " + MINIMUM_PASSWORD_LENGTH + " characters.");
+        }
     }
 
     private boolean isBlank(String value) {

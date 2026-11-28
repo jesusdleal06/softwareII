@@ -71,18 +71,18 @@ class DentistProfileIntegrationTest {
     @BeforeEach
     void seed() {
         userId = db.queryForObject("""
-                INSERT INTO usuarios (nombre, correo, password_hash, id_rol)
-                SELECT 'Profile test', ?, 'unused', id_rol FROM roles WHERE nombre_rol='ODONTOLOGO'
+                INSERT INTO usuarios (nombre, correo, password_hash, id_rol, id_clinica)
+                SELECT 'Profile test', ?, 'unused', id_rol, 1 FROM roles WHERE nombre_rol='ODONTOLOGO'
                 RETURNING id_usuario
                 """, Long.class, UUID.randomUUID() + "@example.test");
         dentistId = db.queryForObject("""
-                INSERT INTO odontologos (nombre,id_usuario) VALUES ('Original Name',?)
+                INSERT INTO odontologos (nombre, id_usuario, id_clinica) VALUES ('Original Name', ?, 1)
                 RETURNING id_odontologo
                 """, Long.class, userId);
     }
 
     RequestPostProcessor as(String role) {
-        return jwt().jwt(token -> token.claim("userId", userId).claim("role", role))
+        return jwt().jwt(token -> token.claim("userId", userId).claim("role", role).claim("clinicId", 1L))
                 .authorities(new SimpleGrantedAuthority("ROLE_" + role));
     }
 
