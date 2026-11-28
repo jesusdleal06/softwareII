@@ -60,13 +60,13 @@ public class DemoClinicSeeder implements ApplicationRunner {
 
     private long ensureClinic() {
         platformJdbc.update("""
-                INSERT INTO clinicas (slug, nombre, nombre_corto, direccion, telefono,
+                INSERT INTO clinicas (slug, nombre, nombre_corto, direccion, telefono, whatsapp,
                                       zona_horaria, codigo_pais, prefijo_cita, activa)
-                VALUES (?, ?, ?, ?, ?, 'America/Bogota', '57', ?, TRUE)
+                VALUES (?, ?, ?, ?, ?, ?, 'America/Bogota', '57', ?, TRUE)
                 ON CONFLICT (slug) DO NOTHING
                 """, SLUG, NAME, SHORT_NAME,
                 "Calle 5 #6-7, Villa Del Rosario, Norte de Santander, Colombia",
-                "+57 300 0000000", PREFIX);
+                "+57 300 0000000", "+57 300 0000000", PREFIX);
         Long id = platformJdbc.queryForObject(
                 "SELECT id_clinica FROM clinicas WHERE slug = ?", Long.class, SLUG);
         if (id == null) {
