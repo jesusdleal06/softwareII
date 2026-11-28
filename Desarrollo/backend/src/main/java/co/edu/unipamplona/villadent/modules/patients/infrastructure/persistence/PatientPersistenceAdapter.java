@@ -37,8 +37,8 @@ public class PatientPersistenceAdapter implements PatientRepository {
 
     @Override
     public void createIfAbsent(String fullName, String phone) {
-        patients.insertIfAbsent(
-                fullName, phone, TenantContext.currentClinicId().orElse(TenantContext.DEFAULT_CLINIC_ID));
+        // Fail closed: a request without a resolved clinic never writes into a guessed clinic.
+        patients.insertIfAbsent(fullName, phone, TenantContext.requireClinicId());
     }
 
     @Override
