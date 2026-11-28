@@ -1,7 +1,7 @@
 package co.edu.unipamplona.villadent.modules.reminders.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -127,89 +127,43 @@ class ReminderDeliveryServiceTest {
     }
 
     @Test
-    void aFailedSendRecordsTheErrorAndSchedulesARetry() {
+    void aFailedSendEscapesSoTheCallerRecordsItOutsideTheTransaction() {
         when(reminders.findById(9L)).thenReturn(Optional.of(programmed()));
         when(appointments.find(7L)).thenReturn(Optional.of(view(true, true)));
         when(tokenGenerator.generate()).thenReturn("raw-token");
         when(tokenGenerator.hash("raw-token")).thenReturn("hashed-token");
-        when(reminders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         org.mockito.Mockito.doThrow(new IllegalStateException("No se pudo enviar"))
                 .when(sender).send(any());
 
-        service.deliver(9L);
-
-        ArgumentCaptor<Reminder> saved = ArgumentCaptor.forClass(Reminder.class);
-        verify(reminders).save(saved.capture());
-        assertThat(saved.getValue().status()).isEqualTo(ReminderStatus.PROGRAMADO);
-        assertThat(saved.getValue().attempts()).isEqualTo(1);
-        assertThat(saved.getValue().lastError()).isEqualTo("No se pudo enviar");
+        assertThatThrownBy(() -> service.deliver(9L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("No se pudo enviar");
+        verify(reminders, never()).save(any());
     }
 
     @Test
-    void anAppointmentLookupFailureIsRecordedAndDoesNotEscape() {
+    void anAppointmentLookupFailureEscapes() {
         when(reminders.findById(9L)).thenReturn(Optional.of(programmed()));
         when(appointments.find(7L)).thenThrow(new IllegalStateException("No se pudo leer la cita"));
-        when(reminders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertThatCode(() -> service.deliver(9L)).doesNotThrowAnyException();
-
-        ArgumentCaptor<Reminder> saved = ArgumentCaptor.forClass(Reminder.class);
-        verify(reminders).save(saved.capture());
-        assertThat(saved.getValue().status()).isEqualTo(ReminderStatus.PROGRAMADO);
-        assertThat(saved.getValue().attempts()).isEqualTo(1);
-        assertThat(saved.getValue().lastError()).isEqualTo("No se pudo leer la cita");
+        assertThatThrownBy(() -> service.deliver(9L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("No se pudo leer la cita");
         verify(sender, never()).send(any());
     }
 
     @Test
-    void aManageLinkFailureIsRecordedAndDoesNotEscape() {
+    void aManageLinkFailureEscapesAfterTheTokenWasAttached() {
         when(reminders.findById(9L)).thenReturn(Optional.of(programmed()));
         when(appointments.find(7L)).thenReturn(Optional.of(view(true, true)));
         when(tokenGenerator.generate()).thenReturn("raw-token");
         when(tokenGenerator.hash("raw-token")).thenReturn("hashed-token");
         org.mockito.Mockito.doThrow(new IllegalStateException("No se pudo guardar el enlace"))
                 .when(attachManageToken).attach(7L, "hashed-token");
-        when(reminders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertThatCode(() -> service.deliver(9L)).doesNotThrowAnyException();
-
-        ArgumentCaptor<Reminder> saved = ArgumentCaptor.forClass(Reminder.class);
-        verify(reminders).save(saved.capture());
-        assertThat(saved.getValue().status()).isEqualTo(ReminderStatus.PROGRAMADO);
-        assertThat(saved.getValue().attempts()).isEqualTo(1);
-        assertThat(saved.getValue().lastError()).isEqualTo("No se pudo guardar el enlace");
-        verify(sender, never()).send(any());
-    }
-
-    @Test
-    void anEmptyErrorMessageFallsBackToTheExceptionType() {
-        when(reminders.findById(9L)).thenReturn(Optional.of(programmed()));
-        when(appointments.find(7L)).thenReturn(Optional.of(view(true, true)));
-        when(tokenGenerator.generate()).thenReturn("raw-token");
-        when(reminders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        org.mockito.Mockito.doThrow(new IllegalStateException())
-                .when(sender).send(any());
-
-        service.deliver(9L);
-
-        ArgumentCaptor<Reminder> saved = ArgumentCaptor.forClass(Reminder.class);
-        verify(reminders).save(saved.capture());
-        assertThat(saved.getValue().lastError()).isEqualTo("IllegalStateException");
-    }
-
-    @Test
-    void aLongErrorMessageIsTruncated() {
-        when(reminders.findById(9L)).thenReturn(Optional.of(programmed()));
-        when(appointments.find(7L)).thenReturn(Optional.of(view(true, true)));
-        when(tokenGenerator.generate()).thenReturn("raw-token");
-        when(reminders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        org.mockito.Mockito.doThrow(new IllegalStateException("x".repeat(600)))
-                .when(sender).send(any());
-
-        service.deliver(9L);
-
-        ArgumentCaptor<Reminder> saved = ArgumentCaptor.forClass(Reminder.class);
-        verify(reminders).save(saved.capture());
-        assertThat(saved.getValue().lastError()).hasSize(500);
+        assertThatThrownBy(() -> service.deliver(9L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("No se pudo guardar el enlace");
+        verify(reminders, never()).save(any());
     }
 }

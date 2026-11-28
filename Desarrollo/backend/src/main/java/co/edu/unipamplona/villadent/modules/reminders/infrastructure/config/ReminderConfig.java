@@ -6,6 +6,7 @@ import co.edu.unipamplona.villadent.modules.reminders.application.CancelReminder
 import co.edu.unipamplona.villadent.modules.reminders.application.GetReminderStatusService;
 import co.edu.unipamplona.villadent.modules.reminders.application.ManageLinkIssuer;
 import co.edu.unipamplona.villadent.modules.reminders.application.ReminderDeliveryService;
+import co.edu.unipamplona.villadent.modules.reminders.application.ReminderFailureRecorder;
 import co.edu.unipamplona.villadent.modules.reminders.application.ScheduleReminderService;
 import co.edu.unipamplona.villadent.modules.reminders.application.SendDueRemindersService;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.CancelReminderUseCase;
@@ -63,6 +64,14 @@ public class ReminderConfig {
     }
 
     @Bean
+    public ReminderFailureRecorder reminderFailureRecorder(
+            ReminderRepository reminders,
+            Clock clock,
+            ClinicReminderPolicyPort policy) {
+        return new ReminderFailureRecorder(reminders, clock, policy);
+    }
+
+    @Bean
     public CancelReminderUseCase cancelReminderUseCase(ReminderRepository reminders) {
         return new CancelReminderService(reminders);
     }
@@ -82,9 +91,10 @@ public class ReminderConfig {
     public SendDueRemindersUseCase sendDueRemindersUseCase(
             ReminderRepository reminders,
             ReminderDeliveryService delivery,
+            ReminderFailureRecorder failures,
             Clock clock,
             ClinicReminderPolicyPort policy) {
-        return new SendDueRemindersService(reminders, delivery, clock, policy);
+        return new SendDueRemindersService(reminders, delivery, failures, clock, policy);
     }
 
     @Bean

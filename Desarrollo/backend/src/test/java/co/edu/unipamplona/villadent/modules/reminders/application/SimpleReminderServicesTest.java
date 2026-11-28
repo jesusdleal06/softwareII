@@ -34,6 +34,9 @@ class SimpleReminderServicesTest {
     @Mock
     private ReminderDeliveryService delivery;
 
+    @Mock
+    private ReminderFailureRecorder failures;
+
     private CancelReminderService cancel;
 
     private SendDueRemindersService send;
@@ -43,7 +46,7 @@ class SimpleReminderServicesTest {
     @BeforeEach
     void setUp() {
         cancel = new CancelReminderService(reminders);
-        send = new SendDueRemindersService(reminders, delivery, CLOCK, new BogotaReminderPolicy());
+        send = new SendDueRemindersService(reminders, delivery, failures, CLOCK, new BogotaReminderPolicy());
         status = new GetReminderStatusService(reminders);
     }
 
@@ -79,6 +82,19 @@ class SimpleReminderServicesTest {
                 reminder(ReminderStatus.PROGRAMADO), reminder(ReminderStatus.PROGRAMADO)));
         assertThat(send.sendDue()).isEqualTo(2);
         verify(delivery, org.mockito.Mockito.times(2)).deliver(1L);
+    }
+
+    @Test
+    void sendDueRecordsAFailureAndContinuesWithTheBatch() {
+        when(reminders.findDue(any())).thenReturn(List.of(
+                reminder(ReminderStatus.PROGRAMADO), reminder(ReminderStatus.PROGRAMADO)));
+        org.mockito.Mockito.doThrow(new IllegalStateException("sin WhatsApp"))
+                .when(delivery).deliver(org.mockito.ArgumentMatchers.any());
+
+        assertThat(send.sendDue()).isEqualTo(2);
+
+        verify(failures, org.mockito.Mockito.times(2))
+                .record(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

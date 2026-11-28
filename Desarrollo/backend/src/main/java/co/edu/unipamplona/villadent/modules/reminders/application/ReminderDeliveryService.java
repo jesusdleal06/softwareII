@@ -15,8 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 public class ReminderDeliveryService {
 
-    private static final int MAX_ATTEMPTS = 3;
-
     private final ReminderRepository reminders;
     private final GetReminderAppointmentUseCase appointments;
     private final ManageLinkIssuer manageLinks;
@@ -39,6 +37,15 @@ public class ReminderDeliveryService {
         this.policy = policy;
     }
 
+    /**
+     * Delivers one programmed reminder.
+     *
+     * <p>Failures are intentionally not handled here: the whole delivery is one
+     * transaction, and a partial commit (for example a new manage-link hash
+     * without the message that carries it) would break the link the patient
+     * already got. The caller records the attempt in its own transaction, after
+     * this one has rolled back.
+     */
     @Transactional
     public void deliver(Long reminderId) {
         Optional<Reminder> found = reminders.findById(reminderId);
@@ -47,38 +54,24 @@ public class ReminderDeliveryService {
         }
         Reminder reminder = found.get();
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), policy.zone());
-        // A broken appointment lookup or manage link must be recorded on this
-        // reminder and never abort the rest of the clinic's batch.
-        try {
-            Optional<ReminderAppointment> appointment = appointments.find(reminder.appointmentId());
-            if (appointment.isEmpty()
-                    || !appointment.get().active()
-                    || !appointment.get().future()) {
-                reminders.save(reminder.cancelled());
-                return;
-            }
-            ReminderAppointment view = appointment.get();
-            var link = manageLinks.issue(view.id());
-            sender.send(new ReminderMessage(
-                    view.patientName(),
-                    view.patientPhone(),
-                    view.date(),
-                    view.time(),
-                    view.dentistName(),
-                    view.procedureName(),
-                    link.url(),
-                    link.token()));
-            reminders.save(reminder.sent(now));
-        } catch (RuntimeException exception) {
-            reminders.save(reminder.failed(errorMessage(exception), now, MAX_ATTEMPTS));
+        Optional<ReminderAppointment> appointment = appointments.find(reminder.appointmentId());
+        if (appointment.isEmpty()
+                || !appointment.get().active()
+                || !appointment.get().future()) {
+            reminders.save(reminder.cancelled());
+            return;
         }
-    }
-
-    private static String errorMessage(RuntimeException exception) {
-        String message = exception.getMessage();
-        if (message == null || message.isBlank()) {
-            message = exception.getClass().getSimpleName();
-        }
-        return message.length() > 500 ? message.substring(0, 500) : message;
+        ReminderAppointment view = appointment.get();
+        var link = manageLinks.issue(view.id());
+        sender.send(new ReminderMessage(
+                view.patientName(),
+                view.patientPhone(),
+                view.date(),
+                view.time(),
+                view.dentistName(),
+                view.procedureName(),
+                link.url(),
+                link.token()));
+        reminders.save(reminder.sent(now));
     }
 }

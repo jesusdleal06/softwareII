@@ -63,8 +63,16 @@ public class LegacyWhatsAppCredentialsMigrator implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        TenantContext.runWith(LEGACY_CLINIC_ID,
-                () -> transactions.executeWithoutResult(status -> migrate()));
+        // The try wraps the whole transaction: a value that only fails when the
+        // transaction flushes at commit (for example a business number longer
+        // than its column) must not crash startup either.
+        try {
+            TenantContext.runWith(LEGACY_CLINIC_ID,
+                    () -> transactions.executeWithoutResult(status -> migrate()));
+        } catch (RuntimeException exception) {
+            log.warn("Legacy WhatsApp credentials migration failed ({}); startup continues",
+                    exception.getClass().getSimpleName());
+        }
     }
 
     /**
