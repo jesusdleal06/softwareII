@@ -4,6 +4,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicBranding;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import java.util.List;
 import java.util.Optional;
@@ -15,16 +16,19 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
     private final ClinicaJpaRepository clinics;
     private final ConfiguracionClinicaJpaRepository configurations;
     private final HorarioClinicaJpaRepository schedules;
+    private final CredencialesWhatsappJpaRepository credentials;
     private final ClinicPersistenceMapper mapper;
 
     public ClinicPersistenceAdapter(
             ClinicaJpaRepository clinics,
             ConfiguracionClinicaJpaRepository configurations,
             HorarioClinicaJpaRepository schedules,
+            CredencialesWhatsappJpaRepository credentials,
             ClinicPersistenceMapper mapper) {
         this.clinics = clinics;
         this.configurations = configurations;
         this.schedules = schedules;
+        this.credentials = credentials;
         this.mapper = mapper;
     }
 
@@ -93,5 +97,19 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
     @Override
     public Optional<String> findPrimaryDomain(Long clinicId) {
         return clinics.findPrimaryVerifiedDomain(clinicId);
+    }
+
+    @Override
+    public Optional<WhatsAppCredentials> findWhatsAppCredentials(Long clinicId) {
+        return credentials.findById(clinicId).map(mapper::toCredentials);
+    }
+
+    @Override
+    public void saveWhatsAppCredentials(Long clinicId, WhatsAppCredentials whatsapp) {
+        CredencialesWhatsappJpaEntity entity = credentials.findById(clinicId)
+                .orElseGet(CredencialesWhatsappJpaEntity::new);
+        entity.setClinicId(clinicId);
+        mapper.updateCredentials(whatsapp, entity);
+        credentials.save(entity);
     }
 }

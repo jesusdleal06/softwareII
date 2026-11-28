@@ -4,6 +4,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicBranding;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,4 +35,10 @@ public interface ClinicRepository {
 
     /** First verified domain of the clinic, used as its primary public host. */
     Optional<String> findPrimaryDomain(Long clinicId);
+
+    /** Encrypted WhatsApp credentials of the clinic, when it has a row. */
+    Optional<WhatsAppCredentials> findWhatsAppCredentials(Long clinicId);
+
+    /** Inserts or replaces the WhatsApp credentials of the clinic. */
+    void saveWhatsAppCredentials(Long clinicId, WhatsAppCredentials credentials);
 }
