@@ -27,7 +27,7 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
 
     private static final String SELECT_CLINIC = """
             select id_clinica, slug, nombre, nombre_corto, direccion, telefono,
-                   zona_horaria, codigo_pais, activa
+                   whatsapp, zona_horaria, codigo_pais, activa
               from clinicas
             """;
 
@@ -40,7 +40,8 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
             row.getString(6),
             row.getString(7),
             row.getString(8),
-            row.getBoolean(9));
+            row.getString(9),
+            row.getBoolean(10));
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -110,12 +111,13 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
     private Clinic insert(NewClinic clinic) {
         Long clinicId = jdbc.queryForObject("""
                 insert into clinicas
-                    (slug, nombre, nombre_corto, zona_horaria, codigo_pais, prefijo_cita, creado_por)
-                values (?, ?, ?, ?, ?, ?, ?)
+                    (slug, nombre, nombre_corto, zona_horaria, codigo_pais, prefijo_cita,
+                     creado_por, whatsapp)
+                values (?, ?, ?, ?, ?, ?, ?, ?)
                 returning id_clinica
                 """, Long.class,
                 clinic.slug(), clinic.name(), clinic.shortName(), clinic.timeZone(),
-                clinic.countryCode(), clinic.appointmentPrefix(), clinic.createdBy());
+                clinic.countryCode(), clinic.appointmentPrefix(), clinic.createdBy(), null);
 
         jdbc.update("""
                 insert into configuracion_clinica
@@ -141,7 +143,7 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
 
         return new Clinic(clinicId,
                 new co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSlug(clinic.slug()),
-                clinic.name(), clinic.shortName(), null, null,
+                clinic.name(), clinic.shortName(), null, null, null,
                 clinic.timeZone(), clinic.countryCode(), true);
     }
 

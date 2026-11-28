@@ -6,6 +6,7 @@ public record ClinicSettings(
         String shortName,
         String address,
         String phone,
+        String whatsapp,
         String timeZone,
         String countryCode,
         ClinicSchedule schedule,

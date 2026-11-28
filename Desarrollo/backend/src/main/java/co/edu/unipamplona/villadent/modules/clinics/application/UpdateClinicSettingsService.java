@@ -50,13 +50,19 @@ public class UpdateClinicSettingsService implements UpdateClinicSettingsUseCase 
         String shortName = requireText(command.shortName(), "El nombre corto de la clínica es obligatorio.", 60);
         String address = optionalText(command.address(), "La dirección no puede superar 255 caracteres.", 255);
         String phone = optionalText(command.phone(), "El teléfono no puede superar 20 caracteres.", 20);
+        String whatsapp = optionalText(
+                command.whatsapp(), "El WhatsApp no puede superar 20 caracteres.", 20);
         String timeZone = requireZone(command.timeZone());
         String countryCode = requireCountry(command.countryCode());
         ClinicSchedule schedule = buildSchedule(command.schedule());
         ClinicBranding branding = buildBranding(command.branding());
+        String privacyPolicy = optionalText(
+                command.privacyPolicy(),
+                "La política de privacidad no puede superar 20000 caracteres.",
+                20000);
         ReminderTimes reminderTimes = buildReminderTimes(command.reminderTimes());
-        return new ClinicSettings(name, shortName, address, phone, timeZone, countryCode,
-                schedule, branding, command.privacyPolicy(), reminderTimes);
+        return new ClinicSettings(name, shortName, address, phone, whatsapp, timeZone, countryCode,
+                schedule, branding, privacyPolicy, reminderTimes);
     }
 
     private ClinicSchedule buildSchedule(List<DayCommand> days) {
@@ -65,6 +71,9 @@ public class UpdateClinicSettingsService implements UpdateClinicSettingsUseCase 
         }
         List<ClinicDaySchedule> schedule = new ArrayList<>();
         for (DayCommand day : days) {
+            if (day == null) {
+                throw invalid("El día del horario no es válido.");
+            }
             List<ClinicShift> shifts = new ArrayList<>();
             if (day.shifts() != null) {
                 for (ShiftCommand shift : day.shifts()) {
@@ -117,11 +126,19 @@ public class UpdateClinicSettingsService implements UpdateClinicSettingsUseCase 
             throw invalid("El color primario debe tener el formato #RRGGBB.");
         }
         return new ClinicBranding(
-                optionalText(branding.logoUrl(), "El logo no puede superar 500 caracteres.", 500),
-                optionalText(branding.logoDarkUrl(), "El logo oscuro no puede superar 500 caracteres.", 500),
+                logoUrl(branding.logoUrl(), "El logo no puede superar 500 caracteres."),
+                logoUrl(branding.logoDarkUrl(), "El logo oscuro no puede superar 500 caracteres."),
                 color,
                 optionalText(branding.siteDescription(),
                         "La descripción del sitio no puede superar 300 caracteres.", 300));
+    }
+
+    private String logoUrl(String value, String maxMessage) {
+        String logo = optionalText(value, maxMessage, 500);
+        if (logo != null && !logo.startsWith("https://") && !logo.startsWith("/")) {
+            throw invalid("El logo debe ser una URL https o una ruta del sitio.");
+        }
+        return logo;
     }
 
     private ReminderTimes buildReminderTimes(TimeCommand times) {

@@ -31,6 +31,9 @@ public class ClinicaJpaEntity {
     @Column(name = "telefono", length = 20)
     private String phone;
 
+    @Column(name = "whatsapp", length = 20)
+    private String whatsapp;
+
     @Column(name = "zona_horaria", nullable = false, length = 64)
     private String timeZone;
 
@@ -86,6 +89,14 @@ public class ClinicaJpaEntity {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getWhatsapp() {
+        return whatsapp;
+    }
+
+    public void setWhatsapp(String whatsapp) {
+        this.whatsapp = whatsapp;
     }
 
     public String getTimeZone() {

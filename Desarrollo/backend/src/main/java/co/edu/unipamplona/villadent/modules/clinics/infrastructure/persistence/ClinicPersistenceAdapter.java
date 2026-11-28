@@ -117,6 +117,7 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
         clinic.setShortName(settings.shortName());
         clinic.setAddress(settings.address());
         clinic.setPhone(settings.phone());
+        clinic.setWhatsapp(settings.whatsapp());
         clinic.setTimeZone(settings.timeZone());
         clinic.setCountryCode(settings.countryCode());
         clinics.save(clinic);

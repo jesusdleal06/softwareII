@@ -59,6 +59,6 @@ class ClinicManageLinkBaseProviderTest {
     private static Clinic clinic() {
         return new Clinic(
                 CLINIC_ID, new ClinicSlug("clinica-b"), "Clínica B", "Clínica B",
-                "Calle 1", "3001234567", "America/Bogota", "57", true);
+                "Calle 1", "3001234567", null, "America/Bogota", "57", true);
     }
 }

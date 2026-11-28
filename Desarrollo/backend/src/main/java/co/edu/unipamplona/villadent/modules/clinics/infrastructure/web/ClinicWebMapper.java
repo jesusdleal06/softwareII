@@ -29,7 +29,7 @@ public interface ClinicWebMapper {
     @Mapping(target = "shortName", source = "clinic.shortName")
     @Mapping(target = "address", source = "clinic.address")
     @Mapping(target = "phone", source = "clinic.phone")
-    @Mapping(target = "whatsapp", source = "clinic.phone")
+    @Mapping(target = "whatsapp", source = "clinic.whatsapp")
     @Mapping(target = "timeZone", source = "clinic.timeZone")
     @Mapping(target = "countryCode", source = "clinic.countryCode")
     @Mapping(target = "schedule", source = "schedule.days")
@@ -61,9 +61,6 @@ public interface ClinicWebMapper {
 
     default UpdateClinicSettingsUseCase.UpdateClinicSettingsCommand toCommand(
             UpdateClinicSettingsRequest request) {
-        String phone = request.phone() == null || request.phone().isBlank()
-                ? request.whatsapp()
-                : request.phone();
         List<UpdateClinicSettingsUseCase.DayCommand> schedule = request.schedule() == null
                 ? List.of()
                 : request.schedule().stream().map(this::toDayCommand).toList();
@@ -71,7 +68,8 @@ public interface ClinicWebMapper {
                 request.name(),
                 request.shortName(),
                 request.address(),
-                phone,
+                request.phone(),
+                request.whatsapp(),
                 request.timeZone(),
                 request.countryCode(),
                 schedule,
@@ -82,13 +80,24 @@ public interface ClinicWebMapper {
 
     default UpdateClinicSettingsUseCase.DayCommand toDayCommand(
             UpdateClinicSettingsRequest.ScheduleDayRequest day) {
+        if (day == null) {
+            return null;
+        }
         List<UpdateClinicSettingsUseCase.ShiftCommand> shifts = day.shifts() == null
                 ? List.of()
                 : day.shifts().stream()
-                        .map(shift -> new UpdateClinicSettingsUseCase.ShiftCommand(
-                                shift.name(), shift.start(), shift.end()))
+                        .map(this::toShiftCommand)
                         .toList();
         return new UpdateClinicSettingsUseCase.DayCommand(day.dayOfWeek(), shifts);
+    }
+
+    default UpdateClinicSettingsUseCase.ShiftCommand toShiftCommand(
+            UpdateClinicSettingsRequest.ShiftRequest shift) {
+        if (shift == null) {
+            return null;
+        }
+        return new UpdateClinicSettingsUseCase.ShiftCommand(
+                shift.name(), shift.start(), shift.end());
     }
 
     default UpdateClinicSettingsUseCase.BrandingCommand toBrandingCommand(
