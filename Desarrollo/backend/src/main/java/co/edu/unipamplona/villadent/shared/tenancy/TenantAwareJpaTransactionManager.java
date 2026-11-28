@@ -25,7 +25,11 @@ public class TenantAwareJpaTransactionManager extends JpaTransactionManager {
     @Override
     protected void doBegin(Object transaction, TransactionDefinition definition) {
         super.doBegin(transaction, definition);
-        Long clinicId = TenantContext.currentClinicId().orElse(null);
+        // Background work (seeders, bootstrap, scheduler) has no request and keeps
+        // the default clinic; an HTTP request without a resolved clinic stays
+        // fail-closed, which under row level security means zero rows.
+        Long clinicId = TenantContext.currentClinicId()
+                .orElse(TenantContext.isRequestScoped() ? null : TenantContext.DEFAULT_CLINIC_ID);
         if (clinicId == null) {
             return;
         }

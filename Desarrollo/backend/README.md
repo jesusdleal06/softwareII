@@ -38,18 +38,53 @@ El contenedor deja `./gradlew -t classes` recompilando en segundo plano, y `spri
 
 ### Base de datos
 
-| Dato               | Valor                            |
-| ------------------ | -------------------------------- |
-| Base de datos      | `villadent`                      |
-| Usuario            | `villadent`                      |
-| Contraseña         | `villadent` (solo desarrollo)     |
-| Puerto en el host  | `5434`                           |
+| Dato               | Valor                                      |
+| ------------------ | ------------------------------------------ |
+| Base de datos      | `villadent`                                |
+| Dueño del esquema  | `villadent` / `villadent` (solo Flyway)    |
+| Rol de la aplicación | `agendapro_app` / `dev-app-password`     |
+| Rol de plataforma  | `agendapro_platform` / `dev-platform-password` |
+| Puerto en el host  | `5434`                                     |
+
+Los dos roles de ejecución los crea `scripts/db/dev-roles.sql` al inicializar el volumen; el detalle está en [Roles de base de datos y RLS](#roles-de-base-de-datos-y-rls).
 
 El puerto no es el 5432 por una razón concreta: **el 5432 y el 5433 de esta máquina ya los ocupan otros proyectos locales**, así que este entorno usa uno libre para no chocar con ellos.
 
 Dentro de la red de compose la aplicación se conecta a `postgres:5432`, no al puerto del host; por eso el compose define `DB_URL`. Es el mismo mecanismo que usaría un despliegue real.
 
 Apagar: `docker compose down` (conserva datos y caché de Gradle). Borrar además ambos: `docker compose down -v`.
+
+### Roles de base de datos y RLS
+
+La aplicación nunca se conecta como dueña del esquema. Desde la migración `V12__row_level_security.sql` cada tabla con `id_clinica` tiene **row level security habilitada y forzada**, así que el filtro por clínica lo aplica PostgreSQL y no solo el código Java. Eso exige tres conexiones distintas:
+
+| Rol | Para qué | Atributos |
+| --- | --- | --- |
+| `agendapro_app` | Toda la aplicación (`spring.datasource.*`) | Sin `BYPASSRLS`: solo ve la clínica fijada en la conexión |
+| `agendapro_platform` | Administración de plataforma, login de plataforma, conteo de códigos por IP y búsqueda de la cita del enlace de gestión (`spring.datasource.platform.*`) | `BYPASSRLS`: ve todas las clínicas |
+| Dueño del esquema (`villadent` en desarrollo) | Solo Flyway (`spring.flyway.*`) | Dueño de las tablas; por eso puede migrar |
+
+La aplicación fija la clínica con `set_config('app.clinic_id', …)` al tomar cada conexión. Si una petición llega sin clínica, el valor queda vacío y las políticas devuelven **cero filas** en lugar de leer otra clínica.
+
+**Desarrollo local.** El compose monta `scripts/db/dev-roles.sql` como script de inicialización de PostgreSQL, así que crea los dos roles con contraseñas de desarrollo. Los scripts de inicialización solo corren con el volumen vacío: después de actualizar hay que ejecutar una vez `docker compose down -v` (borra la base local).
+
+**Base compartida o Neon.** Los roles se crean con el script de operación, nunca desde Flyway:
+
+```bash
+psql "$DATABASE_URL" \
+  -v app_password='<contraseña-de-la-app>' \
+  -v platform_password='<contraseña-de-plataforma>' \
+  -f scripts/db/create-roles.sql
+```
+
+Es idempotente: volver a ejecutarlo rota las contraseñas y vuelve a aplicar los permisos, incluidas las tablas que Flyway cree después (por los `ALTER DEFAULT PRIVILEGES`). Después hay que definir las variables de entorno del despliegue:
+
+| Variable | Uso |
+| --- | --- |
+| `DB_USER` / `DB_PASSWORD` | Rol `agendapro_app` |
+| `DB_OWNER_USER` / `DB_OWNER_PASSWORD` | Dueño del esquema, solo para Flyway |
+| `PLATFORM_DB_USER` / `PLATFORM_DB_PASSWORD` | Rol `agendapro_platform` |
+| `FLYWAY_URL` / `PLATFORM_DB_URL` | Opcionales; por defecto toman `DB_URL` |
 
 ### Alternativa: la aplicación en tu máquina
 
@@ -69,6 +104,22 @@ DB_URL=jdbc:postgresql://host:5432/base DB_USER=usuario DB_PASSWORD=clave ./grad
 En este modo la recarga en caliente necesita la segunda terminal (`./gradlew -t classes`) o la compilación automática de IntelliJ, porque `bootRun` por sí solo no recompila al guardar.
 
 **No uses las dos formas a la vez**: ambas publican el puerto 8080.
+
+### Inicio de sesión del administrador de plataforma
+
+El personal de una clínica entra por el host de su clínica y el administrador de plataforma entra por el host de la plataforma (especificación §5.3). El backend distingue los dos casos al resolver la clínica del `POST /api/v1/auth/login`:
+
+1. Si llega `X-Clinic-Slug`, se usa esa clínica (y si no existe o está inactiva, responde 404 `clinic_not_found`).
+2. Si el `Host` es `app.platform.domain` o `app.platform.admin-domain`, la petición queda sin clínica y solo puede autenticarse una cuenta `PLATAFORMA`.
+3. Si el `Host` corresponde a una clínica registrada, se usa esa clínica.
+4. Si no hay `Host` útil (`localhost`, `127.0.0.1`, host desconocido), se toma la clínica de desarrollo (`villadent`) pero se sigue aceptando una cuenta de plataforma, para que ambos tipos de usuario puedan entrar en local.
+
+Las consecuencias son las buscadas: una cuenta de plataforma no puede entrar en el host de una clínica y el personal de una clínica no puede entrar en el host de la plataforma.
+
+| Variable | Uso |
+| --- | --- |
+| `APP_PLATFORM_DOMAIN` | Dominio de la plataforma (por defecto `agendapro.co`) |
+| `APP_PLATFORM_ADMIN_DOMAIN` | Host del panel (por defecto `admin.<dominio>`) |
 
 ### Primer usuario y JWT
 

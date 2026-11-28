@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.appointments.infrastructure.persist
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageTokenGenerator;
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -13,7 +14,8 @@ import org.springframework.stereotype.Component;
  * the clinic later would leave the session bound to the fallback clinic.
  *
  * <p>The lookup is a plain JDBC query by token hash without a tenant filter, which
- * is exactly what spec AD3 requires for the manage link.
+ * is exactly what spec AD3 requires for the manage link; it runs on the platform
+ * pool because the application role cannot see another clinic's rows.
  */
 @Component
 public class ManagedAppointmentClinicResolver {
@@ -24,7 +26,9 @@ public class ManagedAppointmentClinicResolver {
     private final JdbcTemplate jdbc;
     private final ManageTokenGenerator tokenGenerator;
 
-    public ManagedAppointmentClinicResolver(JdbcTemplate jdbc, ManageTokenGenerator tokenGenerator) {
+    public ManagedAppointmentClinicResolver(
+            @Qualifier("platformJdbcTemplate") JdbcTemplate jdbc,
+            ManageTokenGenerator tokenGenerator) {
         this.jdbc = jdbc;
         this.tokenGenerator = tokenGenerator;
     }

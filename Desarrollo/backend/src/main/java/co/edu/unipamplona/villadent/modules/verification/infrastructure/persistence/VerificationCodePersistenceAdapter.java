@@ -3,20 +3,33 @@ package co.edu.unipamplona.villadent.modules.verification.infrastructure.persist
 import co.edu.unipamplona.villadent.modules.verification.domain.model.PhoneVerificationCode;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationCodeRepository;
 import java.time.Instant;
+import java.sql.Timestamp;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class VerificationCodePersistenceAdapter implements VerificationCodeRepository {
 
+    /** Global per-IP limit (spec section 8.6) needs the pool that bypasses RLS. */
+    private static final String COUNT_BY_CLIENT_IP = """
+            select count(*) from codigos_verificacion
+             where ip_cliente = ?
+               and creado_en >= ?
+            """;
+
     private final VerificationCodeJpaRepository codes;
     private final VerificationCodePersistenceMapper mapper;
+    private final JdbcTemplate platformJdbc;
 
     public VerificationCodePersistenceAdapter(
             VerificationCodeJpaRepository codes,
-            VerificationCodePersistenceMapper mapper) {
+            VerificationCodePersistenceMapper mapper,
+            @Qualifier("platformJdbcTemplate") JdbcTemplate platformJdbc) {
         this.codes = codes;
         this.mapper = mapper;
+        this.platformJdbc = platformJdbc;
     }
 
     @Override
@@ -40,8 +53,11 @@ public class VerificationCodePersistenceAdapter implements VerificationCodeRepos
 
     @Override
     public long countByClientIpSince(String clientIp, Instant since) {
-        // Global across clinics on purpose (spec section 8.6); see the repository TODO(A8).
-        return codes.countByClientIpAcrossClinics(clientIp, since);
+        // Global across clinics on purpose (spec section 8.6): a clinic-scoped
+        // count would let every clinic reuse the same hourly budget.
+        Long total = platformJdbc.queryForObject(
+                COUNT_BY_CLIENT_IP, Long.class, clientIp, Timestamp.from(since));
+        return total == null ? 0L : total;
     }
 
     @Override

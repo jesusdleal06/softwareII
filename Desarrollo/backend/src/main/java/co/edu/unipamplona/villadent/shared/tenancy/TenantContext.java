@@ -56,9 +56,25 @@ public final class TenantContext {
         return Optional.ofNullable(CURRENT.get());
     }
 
+    /**
+     * The clinic of the current work, or a failure when an HTTP request has none.
+     *
+     * <p>Inside a request it must come from {@link #currentClinicId()}: returning a
+     * guessed clinic would write a row into the wrong tenant behind the caller's
+     * back, so a request without a clinic fails closed. Background work (seeders,
+     * bootstrap, the reminder scheduler until A10) keeps the default clinic, the
+     * same one {@link TenantIdentifierResolver} and {@link TenantAwareJpaTransactionManager}
+     * use when there is no request.
+     */
     public static Long requireClinicId() {
-        return currentClinicId()
-                .orElseThrow(() -> new IllegalStateException("No hay una clínica en el contexto de la petición."));
+        Optional<Long> current = currentClinicId();
+        if (current.isPresent()) {
+            return current.get();
+        }
+        if (isRequestScoped()) {
+            throw new IllegalStateException("No hay una clínica en el contexto de la petición.");
+        }
+        return DEFAULT_CLINIC_ID;
     }
 
     public static void clear() {

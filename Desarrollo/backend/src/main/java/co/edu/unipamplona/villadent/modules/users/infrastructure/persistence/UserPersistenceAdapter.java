@@ -14,20 +14,24 @@ public class UserPersistenceAdapter implements UserRepository {
     private final UserJpaRepository users;
     private final RoleJpaRepository roles;
     private final UserPersistenceMapper mapper;
+    private final PlatformUserJdbcAdapter platformUsers;
 
     public UserPersistenceAdapter(
             UserJpaRepository users,
             RoleJpaRepository roles,
-            UserPersistenceMapper mapper) {
+            UserPersistenceMapper mapper,
+            PlatformUserJdbcAdapter platformUsers) {
         this.users = users;
         this.roles = roles;
         this.mapper = mapper;
+        this.platformUsers = platformUsers;
     }
 
     @Override
     public Optional<User> findByEmail(String email) {
         // Platform login only: a clinic email never resolves outside its clinic (AD4).
-        return users.findByClinicIdIsNullAndEmailIgnoreCase(email).map(this::toDomain);
+        // Platform rows bypass row level security, so the lookup uses the platform pool.
+        return platformUsers.findByEmail(email);
     }
 
     @Override
@@ -73,16 +77,24 @@ public class UserPersistenceAdapter implements UserRepository {
 
     @Override
     public boolean existsActiveByRole(Role role) {
+        if (role == Role.PLATAFORMA) {
+            return platformUsers.existsActiveByRole(role);
+        }
         return users.existsByRoleIdAndActiveTrue(roleId(role));
     }
 
     @Override
     public User save(User user) {
+        Long clinicId = effectiveClinicId(user);
+        if (clinicId == null) {
+            // Platform staff belong to no clinic, so the clinic pool cannot see them.
+            return platformUsers.save(user);
+        }
         UserJpaEntity entity = user.id() == null
                 ? new UserJpaEntity()
                 : users.findById(user.id()).orElseGet(UserJpaEntity::new);
         mapper.updateEntity(user, roleId(user.role()), entity);
-        entity.setClinicId(effectiveClinicId(user));
+        entity.setClinicId(clinicId);
         return toDomain(users.save(entity));
     }
 
