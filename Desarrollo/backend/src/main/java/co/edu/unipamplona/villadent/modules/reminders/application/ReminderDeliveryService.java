@@ -47,16 +47,18 @@ public class ReminderDeliveryService {
         }
         Reminder reminder = found.get();
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), policy.zone());
-        Optional<ReminderAppointment> appointment = appointments.find(reminder.appointmentId());
-        if (appointment.isEmpty()
-                || !appointment.get().active()
-                || !appointment.get().future()) {
-            reminders.save(reminder.cancelled());
-            return;
-        }
-        ReminderAppointment view = appointment.get();
-        var link = manageLinks.issue(view.id());
+        // A broken appointment lookup or manage link must be recorded on this
+        // reminder and never abort the rest of the clinic's batch.
         try {
+            Optional<ReminderAppointment> appointment = appointments.find(reminder.appointmentId());
+            if (appointment.isEmpty()
+                    || !appointment.get().active()
+                    || !appointment.get().future()) {
+                reminders.save(reminder.cancelled());
+                return;
+            }
+            ReminderAppointment view = appointment.get();
+            var link = manageLinks.issue(view.id());
             sender.send(new ReminderMessage(
                     view.patientName(),
                     view.patientPhone(),
