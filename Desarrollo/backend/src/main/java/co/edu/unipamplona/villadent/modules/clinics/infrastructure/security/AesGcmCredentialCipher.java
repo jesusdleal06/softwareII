@@ -10,9 +10,7 @@ import java.util.Arrays;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.stereotype.Component;
 
-@Component
 public class AesGcmCredentialCipher implements CredentialCipher {
 
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";

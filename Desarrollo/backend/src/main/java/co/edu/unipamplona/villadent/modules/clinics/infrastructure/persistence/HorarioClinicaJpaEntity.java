@@ -7,6 +7,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalTime;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "horarios_clinica")
@@ -20,6 +22,7 @@ public class HorarioClinicaJpaEntity {
     @Column(name = "id_clinica", nullable = false)
     private Long clinicId;
 
+    @JdbcTypeCode(SqlTypes.SMALLINT)
     @Column(name = "dia_semana", nullable = false)
     private int dayOfWeek;
 
