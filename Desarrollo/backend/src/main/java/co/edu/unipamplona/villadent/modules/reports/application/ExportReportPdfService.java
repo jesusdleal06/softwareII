@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.reports.application;
 
 import co.edu.unipamplona.villadent.modules.reports.domain.error.ReportExportException;
 import co.edu.unipamplona.villadent.modules.reports.domain.model.GeneratedReport;
+import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivens.GeneratedReportRepository;
 import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivens.ReportPdfRenderer;
 import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivens.ReportPeople;
@@ -21,16 +22,25 @@ public class ExportReportPdfService implements ExportReportPdfUseCase {
     private final ReportStorage storage;
     private final GeneratedReportRepository history;
     private final Clock clock;
+    private final ClinicZonePort clinicZone;
 
     public ExportReportPdfService(GenerateReportUseCase reports, ReportPeople people,
                                   ReportPdfRenderer renderer, ReportStorage storage,
                                   GeneratedReportRepository history, Clock clock) {
+        this(reports, people, renderer, storage, history, clock, ClinicZonePort.legacyDefault());
+    }
+
+    public ExportReportPdfService(GenerateReportUseCase reports, ReportPeople people,
+                                  ReportPdfRenderer renderer, ReportStorage storage,
+                                  GeneratedReportRepository history, Clock clock,
+                                  ClinicZonePort clinicZone) {
         this.reports = reports;
         this.people = people;
         this.renderer = renderer;
         this.storage = storage;
         this.history = history;
         this.clock = clock;
+        this.clinicZone = clinicZone;
     }
 
     @Override
@@ -38,7 +48,7 @@ public class ExportReportPdfService implements ExportReportPdfUseCase {
         var report = reports.generate(from, to, dentistId);
         String dentistName = dentistId == null ? "Todos" : people.dentistName(dentistId)
                 .orElseThrow(ReportExportException::dentistNotFound);
-        var generatedAt = ZonedDateTime.now(clock);
+        var generatedAt = ZonedDateTime.ofInstant(clock.instant(), clinicZone.zone());
         byte[] pdf = renderer.render(report, dentistName, generatedAt);
 
         String publicId;

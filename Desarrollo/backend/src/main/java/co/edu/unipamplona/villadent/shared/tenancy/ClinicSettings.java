@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 public class ClinicSettings implements
         co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort,
         co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.ClinicZonePort,
+        co.edu.unipamplona.villadent.modules.reports.domain.ports.drivens.ClinicZonePort,
         co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ClinicReminderPolicyPort,
         co.edu.unipamplona.villadent.modules.patients.domain.ports.drivens.ClinicCountryPort {
 

@@ -4,6 +4,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.Ge
 import co.edu.unipamplona.villadent.modules.reports.application.ExportReportPdfService;
 import co.edu.unipamplona.villadent.modules.reports.application.GenerateReportService;
 import co.edu.unipamplona.villadent.modules.reports.application.ReportHistoryService;
+import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivens.GeneratedReportRepository;
 import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivens.ReportPdfRenderer;
 import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivens.ReportPeople;
@@ -25,8 +26,9 @@ public class ReportConfig {
 
     @Bean
     public ExportReportPdfUseCase exportReportPdfUseCase(GenerateReportUseCase reports, ReportPeople people,
-            ReportPdfRenderer renderer, ReportStorage storage, GeneratedReportRepository history, Clock clock) {
-        return new ExportReportPdfService(reports, people, renderer, storage, history, clock);
+            ReportPdfRenderer renderer, ReportStorage storage, GeneratedReportRepository history, Clock clock,
+            ClinicZonePort clinicZone) {
+        return new ExportReportPdfService(reports, people, renderer, storage, history, clock, clinicZone);
     }
 
     @Bean
