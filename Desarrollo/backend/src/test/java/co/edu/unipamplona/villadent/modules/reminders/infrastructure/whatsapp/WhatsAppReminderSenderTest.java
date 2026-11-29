@@ -3,8 +3,11 @@ package co.edu.unipamplona.villadent.modules.reminders.infrastructure.whatsapp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicWhatsAppCredentials;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.error.ReminderDeliveryException;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderMessage;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -12,17 +15,28 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class WhatsAppReminderSenderTest {
 
+    private static final long CLINIC_ID = 7L;
+
     private HttpServer server;
+
+    @BeforeEach
+    void selectClinic() {
+        TenantContext.set(CLINIC_ID);
+    }
 
     @AfterEach
     void tearDown() {
+        TenantContext.clear();
         if (server != null) {
             server.stop(0);
         }
@@ -46,9 +60,21 @@ class WhatsAppReminderSenderTest {
                 "https://villadent.example/cita/token-abc", "token-abc");
     }
 
+    /** Tells the sender that clinic {@link #CLINIC_ID} has no credentials row. */
+    private static GetClinicWhatsAppCredentialsUseCase withoutCredentials() {
+        return new FakeCredentials(Optional.empty());
+    }
+
+    /** The credentials of the clinic, as the port returns them on every send. */
+    private static FakeCredentials credentials(
+            String token, String phoneNumberId, String template, String language) {
+        return new FakeCredentials(Optional.of(new ClinicWhatsAppCredentials(
+                CLINIC_ID, phoneNumberId, "573001234567", token, template, null, language, true)));
+    }
+
     @Test
-    void anUnconfiguredSenderFails() {
-        var sender = new WhatsAppReminderSender("http://localhost:1", "", "", "");
+    void aClinicWithoutCredentialsIsUnconfigured() {
+        var sender = new WhatsAppReminderSender("http://localhost:1", withoutCredentials());
 
         assertThatThrownBy(() -> sender.send(message()))
                 .isInstanceOf(ReminderDeliveryException.class)
@@ -56,34 +82,30 @@ class WhatsAppReminderSenderTest {
     }
 
     @Test
-    void aNullTokenIsTreatedAsUnconfigured() {
-        var sender = new WhatsAppReminderSender("http://localhost:1", null, "123", "reminder");
-
-        assertThatThrownBy(() -> sender.send(message()))
-                .isInstanceOf(ReminderDeliveryException.class);
-    }
-
-    @Test
-    void aMissingPhoneNumberIsUnconfigured() {
-        var sender = new WhatsAppReminderSender("http://localhost:1", "token", null, "reminder");
-
-        assertThatThrownBy(() -> sender.send(message()))
-                .isInstanceOf(ReminderDeliveryException.class);
-    }
-
-    @Test
     void aBlankTemplateNameIsUnconfigured() {
-        var sender = new WhatsAppReminderSender("http://localhost:1", "token", "123", " ");
+        var sender = new WhatsAppReminderSender(
+                "http://localhost:1", credentials("token", "123", " ", "es"));
 
         assertThatThrownBy(() -> sender.send(message()))
-                .isInstanceOf(ReminderDeliveryException.class);
+                .isInstanceOf(ReminderDeliveryException.class)
+                .hasMessage("WhatsApp no está configurado.");
+    }
+
+    @Test
+    void aMissingTemplateLanguageIsUnconfigured() {
+        var sender = new WhatsAppReminderSender(
+                "http://localhost:1", credentials("token", "123", "reminder", null));
+
+        assertThatThrownBy(() -> sender.send(message()))
+                .isInstanceOf(ReminderDeliveryException.class)
+                .hasMessage("WhatsApp no está configurado.");
     }
 
     @Test
     void aConfiguredSenderPostsTheTemplate() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
         String url = startServer(body);
-        var sender = new WhatsAppReminderSender(url, "token", "123", "reminder");
+        var sender = new WhatsAppReminderSender(url, credentials("token", "123", "reminder", "es"));
 
         sender.send(message());
 
@@ -95,7 +117,8 @@ class WhatsAppReminderSenderTest {
     @DisplayName("CP-RF05-01: the URL button carries only the manage token, not a whole URL")
     void theUrlButtonCarriesOnlyTheToken() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
-        var sender = new WhatsAppReminderSender(startServer(body), "token", "123", "reminder");
+        var sender = new WhatsAppReminderSender(
+                startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(message());
 
@@ -109,7 +132,8 @@ class WhatsAppReminderSenderTest {
     @DisplayName("CP-RF05-01: the body shows the date and time as the in-app WhatsApp preview does")
     void theBodyUsesThePreviewFormats() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
-        var sender = new WhatsAppReminderSender(startServer(body), "token", "123", "reminder");
+        var sender = new WhatsAppReminderSender(
+                startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(message());
 
@@ -121,7 +145,8 @@ class WhatsAppReminderSenderTest {
     @Test
     void afternoonTimesUseTheTwelveHourClock() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
-        var sender = new WhatsAppReminderSender(startServer(body), "token", "123", "reminder");
+        var sender = new WhatsAppReminderSender(
+                startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(new ReminderMessage(
                 "Ana María Rueda", "3001234567", LocalDate.of(2026, 10, 26), LocalTime.of(14, 30),
@@ -135,7 +160,8 @@ class WhatsAppReminderSenderTest {
     @DisplayName("CP-RF05-01: sends the patient phone in international format with the Colombian code")
     void sendsThePhoneWithTheColombianCountryCode() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
-        var sender = new WhatsAppReminderSender(startServer(body), "token", "123", "reminder");
+        var sender = new WhatsAppReminderSender(
+                startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(message());
 
@@ -145,7 +171,8 @@ class WhatsAppReminderSenderTest {
     @Test
     void keepsAPhoneThatIsAlreadyInInternationalFormat() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
-        var sender = new WhatsAppReminderSender(startServer(body), "token", "123", "reminder");
+        var sender = new WhatsAppReminderSender(
+                startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(new ReminderMessage(
                 "Ana María Rueda", "573001234567", LocalDate.of(2026, 10, 26),
@@ -159,12 +186,75 @@ class WhatsAppReminderSenderTest {
     void nullNamesBecomeEmptyParameters() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
         String url = startServer(body);
-        var sender = new WhatsAppReminderSender(url, "token", "123", "reminder");
+        var sender = new WhatsAppReminderSender(url, credentials("token", "123", "reminder", "es"));
 
         sender.send(new ReminderMessage(
                 null, "3001234567", LocalDate.of(2026, 10, 26), LocalTime.of(10, 0),
                 null, null, "https://villadent.example/cita/token-abc", "token-abc"));
 
         assertThat(body.get()).contains("\"text\":\"\"");
+    }
+
+    @Test
+    @DisplayName("S11: the clinic's credentials are read on every send, never kept by the sender")
+    void readsTheCredentialsOnEverySend() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        String url = startServer(body);
+        FakeCredentials clinicCredentials = credentials("token-old", "111", "recordatorio_old", "es");
+        var sender = new WhatsAppReminderSender(url, clinicCredentials);
+
+        sender.send(message());
+        clinicCredentials.replaceWith(
+                new ClinicWhatsAppCredentials(
+                        CLINIC_ID, "222", "573001234567", "token-new", "recordatorio_new", null, "es_MX", true));
+        sender.send(message());
+
+        assertThat(clinicCredentials.reads()).isEqualTo(2);
+        assertThat(body.get()).contains("recordatorio_new").contains("\"code\":\"es_MX\"");
+    }
+
+    @Test
+    void sendingWithoutAClinicFails() {
+        var sender = new WhatsAppReminderSender(
+                "http://localhost:1", credentials("token", "123", "reminder", "es"));
+
+        TenantContext.clear();
+
+        assertThatThrownBy(() -> sender.send(message()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("No hay una clínica en el contexto.");
+    }
+
+    /**
+     * Stands in for the per-clinic credentials: the test says what the clinic has and
+     * can change it between two sends, as a configuration change would.
+     */
+    private static final class FakeCredentials implements GetClinicWhatsAppCredentialsUseCase {
+
+        private final AtomicInteger reads = new AtomicInteger();
+        private volatile Optional<ClinicWhatsAppCredentials> credentials;
+
+        private FakeCredentials(Optional<ClinicWhatsAppCredentials> credentials) {
+            this.credentials = credentials;
+        }
+
+        @Override
+        public Optional<ClinicWhatsAppCredentials> forClinic(Long clinicId) {
+            reads.incrementAndGet();
+            return credentials;
+        }
+
+        @Override
+        public void invalidate(Long clinicId) {
+            // Nothing to invalidate in the fake.
+        }
+
+        void replaceWith(ClinicWhatsAppCredentials next) {
+            this.credentials = Optional.of(next);
+        }
+
+        int reads() {
+            return reads.get();
+        }
     }
 }

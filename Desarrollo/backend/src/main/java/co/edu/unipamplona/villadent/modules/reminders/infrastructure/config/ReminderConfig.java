@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.reminders.infrastructure.config;
 
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.AttachManageTokenUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetReminderAppointmentUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.application.CancelReminderService;
 import co.edu.unipamplona.villadent.modules.reminders.application.GetReminderStatusService;
 import co.edu.unipamplona.villadent.modules.reminders.application.ManageLinkIssuer;
@@ -41,10 +42,10 @@ public class ReminderConfig {
     @Profile("!e2e")
     public ReminderSender reminderSender(
             @Value("${app.whatsapp.api-url:https://graph.facebook.com/v21.0}") String apiUrl,
-            @Value("${app.whatsapp.token:}") String token,
-            @Value("${app.whatsapp.phone-number-id:}") String phoneNumberId,
-            @Value("${app.whatsapp.template-name:}") String templateName) {
-        return new WhatsAppReminderSender(apiUrl, token, phoneNumberId, templateName);
+            GetClinicWhatsAppCredentialsUseCase clinicCredentials) {
+        // Only the API base URL is platform wide: number, token, template and language
+        // belong to the clinic and are resolved for every send.
+        return new WhatsAppReminderSender(apiUrl, clinicCredentials);
     }
 
     @Bean

@@ -1,8 +1,11 @@
 package co.edu.unipamplona.villadent.modules.reminders.infrastructure.whatsapp;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicWhatsAppCredentials;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.error.ReminderDeliveryException;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderMessage;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderSender;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import co.edu.unipamplona.villadent.shared.whatsapp.InternationalPhoneFormatter;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -11,33 +14,41 @@ import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 
+/**
+ * Sends the reminder through the WhatsApp account of the clinic of the current work.
+ *
+ * <p>The credentials are asked for on every send and never kept here: a rotated token
+ * or a changed template is used by the next send without a restart, and a clinic can
+ * never send with the number of another one.
+ */
 public class WhatsAppReminderSender implements ReminderSender {
+
+    private static final String NOT_CONFIGURED = "WhatsApp no está configurado.";
 
     // Same formats as the in-app WhatsApp preview (frontend formatDate / formatTime): 26/10/2026, 2:30 PM.
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
 
     private final RestClient restClient;
-    private final String token;
-    private final String phoneNumberId;
-    private final String templateName;
+    private final GetClinicWhatsAppCredentialsUseCase clinicCredentials;
 
     public WhatsAppReminderSender(
             String apiUrl,
-            String token,
-            String phoneNumberId,
-            String templateName) {
+            GetClinicWhatsAppCredentialsUseCase clinicCredentials) {
         this.restClient = RestClient.builder().baseUrl(apiUrl).build();
-        this.token = token;
-        this.phoneNumberId = phoneNumberId;
-        this.templateName = templateName;
+        this.clinicCredentials = clinicCredentials;
     }
 
     @Override
     public void send(ReminderMessage message) {
-        if (token == null || token.isBlank() || phoneNumberId == null || phoneNumberId.isBlank()
-                || templateName == null || templateName.isBlank()) {
-            throw new ReminderDeliveryException("WhatsApp no está configurado.");
+        ClinicWhatsAppCredentials clinic = clinicCredentials
+                .forClinic(TenantContext.requireClinicId())
+                .orElseThrow(() -> new ReminderDeliveryException(NOT_CONFIGURED));
+        String templateName = clinic.reminderTemplate();
+        String language = clinic.language();
+        if (templateName == null || templateName.isBlank()
+                || language == null || language.isBlank()) {
+            throw new ReminderDeliveryException(NOT_CONFIGURED);
         }
         Map<String, Object> payload = Map.of(
                 "messaging_product", "whatsapp",
@@ -45,7 +56,7 @@ public class WhatsAppReminderSender implements ReminderSender {
                 "type", "template",
                 "template", Map.of(
                         "name", templateName,
-                        "language", Map.of("code", "es"),
+                        "language", Map.of("code", language),
                         "components", List.of(
                                 Map.of("type", "body", "parameters", List.of(
                                         text(message.patientName()),
@@ -53,13 +64,14 @@ public class WhatsAppReminderSender implements ReminderSender {
                                         text(message.time().format(TIME)),
                                         text(message.dentistName()),
                                         text(message.procedureName()))),
-                                // The approved template holds the fixed URL prefix (app.manage-link-base);
-                                // WhatsApp appends this parameter to it, so only the token goes here.
+                                // The approved template holds the fixed URL prefix (the host of the
+                                // clinic); WhatsApp appends this parameter to it, so only the token
+                                // goes here.
                                 Map.of("type", "button", "sub_type", "url", "index", "0",
                                         "parameters", List.of(text(message.manageToken()))))));
         restClient.post()
-                .uri("/{phoneNumberId}/messages", phoneNumberId)
-                .header("Authorization", "Bearer " + token)
+                .uri("/{phoneNumberId}/messages", clinic.phoneNumberId())
+                .header("Authorization", "Bearer " + clinic.token())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(payload)
                 .retrieve()
