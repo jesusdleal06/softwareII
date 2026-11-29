@@ -27,6 +27,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordH
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.AesGcmCredentialCipher;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.UnconfiguredCredentialCipher;
 import co.edu.unipamplona.villadent.shared.tenancy.ReservedHosts;
+import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -51,8 +52,8 @@ public class ClinicConfig {
 
     @Bean
     public GetClinicWhatsAppCredentialsUseCase getClinicWhatsAppCredentialsUseCase(
-            ClinicRepository clinics, CredentialCipher cipher) {
-        return new GetClinicWhatsAppCredentialsService(clinics, cipher);
+            ClinicRepository clinics, CredentialCipher cipher, Clock clock) {
+        return new GetClinicWhatsAppCredentialsService(clinics, cipher, clock);
     }
 
     @Bean
