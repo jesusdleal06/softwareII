@@ -1,7 +1,9 @@
 import { Session } from '../../core/models';
+import { sessionStorageKey } from '../../core/services/app-store.service';
 import { SessionStorageLike } from '../../core/services/tokens';
 
-export const SESSION_KEY = 'villadent-sesion';
+/** Key of a host that names no clinic: the specs run on bare `localhost` (S5). */
+export const SESSION_KEY = sessionStorageKey(null);
 
 /** Staff sessions: the administrative assistant and the dentist (d1). */
 export const ASSISTANT_SESSION: Session = {

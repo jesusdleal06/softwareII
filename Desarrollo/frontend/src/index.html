@@ -16,7 +16,16 @@
     // never flips the app for a visitor who has not chosen a theme (S2, S15).
     (function () {
       try {
-        if (window.localStorage.getItem('villadent-theme') === 'dark') {
+        var store = window.localStorage;
+        // S5: the pre-SaaS key is read once, moved to the neutral key and deleted for good.
+        var migrate = function (from, to) {
+          var value = store.getItem(from);
+          if (value === null) return;
+          if (store.getItem(to) === null) store.setItem(to, value);
+          store.removeItem(from);
+        };
+        migrate('villadent-theme', 'agendapro-theme');
+        if (store.getItem('agendapro-theme') === 'dark') {
           document.documentElement.classList.add('dark');
         }
       } catch (error) {

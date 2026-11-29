@@ -3,6 +3,7 @@ import { mapDentist, mapDentistProfile, mapManagedAppointment, mapProcedure, map
 import { ApiError } from '../api/api-error';
 import { ClinicApi } from '../api/clinic-api';
 import { DentistProfilePayload } from '../api/api.types';
+import { ClinicConfigService } from '../clinic/clinic-config.service';
 import {
   Appointment,
   AppointmentStatus,
@@ -16,7 +17,19 @@ import {
 } from '../models';
 import { CLOCK, SESSION_STORAGE } from './tokens';
 
-const SESSION_KEY = 'villadent-sesion';
+const SESSION_KEY_PREFIX = 'agendapro-session';
+
+/** Pre-SaaS key (S5): read once by the migration below, then deleted. */
+const LEGACY_SESSION_KEY = 'villadent-sesion';
+
+/**
+ * Where the session of one clinic lives (S5), so two tabs in two clinics never share
+ * a login. A host that names no clinic (`localhost`, an IP) falls back to `default`,
+ * which keeps a single-clinic host working (S5).
+ */
+export function sessionStorageKey(slug: string | null): string {
+  return `${SESSION_KEY_PREFIX}:${slug ?? 'default'}`;
+}
 
 /**
  * Session, catalogs and the currently loaded agenda. Every mutation goes to the API;
@@ -27,6 +40,9 @@ export class AppStore {
   private readonly api = inject(ClinicApi);
   private readonly clock = inject(CLOCK);
   private readonly storage = inject(SESSION_STORAGE);
+  private readonly clinic = inject(ClinicConfigService);
+  // Resolved once at boot: the app initializer awaits the clinic before any screen exists.
+  private readonly sessionKey = sessionStorageKey(this.clinic.slug());
 
   private readonly appointmentsState = signal<Appointment[]>([]);
   private readonly dentistsState = signal<Dentist[]>([]);
@@ -122,7 +138,7 @@ export class AppStore {
       token: response.token,
     };
     this.sessionState.set(session);
-    this.writeStorage(() => this.storage?.setItem(SESSION_KEY, JSON.stringify(session)));
+    this.writeStorage(() => this.storage?.setItem(this.sessionKey, JSON.stringify(session)));
     return session;
   }
 
@@ -130,7 +146,7 @@ export class AppStore {
     this.sessionState.set(null);
     this.appointmentsState.set([]);
     this.api.setToken(null);
-    this.writeStorage(() => this.storage?.removeItem(SESSION_KEY));
+    this.writeStorage(() => this.storage?.removeItem(this.sessionKey));
   }
 
   async loadAgenda(date: string, dentistId?: string): Promise<void> {
@@ -263,13 +279,26 @@ export class AppStore {
 
   private restoreSession(): Session | null {
     try {
-      const saved = this.storage?.getItem(SESSION_KEY);
+      this.migrateLegacySession();
+      const saved = this.storage?.getItem(this.sessionKey);
       if (!saved) return null;
       const session = JSON.parse(saved) as Session;
       return session.token ? session : null;
     } catch {
       return null;
     }
+  }
+
+  /**
+   * One-shot S5 migration: the pre-SaaS session of Villadent moves to this clinic's key
+   * and the old key is deleted, so nothing reads the old name after the first visit.
+   * Copy-then-delete keeps it non-destructive, and it leaves every other key alone.
+   */
+  private migrateLegacySession(): void {
+    const legacy = this.storage?.getItem(LEGACY_SESSION_KEY);
+    if (legacy == null) return;
+    this.storage?.setItem(this.sessionKey, legacy);
+    this.storage?.removeItem(LEGACY_SESSION_KEY);
   }
 
   private writeStorage(write: () => void): void {

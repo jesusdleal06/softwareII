@@ -10,7 +10,11 @@
 
 export type Theme = 'light' | 'dark';
 
-export const THEME_STORAGE_KEY = 'villadent-theme';
+/** Clinic-neutral key (S5): the theme is a visitor choice, not Villadent data. */
+export const THEME_STORAGE_KEY = 'agendapro-theme';
+
+/** Pre-SaaS key (S5): read once by the migration below, then deleted. */
+const LEGACY_THEME_STORAGE_KEY = 'villadent-theme';
 
 /** Browser chrome colour, matching the `--background` token of each theme. */
 export const THEME_COLOR: Readonly<Record<Theme, string>> = {
@@ -29,10 +33,27 @@ function storage(): Storage | null {
 
 /** The stored choice; anything that is not `'dark'` means light. */
 export function readTheme(store: Storage | null = storage()): Theme {
+  migrateThemeKey(store);
   try {
     return store?.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
   } catch {
     return 'light';
+  }
+}
+
+/**
+ * One-shot S5 migration, mirrored by the inline script of `index.html`: the pre-SaaS
+ * choice moves to the neutral key and the old key is deleted, so nothing reads the old
+ * name again. A choice already stored under the new key wins, and no other data is touched.
+ */
+function migrateThemeKey(store: Storage | null): void {
+  try {
+    const legacy = store?.getItem(LEGACY_THEME_STORAGE_KEY);
+    if (legacy == null) return;
+    if (store?.getItem(THEME_STORAGE_KEY) == null) store?.setItem(THEME_STORAGE_KEY, legacy);
+    store?.removeItem(LEGACY_THEME_STORAGE_KEY);
+  } catch {
+    // Storage blocked (private mode): nothing to migrate and nothing to lose.
   }
 }
 

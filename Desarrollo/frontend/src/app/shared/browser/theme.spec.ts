@@ -10,6 +10,9 @@ import {
   toggleTheme,
 } from './theme';
 
+/** The pre-SaaS key (S5), pinned literally so a rename cannot slip through unnoticed. */
+const LEGACY_KEY = 'villadent-theme';
+
 const ROOT = resolve(process.cwd());
 const INDEX_HTML = readFileSync(join(ROOT, 'src/index.html'), 'utf8');
 
@@ -29,8 +32,24 @@ describe('theme', () => {
   });
 
   it('starts light without any stored choice', () => {
-    expect(THEME_STORAGE_KEY).toBe('villadent-theme');
+    expect(THEME_STORAGE_KEY).toBe('agendapro-theme');
     expect(readTheme()).toBe('light');
+  });
+
+  it('moves the pre-SaaS theme to the neutral key once and deletes the old one (S5)', () => {
+    localStorage.setItem(LEGACY_KEY, 'dark');
+
+    expect(readTheme()).toBe('dark');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    expect(localStorage.getItem(LEGACY_KEY)).toBeNull();
+  });
+
+  it('keeps the choice already stored under the neutral key and still drops the old one (S5)', () => {
+    localStorage.setItem(LEGACY_KEY, 'dark');
+    localStorage.setItem(THEME_STORAGE_KEY, 'light');
+
+    expect(readTheme()).toBe('light');
+    expect(localStorage.getItem(LEGACY_KEY)).toBeNull();
   });
 
   it('only darkens on an explicit dark choice', () => {
@@ -77,6 +96,8 @@ describe('theme', () => {
   it('boots from the stored choice and never from the system preference', () => {
     // A dark OS used to flip the app for a visitor who never chose a theme.
     expect(INDEX_HTML).toContain(THEME_STORAGE_KEY);
+    // S5: the pre-SaaS key survives only inside the one-shot migration of the inline script.
+    expect(INDEX_HTML.match(/villadent-theme/g)).toHaveLength(1);
     expect(INDEX_HTML).not.toContain('prefers-color-scheme');
     // One theme-color so the applied theme, not the OS, decides the browser chrome.
     expect(INDEX_HTML.match(/name="theme-color"/g)).toHaveLength(1);

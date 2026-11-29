@@ -9,6 +9,7 @@ import {
   StaffAppointmentDto,
 } from '../api/api.types';
 import { ClinicApi } from '../api/clinic-api';
+import { ClinicConfigService } from '../clinic/clinic-config.service';
 import { NewAppointmentInput } from '../models';
 import { AppStore } from './app-store.service';
 import { CLOCK, SESSION_STORAGE } from './tokens';
@@ -119,12 +120,25 @@ function createApi() {
 
 type FakeApi = ReturnType<typeof createApi>;
 
-function setup(storage = new MemoryStorage(), api: FakeApi = createApi()): { store: AppStore; api: FakeApi } {
+/** The clinic the host names (S5); `null` stands for a bare host such as `localhost`. */
+function clinicFor(slug: string | null): { provide: typeof ClinicConfigService; useValue: ClinicConfigService } {
+  return {
+    provide: ClinicConfigService,
+    useValue: { slug: () => slug } as unknown as ClinicConfigService,
+  };
+}
+
+function setup(
+  storage = new MemoryStorage(),
+  api: FakeApi = createApi(),
+  slug: string | null = 'villadent',
+): { store: AppStore; api: FakeApi } {
   TestBed.configureTestingModule({
     providers: [
       { provide: ClinicApi, useValue: api },
       { provide: CLOCK, useValue: () => new Date(NOW) },
       { provide: SESSION_STORAGE, useValue: storage },
+      clinicFor(slug),
     ],
   });
   return { store: TestBed.inject(AppStore), api };
@@ -301,7 +315,7 @@ describe('AppStore', () => {
       // The public catalog has no userId: the dentist link comes from the staff endpoint.
       expect(api.staffDentists).toHaveBeenCalled();
       expect(store.isAuthenticated()).toBe(true);
-      expect(JSON.parse(storage.getItem('villadent-sesion') ?? 'null')).toMatchObject({ token: 'jwt-token' });
+      expect(JSON.parse(storage.getItem('agendapro-session:villadent') ?? 'null')).toMatchObject({ token: 'jwt-token' });
     });
 
     it('returns null for rejected credentials', async () => {
@@ -327,7 +341,7 @@ describe('AppStore', () => {
         dentistId: '1',
         token: 'jwt-token',
       };
-      storage.setItem('villadent-sesion', JSON.stringify(saved));
+      storage.setItem('agendapro-session:villadent', JSON.stringify(saved));
       const { store, api } = setup(storage);
 
       expect(store.session()).toEqual(saved);
@@ -335,13 +349,58 @@ describe('AppStore', () => {
 
       store.logout();
       expect(store.session()).toBeNull();
-      expect(storage.getItem('villadent-sesion')).toBeNull();
+      expect(storage.getItem('agendapro-session:villadent')).toBeNull();
     });
 
     it('ignores a corrupted stored session', () => {
       const storage = new MemoryStorage();
-      storage.setItem('villadent-sesion', '{not json');
+      storage.setItem('agendapro-session:villadent', '{not json');
       expect(setup(storage).store.session()).toBeNull();
+    });
+
+    it('moves a pre-SaaS session to this clinic key once and deletes the old one (S5)', () => {
+      const storage = new MemoryStorage();
+      const saved = { email: 'ana@villadent.co', name: 'Ana María Rueda', role: 'Auxiliar administrativa', userId: '2', token: 'jwt-token' };
+      storage.setItem('villadent-sesion', JSON.stringify(saved));
+
+      const { store } = setup(storage);
+
+      expect(store.session()).toEqual(saved);
+      expect(storage.getItem('agendapro-session:villadent')).toBe(JSON.stringify(saved));
+      expect(storage.getItem('villadent-sesion')).toBeNull();
+    });
+
+    it('does not resurrect the pre-SaaS session once it was migrated', () => {
+      const storage = new MemoryStorage();
+      storage.setItem('villadent-sesion', JSON.stringify({ token: 'old-token' }));
+      setup(storage).store.logout();
+      TestBed.resetTestingModule();
+
+      // Second boot: the old key is gone, so nothing comes back.
+      expect(setup(storage).store.session()).toBeNull();
+      expect(storage.getItem('agendapro-session:villadent')).toBeNull();
+    });
+
+    it('falls back to the `default` slug when the host names no clinic (S5)', () => {
+      const storage = new MemoryStorage();
+      const saved = { email: 'ana@villadent.co', name: 'Ana María Rueda', role: 'Auxiliar administrativa', userId: '2', token: 'jwt-token' };
+      storage.setItem('agendapro-session:default', JSON.stringify(saved));
+
+      const { store } = setup(storage, createApi(), null);
+
+      expect(store.session()).toEqual(saved);
+      expect(storage.getItem('villadent-sesion')).toBeNull();
+    });
+
+    it('keeps the sessions of two clinics apart (S5)', () => {
+      const storage = new MemoryStorage();
+      const villadent = { email: 'ana@villadent.co', name: 'Ana María Rueda', role: 'Auxiliar administrativa', userId: '2', token: 'jwt-villadent' };
+      storage.setItem('agendapro-session:villadent', JSON.stringify(villadent));
+      storage.setItem('agendapro-session:otra-clinica', JSON.stringify({ ...villadent, token: 'jwt-otra' }));
+
+      expect(setup(storage).store.session()).toMatchObject({ token: 'jwt-villadent' });
+      TestBed.resetTestingModule();
+      expect(setup(storage, createApi(), 'otra-clinica').store.session()).toMatchObject({ token: 'jwt-otra' });
     });
   });
 });

@@ -32,10 +32,12 @@ export async function loginAsOdontologa(page: Page): Promise<void> {
 export async function getSession(
   page: Page,
 ): Promise<{ token: string; role: string; name: string } | null> {
-  return page.evaluate(() => {
-    const raw = localStorage.getItem('villadent-sesion');
+  // E2E runs on bare `localhost`, which names no clinic, so the app stores the session
+  // under the `default` slug (S5).
+  return page.evaluate((key) => {
+    const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as { token: string; role: string; name: string }) : null;
-  });
+  }, 'agendapro-session:default');
 }
 
 export async function openAgendaAtDate(page: Page, dateKey: string): Promise<void> {
