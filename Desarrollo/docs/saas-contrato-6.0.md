@@ -25,19 +25,25 @@ La clínica se resuelve por `Host` o por `X-Clinic-Slug`, nunca por un parámetr
   "phone": "+57 314 4223133",
   "whatsapp": "+57 314 4223133",
   "timeZone": "America/Bogota",
-  "countryCode": "CO",
+  "countryCode": "57",
   "schedule": [
-    { "dayOfWeek": 1, "shifts": [ { "name": "Mañana", "start": "08:00", "end": "12:00" } ] }
+    { "dayOfWeek": 1, "shifts": [
+        { "name": "Mañana", "start": "08:00", "end": "12:00" },
+        { "name": "Tarde", "start": "14:00", "end": "18:00" } ] },
+    { "dayOfWeek": 6, "shifts": [] },
+    { "dayOfWeek": 7, "shifts": [ { "name": "Mañana", "start": "08:00", "end": "13:00" } ] }
   ],
   "branding": {
-    "logoUrl": "/media/logo-villadent.png",
-    "logoDarkUrl": null,
-    "primaryColor": "#0f766e",
-    "siteDescription": "…"
+    "logoUrl": "/brand/villadent-logo.png",
+    "logoDarkUrl": "/brand/villadent-logo-dark.png",
+    "primaryColor": "#0E7490",
+    "siteDescription": "Odontología integral para toda la familia en Villa del Rosario."
   },
-  "privacyPolicy": "…"
+  "privacyPolicy": "# Política de privacidad…"
 }
 ```
+
+Los valores de este ejemplo salen de la respuesta real, no de una idea previa. El cuerpo completo, verbatim, está en la sección 2.1.
 
 Reglas que el backend ya garantiza:
 
@@ -46,6 +52,16 @@ Reglas que el backend ya garantiza:
 - `start` y `end` son **texto** `HH:mm`.
 - `branding.logoUrl` es una ruta del sitio (`/…`) o una URL `https://`; nunca una URL relativa a protocolo.
 - `privacyPolicy` puede ser `null` si la clínica no la configuró.
+
+### 2.1 Respuesta real capturada
+
+Tomada de `GET /api/v1/public/clinic` con `X-Clinic-Slug: villadent` contra Testcontainers. La prueba `PublicClinicContractTest` falla si esta forma cambia:
+
+```json
+{"slug":"villadent","name":"Centro Odontológico Villadent","shortName":"Villadent","address":"Cra. 10 #21-14, Villa Del Rosario, Norte de Santander, Colombia","phone":"+57 314 4223133","whatsapp":"+57 314 4223133","timeZone":"America/Bogota","countryCode":"57","schedule":[{"dayOfWeek":1,"shifts":[{"name":"Mañana","start":"08:00","end":"12:00"},{"name":"Tarde","start":"14:00","end":"18:00"}]},{"dayOfWeek":6,"shifts":[]},{"dayOfWeek":7,"shifts":[{"name":"Mañana","start":"08:00","end":"13:00"}]}],"branding":{"logoUrl":"/brand/villadent-logo.png","logoDarkUrl":"/brand/villadent-logo-dark.png","primaryColor":"#0E7490","siteDescription":"Odontología integral para toda la familia en Villa del Rosario."},"privacyPolicy":"# Política de privacidad…"}
+```
+
+Dos datos que corrigen la idea previa: `countryCode` es `"57"` (código telefónico, no ISO de país) y `primaryColor` llega en mayúsculas, `#0E7490`. El sábado viaja con `shifts` vacío, que significa cerrado.
 
 `GET /api/v1/clinic/settings` devuelve los mismos campos más `reminderTimes` (`dayBefore`, `sameDay`, en `HH:mm`). `PUT` acepta el mismo objeto y responde igual.
 
@@ -76,7 +92,7 @@ Ninguna diferencia obliga a cambiar el backend. Si B prefiere minutos numéricos
 ## 5. Criterios para cerrar el ítem
 
 - [ ] B confirma cada fila de la tabla 4, o propone otra cosa y se acuerda.
-- [ ] Una petición real a `GET /api/v1/public/clinic` devuelve exactamente estos campos y tipos; se adjunta la salida al PR.
+- [x] Una petición real a `GET /api/v1/public/clinic` devuelve exactamente estos campos y tipos; la salida está en la sección 2.1 y la fija `PublicClinicContractTest`.
 - [ ] El frontend deja de usar `WINDOWS_BY_DAY` como fuente de verdad y toma el horario del endpoint.
 - [ ] `Clinic` en el frontend incluye marca, zona horaria y política de privacidad.
 - [ ] El ítem queda marcado el mismo día en `saas-tareas-dev-a-backend.md` y `saas-tareas-dev-b-frontend-integraciones.md`.
