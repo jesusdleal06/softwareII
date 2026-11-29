@@ -4,6 +4,7 @@ import { ApiError } from '../../../core/api/api-error';
 import { ClinicApi } from '../../../core/api/clinic-api';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { createFakeStore, DENTISTS, FakeStore, PROCEDURES, provideFakeStore } from '../../../shared/testing/fake-store';
+import { provideFakeClinicConfig } from '../../../shared/testing/clinic-config.fixture';
 import { clickButton, getByText, settle, text, typeInto } from '../../../shared/testing/dom';
 import { BookingFlow } from './booking-flow';
 
@@ -32,7 +33,7 @@ describe('BookingFlow', () => {
       verifyPhoneCode: vi.fn(async () => ({ verificationToken: 'vt-1' })),
     };
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideFakeStore(store), { provide: ClinicApi, useValue: api }],
+      providers: [provideRouter([]), provideFakeStore(store), { provide: ClinicApi, useValue: api }, provideFakeClinicConfig()],
     });
   });
 

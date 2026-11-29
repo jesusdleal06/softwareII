@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { createFakeStore, FakeStore, provideFakeStore } from '../../../shared/testing/fake-store';
+import { provideFakeClinicConfig } from '../../../shared/testing/clinic-config.fixture';
 import { clickButton, getByText, settle, text } from '../../../shared/testing/dom';
 import { AppointmentDetail } from './appointment-detail';
 
@@ -33,7 +34,7 @@ describe('AppointmentDetail', () => {
       ],
     });
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideFakeStore(store)],
+      providers: [provideRouter([]), provideFakeStore(store), provideFakeClinicConfig()],
     });
   });
 

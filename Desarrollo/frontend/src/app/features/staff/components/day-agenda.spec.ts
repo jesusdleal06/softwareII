@@ -4,6 +4,7 @@ import { STATUS_STYLES } from '../../../core/data/status-styles';
 import { Appointment, Dentist, Procedure } from '../../../core/models';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { text } from '../../../shared/testing/dom';
+import { provideFakeClinicConfig } from '../../../shared/testing/clinic-config.fixture';
 import { DayAgenda } from './day-agenda';
 
 const DAY = '2026-10-14';
@@ -60,6 +61,10 @@ describe('DayAgenda', () => {
   let fixture: ComponentFixture<DayAgenda>;
   let el: HTMLElement;
   let selected: Appointment[];
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideFakeClinicConfig()] });
+  });
 
   function render(
     now = new Date(2026, 9, 14, 9, 10),

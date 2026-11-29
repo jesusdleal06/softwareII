@@ -5,6 +5,7 @@ import { routes } from '../../../app.routes';
 import { Session } from '../../../core/models';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { CLOCK } from '../../../core/services/tokens';
+import { provideFakeClinicConfig } from '../../../shared/testing/clinic-config.fixture';
 import { clickButton, getByText, settle, text } from '../../../shared/testing/dom';
 import { createFakeStore, provideFakeStore } from '../../../shared/testing/fake-store';
 import { ASSISTANT_SESSION, DENTIST_SESSION } from '../../../shared/testing/session';
@@ -36,6 +37,7 @@ describe('staff pages', () => {
         provideRouter(routes, withComponentInputBinding()),
         { provide: CLOCK, useValue: () => new Date(NOW) },
         provideFakeStore(store),
+        provideFakeClinicConfig(),
       ],
     });
     harness = await RouterTestingHarness.create(url);

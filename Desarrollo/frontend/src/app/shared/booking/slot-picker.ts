@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, output, signal } from '@angular/core';
 import { LucideCheck, LucideChevronLeft, LucideChevronRight, LucideClock } from '@lucide/angular';
+import { ClinicConfigService } from '../../core/clinic/clinic-config.service';
 import {
   addDays,
   formatLongDate,
@@ -321,6 +322,7 @@ export class SlotPicker implements OnInit {
   protected readonly emptyHint = EMPTY_HINT;
   protected readonly formatTime = formatTime;
   private readonly store = inject(AppStore);
+  private readonly clinicConfig = inject(ClinicConfigService);
   protected readonly dentistOptions = computed<SelectOption[]>(() =>
     this.capableDentists().map((d) => ({ value: d.id, label: `${d.name} · ${d.specialty}` })),
   );
@@ -362,7 +364,7 @@ export class SlotPicker implements OnInit {
     const today = toDateKey(now);
     return this.week().map((d) => {
       const key = toDateKey(d);
-      const closed = !isWorkingDay(key);
+      const closed = !this.isOpen(key);
       return {
         key,
         shortName: shortDayName(d),
@@ -376,10 +378,10 @@ export class SlotPicker implements OnInit {
     });
   });
 
-  /** The chosen day is closed (Saturday): no hours are offered, not even from the API. */
+  /** The chosen day is closed: no hours are offered, not even from the API. */
   protected readonly closedDay = computed(() => {
     const date = this.value().date;
-    return !!date && !isWorkingDay(date);
+    return !!date && !this.isOpen(date);
   });
 
   protected readonly isCurrentWeek = computed(
@@ -417,7 +419,7 @@ export class SlotPicker implements OnInit {
       if (key === this.lastKey) return;
       this.lastKey = key;
       // A closed day has no windows: asking the API would invent hours the clinic never opens.
-      if (!isWorkingDay(date)) {
+      if (!this.isOpen(date)) {
         this.slotsState.set([]);
         this.loadingSlots.set(false);
         this.slotsError.set(false);
@@ -455,6 +457,11 @@ export class SlotPicker implements OnInit {
   ngOnInit(): void {
     const date = this.value().date;
     this.weekStart.set(mondayOf(date ? fromDateKey(date) : this.now()));
+  }
+
+  /** A day opens when the loaded schedule gives it windows; availability is the API's. */
+  private isOpen(dateKey: string): boolean {
+    return isWorkingDay(this.clinicConfig.clinic(), dateKey);
   }
 
   protected shiftWeek(days: number): void {

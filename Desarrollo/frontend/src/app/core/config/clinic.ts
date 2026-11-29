@@ -1,48 +1,37 @@
-import { Clinic, Shift } from '../models';
+import type { ClinicConfig, ClinicShift } from '../clinic/clinic-config.service';
+import { Shift } from '../models';
 import { fromDateKey } from '../domain/dates';
+import { toMinutes } from '../domain/time';
 
-/** Public contact details shown across the site. */
-export const CLINIC: Clinic = {
-  name: 'Centro Odontológico Villadent',
-  shortName: 'Villadent',
-  address: 'Cra. 10 #21-14, Villa Del Rosario, Norte de Santander, Colombia',
-  phone: '+57 314 4223133',
-  whatsapp: '+57 314 4223133',
-};
-
-/** Monday to Friday: morning and afternoon, with the lunch break between them. */
-const WEEKDAY_WINDOWS: readonly Shift[] = [
-  { name: 'Mañana', start: 8 * 60, end: 12 * 60 },
-  { name: 'Tarde', start: 14 * 60, end: 18 * 60 },
-];
-
-/** Sunday: one continuous morning. */
-const SUNDAY_WINDOWS: readonly Shift[] = [{ name: 'Mañana', start: 8 * 60, end: 13 * 60 }];
-
-/** The clinic does not open: no window is offered and the day is not bookable. */
-const CLOSED_WINDOWS: readonly Shift[] = [];
+/** Sunday's `dayOfWeek` in the API contract: 1 = Monday … 7 = Sunday. */
+const SUNDAY = 7;
 
 /**
- * UI opening windows per weekday, indexed by `Date#getDay()` (0 = Sunday).
- * The single frontend source of truth for the clinic hours: a day without
- * windows is closed. Availability itself is always owned by the API.
+ * The API sends the windows as `HH:mm` text; the UI maths works in minutes from
+ * midnight (`end` exclusive). Converted here, at the boundary, on purpose (S4).
  */
-const WINDOWS_BY_DAY: readonly (readonly Shift[])[] = [
-  SUNDAY_WINDOWS,
-  WEEKDAY_WINDOWS,
-  WEEKDAY_WINDOWS,
-  WEEKDAY_WINDOWS,
-  WEEKDAY_WINDOWS,
-  WEEKDAY_WINDOWS,
-  CLOSED_WINDOWS, // Saturday
-];
+export function toShift(shift: ClinicShift): Shift {
+  return { name: shift.name, start: toMinutes(shift.start), end: toMinutes(shift.end) };
+}
 
-/** Opening windows of a weekday (`getDay()` index). Empty when the clinic is closed. */
-export function shiftsForDay(day: number): readonly Shift[] {
-  return WINDOWS_BY_DAY[day] ?? CLOSED_WINDOWS;
+/**
+ * UI opening windows of a weekday (`Date#getDay()` index, 0 = Sunday), read from the
+ * schedule the loaded clinic delivered. Empty when the schedule has no windows for
+ * that day, and while the configuration is not loaded yet. Availability itself is
+ * always owned by the API: this is only what the screens draw (S3).
+ */
+export function shiftsForDay(clinic: ClinicConfig | null, day: number): readonly Shift[] {
+  const dayOfWeek = day === 0 ? SUNDAY : day;
+  const shifts = clinic?.schedule.find((entry) => entry.dayOfWeek === dayOfWeek)?.shifts ?? [];
+  return shifts.map(toShift);
 }
 
 /** Opening windows of the day a `yyyy-mm-dd` key falls on. Empty when the clinic is closed. */
-export function shiftsForDate(dateKey: string): readonly Shift[] {
-  return shiftsForDay(fromDateKey(dateKey).getDay());
+export function shiftsForDate(clinic: ClinicConfig | null, dateKey: string): readonly Shift[] {
+  return shiftsForDay(clinic, fromDateKey(dateKey).getDay());
+}
+
+/** `wa.me` link of a clinic WhatsApp number: the digits only, no punctuation. */
+export function whatsappLink(whatsapp: string): string {
+  return 'https://wa.me/' + whatsapp.replace(/\D/g, '');
 }

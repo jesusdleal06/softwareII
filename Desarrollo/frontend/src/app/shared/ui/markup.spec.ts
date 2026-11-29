@@ -7,6 +7,7 @@ import { STATUS_STYLES } from '../../core/data/status-styles';
 import { makeAppointment } from '../../core/testing/appointment.fixture';
 import { settle, text } from '../testing/dom';
 import { createFakeStore, provideFakeStore } from '../testing/fake-store';
+import { provideFakeClinicConfig } from '../testing/clinic-config.fixture';
 import { AppointmentSummary } from './appointment-summary';
 import { Logo } from './logo';
 import { PublicFooter, PublicHeader } from './public-header';
@@ -40,7 +41,7 @@ class Host {
 
 describe('shared ui markup', () => {
   function render(): HTMLElement {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideFakeStore(createFakeStore())] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideFakeStore(createFakeStore()), provideFakeClinicConfig()] });
     const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
@@ -57,7 +58,7 @@ describe('shared ui markup', () => {
 
   it('hides the staff link once the visitor is already on /ingreso', async () => {
     // The login page states "Ingreso del personal" in its h1; the header must not repeat it there.
-    TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'ingreso', component: Host }])] });
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'ingreso', component: Host }]), provideFakeClinicConfig()] });
     const fixture = TestBed.createComponent(Host);
     await TestBed.inject(Router).navigateByUrl('/ingreso');
     await fixture.whenStable();

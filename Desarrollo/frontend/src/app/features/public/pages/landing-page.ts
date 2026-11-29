@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { LucideCalendarCheck, LucideShieldCheck } from '@lucide/angular';
@@ -9,11 +9,12 @@ import {
   shortDayName,
   toDateKey,
 } from '../../../core/domain';
-import { shiftsForDate } from '../../../core/config/clinic';
+import { ClinicConfig, ClinicConfigService } from '../../../core/clinic/clinic-config.service';
+import { shiftsForDate, whatsappLink } from '../../../core/config/clinic';
 import { Dentist } from '../../../core/models';
 import { AppStore } from '../../../core/services/app-store.service';
 import { BigButton } from '../../../shared/ui/big-button';
-import { PUBLIC_WHATSAPP_URL, PublicFooter, PublicHeader } from '../../../shared/ui/public-header';
+import { PublicFooter, PublicHeader } from '../../../shared/ui/public-header';
 import { DentistDetailDialog } from '../components/dentist-detail-dialog';
 
 interface HowItWorksStep {
@@ -46,8 +47,8 @@ const PANEL_DAYS = 3;
 const PANEL_LOOKAHEAD_DAYS = 14;
 
 /** Opening windows of a date as display text, in the same form as the footer. */
-function openingWindows(dateKey: string): string[] {
-  return shiftsForDate(dateKey).map(
+function openingWindows(clinic: ClinicConfig | null, dateKey: string): string[] {
+  return shiftsForDate(clinic, dateKey).map(
     (shift) => `${formatTimeFromMinutes(shift.start)} - ${formatTimeFromMinutes(shift.end)}`,
   );
 }
@@ -149,7 +150,7 @@ function openingWindows(dateKey: string): string[] {
             }
             <ng-template #whatsappLink>
               <a
-                [href]="whatsappUrl"
+                [href]="whatsappUrl()"
                 target="_blank"
                 rel="noopener"
                 class="rounded-sm font-medium text-foreground underline decoration-1 underline-offset-4 outline-none transition-[text-decoration-thickness] hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
@@ -248,10 +249,14 @@ function openingWindows(dateKey: string): string[] {
 })
 export class LandingPage implements OnInit {
   private readonly store = inject(AppStore);
+  private readonly clinicConfig = inject(ClinicConfigService);
 
   protected readonly howItWorks = HOW_IT_WORKS;
   protected readonly dentists = this.store.dentists;
-  protected readonly whatsappUrl = PUBLIC_WHATSAPP_URL;
+  protected readonly whatsappUrl = computed(() => {
+    const whatsapp = this.clinicConfig.clinic()?.whatsapp;
+    return whatsapp ? whatsappLink(whatsapp) : '';
+  });
   protected readonly availability = signal<AvailabilityDay[]>([]);
   protected readonly availabilityStatus = signal<'loading' | 'loaded' | 'error'>('loading');
   protected readonly selectedDentist = signal<Dentist | null>(null);
@@ -295,7 +300,7 @@ export class LandingPage implements OnInit {
       for (let offset = 0; offset < PANEL_LOOKAHEAD_DAYS && days.length < PANEL_DAYS; offset++) {
         const date = addDays(start, offset);
         const key = toDateKey(date);
-        if (!isWorkingDay(key)) continue;
+        if (!isWorkingDay(this.clinicConfig.clinic(), key)) continue;
         const responses = await Promise.allSettled(
           dentists.map((dentist) => this.store.availability(dentist.id, procedure.id, key)),
         );
@@ -306,7 +311,7 @@ export class LandingPage implements OnInit {
         days.push({
           key,
           label: key === today ? 'Hoy' : shortDayName(date),
-          windows: openingWindows(key),
+          windows: openingWindows(this.clinicConfig.clinic(), key),
         });
       }
       this.availability.set(days);

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { createFakeStore, FakeStore, provideFakeStore } from '../../../shared/testing/fake-store';
+import { provideFakeClinicConfig } from '../../../shared/testing/clinic-config.fixture';
 import { clickButton, getByText, settle, text, typeInto } from '../../../shared/testing/dom';
 import { NewAppointmentPanel } from './new-appointment-panel';
 
@@ -28,7 +29,7 @@ describe('NewAppointmentPanel', () => {
         origin: 'Manual',
       }),
     });
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideFakeStore(store)] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideFakeStore(store), provideFakeClinicConfig()] });
     fixture = TestBed.createComponent(NewAppointmentPanel);
     fixture.componentRef.setInput('open', true);
     fixture.componentRef.setInput('initialDate', '2026-10-14');

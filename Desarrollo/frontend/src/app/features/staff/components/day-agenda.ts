@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output } from '@angular/core';
 import { LucideCalendarX } from '@lucide/angular';
+import { ClinicConfigService } from '../../../core/clinic/clinic-config.service';
 import { shiftsForDate } from '../../../core/config/clinic';
 import { STATUS_STYLES } from '../../../core/data/status-styles';
 import {
@@ -254,14 +255,15 @@ export class DayAgenda {
 
   protected readonly cn = cn;
   protected readonly formatTimeFromMinutes = formatTimeFromMinutes;
+  private readonly clinicConfig = inject(ClinicConfigService);
 
   /**
-   * Opening windows of the day on display, from the shared clinic config: Monday to
-   * Friday open morning and afternoon, Sunday only the morning, Saturday closed.
+   * Opening windows of the day on display, from the schedule of the loaded clinic:
+   * a day without windows is closed and has nothing to draw.
    */
-  private readonly windows = computed(() => shiftsForDate(this.dateKey()));
+  private readonly windows = computed(() => shiftsForDate(this.clinicConfig.clinic(), this.dateKey()));
 
-  /** Saturday: the clinic does not open, so there is no window to draw. */
+  /** A day without windows in the schedule does not open. */
   protected readonly closed = computed(() => this.windows().length === 0);
 
   /**

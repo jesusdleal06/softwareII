@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { CLOCK } from '../../../core/services/tokens';
+import { provideFakeClinicConfig } from '../../../shared/testing/clinic-config.fixture';
 import { getByText, settle, text } from '../../../shared/testing/dom';
 import { createFakeStore, FakeStore, provideFakeStore } from '../../../shared/testing/fake-store';
 import { DENTIST_SESSION } from '../../../shared/testing/session';
@@ -27,7 +28,12 @@ describe('MyAgendaPage', () => {
   beforeEach(async () => {
     store = createFakeStore({ now: NOW, session: DENTIST_SESSION, appointments: APPOINTMENTS.map((a) => ({ ...a })) });
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: CLOCK, useValue: () => new Date(NOW) }, provideFakeStore(store)],
+      providers: [
+      provideRouter([]),
+      { provide: CLOCK, useValue: () => new Date(NOW) },
+      provideFakeStore(store),
+      provideFakeClinicConfig(),
+    ],
     });
     fixture = TestBed.createComponent(MyAgendaPage);
     fixture.detectChanges();

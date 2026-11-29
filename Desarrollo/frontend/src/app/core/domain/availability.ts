@@ -1,3 +1,4 @@
+import type { ClinicConfig } from '../clinic/clinic-config.service';
 import { shiftsForDate } from '../config/clinic';
 import { Appointment, AppointmentStatus } from '../models';
 import { endOf } from './catalog';
@@ -16,9 +17,13 @@ export function isActiveStatus(status: AppointmentStatus): boolean {
   return ACTIVE_STATUSES.includes(status);
 }
 
-/** Days with opening windows: Monday to Friday, and Sunday. Saturday is closed. */
-export function isWorkingDay(dateKey: string): boolean {
-  return shiftsForDate(dateKey).length > 0;
+/**
+ * Days with opening windows in the loaded schedule: for Villadent, Monday to Friday
+ * and Sunday. Which slots exist is still decided by the API (S3); the schedule of the
+ * configuration only says whether the screens draw the day as open.
+ */
+export function isWorkingDay(clinic: ClinicConfig | null, dateKey: string): boolean {
+  return shiftsForDate(clinic, dateKey).length > 0;
 }
 
 export function isPastDate(dateKey: string, now: Date): boolean {
@@ -26,6 +31,8 @@ export function isPastDate(dateKey: string, now: Date): boolean {
 }
 
 export interface SlotQuery {
+  /** Loaded clinic configuration: its schedule delimits the windows of the day. */
+  clinic: ClinicConfig | null;
   dentistId: string;
   date: string;
   durationMinutes: number;
@@ -38,12 +45,12 @@ export interface SlotQuery {
 /**
  * Start times (`HH:MM`) where the whole procedure fits inside a window of that
  * date's day without overlapping another active appointment of the SAME dentist.
- * Each dentist has an independent agenda. Closed days (Saturday), past dates and
- * already-started times today offer nothing.
+ * Each dentist has an independent agenda. Closed days, past dates and already-started
+ * times today offer nothing.
  */
 export function availableSlots(query: SlotQuery): string[] {
-  const { dentistId, date, durationMinutes, appointments, now, excludeAppointmentId } = query;
-  if (!isWorkingDay(date) || isPastDate(date, now)) return [];
+  const { clinic, dentistId, date, durationMinutes, appointments, now, excludeAppointmentId } = query;
+  if (!isWorkingDay(clinic, date) || isPastDate(date, now)) return [];
 
   const busy = appointments.filter(
     (a) =>
@@ -57,7 +64,7 @@ export function availableSlots(query: SlotQuery): string[] {
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
   const free: string[] = [];
-  for (const shift of shiftsForDate(date)) {
+  for (const shift of shiftsForDate(clinic, date)) {
     for (
       let start = shift.start;
       start + durationMinutes <= shift.end;

@@ -16,7 +16,7 @@ import { LucideArrowLeft, LucideArrowRight, LucideCalendarX2, LucideCircleCheck,
 import { formatPhone, normalizePhone, PatientData, PatientErrors, reminderInfo, validatePatient } from '../../../core/domain';
 import { ApiError } from '../../../core/api/api-error';
 import { ClinicApi } from '../../../core/api/clinic-api';
-import { CLINIC } from '../../../core/config/clinic';
+import { ClinicConfigService } from '../../../core/clinic/clinic-config.service';
 import { Appointment } from '../../../core/models';
 import { AppStore } from '../../../core/services/app-store.service';
 import { AppointmentSummary } from '../../../shared/ui/appointment-summary';
@@ -26,7 +26,6 @@ import { AlertMessage } from '../../../shared/ui/alert-message';
 import { TextField } from '../../../shared/ui/field';
 import { PatientForm } from '../../../shared/booking/patient-form';
 import { SlotPicker, SlotSelection } from '../../../shared/booking/slot-picker';
-import { PUBLIC_WHATSAPP_NUMBER } from '../../../shared/ui/public-header';
 
 const STEPS = ['Elige tu horario', 'Tus datos', 'Confirma tu cita'] as const;
 const CONFLICT_MESSAGE = 'Este horario acaba de ser ocupado. Por favor elige otro.';
@@ -254,7 +253,7 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
                   </form>
                 }
                 <p class="text-center text-sm text-muted-foreground">
-                  ¿Necesitas ayuda? Escríbenos al WhatsApp {{ whatsappNumber }} o
+                  ¿Necesitas ayuda? Escríbenos al WhatsApp {{ whatsappNumber() }} o
                   <a
                     routerLink="/"
                     class="rounded-sm font-medium text-primary underline decoration-1 underline-offset-4 outline-none transition-[text-decoration-thickness] hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
@@ -277,7 +276,7 @@ export class BookingFlow implements OnInit, OnDestroy {
   private readonly injector = inject(Injector);
 
   protected readonly steps = STEPS;
-  protected readonly clinic = CLINIC;
+  private readonly clinicConfig = inject(ClinicConfigService);
   protected readonly formatPhone = formatPhone;
   /** Fixed for the lifetime of the flow so the slot picker gets a stable input. */
   protected readonly now = this.store.now();
@@ -288,7 +287,7 @@ export class BookingFlow implements OnInit, OnDestroy {
   protected readonly errors = signal<PatientErrors>({});
   protected readonly notice = signal<string | null>(null);
   protected readonly incompleteMessage = INCOMPLETE_MESSAGE;
-  protected readonly whatsappNumber = PUBLIC_WHATSAPP_NUMBER;
+  protected readonly whatsappNumber = computed(() => this.clinicConfig.clinic()?.whatsapp ?? '');
   protected readonly phoneHint = PHONE_HINT;
   protected readonly created = signal<Appointment | null>(null);
   protected readonly saving = signal(false);

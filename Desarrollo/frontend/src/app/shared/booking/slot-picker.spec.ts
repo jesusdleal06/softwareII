@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { createFakeStore, FakeStore, provideFakeStore } from '../testing/fake-store';
 import { getByText, settle, text } from '../testing/dom';
+import { provideFakeClinicConfig } from '../testing/clinic-config.fixture';
 import { SlotPicker, SlotSelection } from './slot-picker';
 
 // Wednesday 2026-10-14 09:10. On Thursday 15 Dra. Villamizar (d1) is busy 09:00–09:45.
@@ -22,7 +23,7 @@ describe('SlotPicker', () => {
       if (dentistId === 'd2') return ['10:00'];
       return ['08:00', '08:30', '10:00', '10:30', '11:00', '14:00'];
     });
-    TestBed.configureTestingModule({ providers: [provideFakeStore(store)] });
+    TestBed.configureTestingModule({ providers: [provideFakeStore(store), provideFakeClinicConfig()] });
   });
 
   async function render(value: SlotSelection, extra: Record<string, unknown> = {}): Promise<HTMLElement> {

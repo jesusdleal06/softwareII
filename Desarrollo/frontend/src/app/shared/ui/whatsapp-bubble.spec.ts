@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { makeAppointment } from '../../core/testing/appointment.fixture';
+import { provideFakeClinicConfig } from '../testing/clinic-config.fixture';
 import { text } from '../testing/dom';
 import { WhatsappBubble } from './whatsapp-bubble';
 
@@ -23,7 +24,7 @@ class Host {
 
 describe('WhatsappBubble', () => {
   function render(): HTMLElement {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({ providers: [provideFakeClinicConfig()] });
     const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;

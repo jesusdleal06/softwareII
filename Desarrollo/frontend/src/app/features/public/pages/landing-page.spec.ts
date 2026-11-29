@@ -9,7 +9,8 @@ import {
   provideFakeStore,
 } from '../../../shared/testing/fake-store';
 import { settle, text } from '../../../shared/testing/dom';
-import { PUBLIC_WHATSAPP_URL } from '../../../shared/ui/public-header';
+import { provideFakeClinicConfig, VILLADENT } from '../../../shared/testing/clinic-config.fixture';
+import { whatsappLink } from '../../../core/config/clinic';
 import { LandingPage } from './landing-page';
 
 // Wednesday 2026-10-14 09:10 (the project's fixture instant).
@@ -36,7 +37,9 @@ describe('LandingPage', () => {
       store.ensureCatalogs.mockRejectedValue(new Error('Catalog offline'));
     if (options.availabilityFailure)
       store.availability.mockRejectedValue(new Error('Availability offline'));
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideFakeStore(store)] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideFakeStore(store), provideFakeClinicConfig()],
+    });
     fixture = TestBed.createComponent(LandingPage);
     fixture.detectChanges();
     el = fixture.nativeElement as HTMLElement;
@@ -230,8 +233,9 @@ describe('LandingPage', () => {
     'links to WhatsApp from the availability fallback and footer: %j',
     async (options) => {
       await render(options);
+      const waUrl = whatsappLink(VILLADENT.whatsapp);
       for (const selector of ['aside', 'footer']) {
-        const link = el.querySelector(`${selector} a[href="${PUBLIC_WHATSAPP_URL}"]`);
+        const link = el.querySelector(`${selector} a[href="${waUrl}"]`);
         expect(link?.getAttribute('target')).toBe('_blank');
         expect(link?.getAttribute('rel')).toBe('noopener');
         if (selector === 'aside') expect(text(link!)).toBe('Escríbenos por WhatsApp');

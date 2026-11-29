@@ -1,0 +1,59 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { ClinicConfig } from '../../core/clinic/clinic-config.service';
+import { provideFakeClinicConfig, VILLADENT } from '../testing/clinic-config.fixture';
+import { text } from '../testing/dom';
+import { PublicFooter } from './public-header';
+
+/** Another clinic of the platform: same frontend, its own identity. */
+const DENTAL_B: ClinicConfig = {
+  ...VILLADENT,
+  slug: 'dental-b',
+  name: 'Clínica Dental B',
+  shortName: 'Dental B',
+  address: 'Calle 5 #1-2, Cúcuta, Norte de Santander, Colombia',
+  whatsapp: '+57 300 1112233',
+};
+
+describe('PublicFooter', () => {
+  function render(clinic: ClinicConfig | null = VILLADENT): HTMLElement {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideFakeClinicConfig(clinic)],
+    });
+    const fixture = TestBed.createComponent(PublicFooter);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('shows the contact data of the loaded clinic', () => {
+    const footer = render();
+    expect(text(footer)).toContain('Centro Odontológico Villadent');
+    expect(text(footer)).toContain('Cra. 10 #21-14, Villa Del Rosario, Norte de Santander, Colombia');
+    expect(text(footer)).toContain('WhatsApp +57 314 4223133');
+  });
+
+  it('links to the wa.me URL of the clinic number, digits only', () => {
+    const link = render().querySelector('a[target="_blank"]') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('https://wa.me/573144223133');
+    expect(link.getAttribute('rel')).toBe('noopener');
+  });
+
+  it('renders the identity of whichever clinic the host loaded, not a fixed one', () => {
+    const footer = render(DENTAL_B);
+    expect(text(footer)).toContain('Clínica Dental B');
+    expect(text(footer)).toContain('Calle 5 #1-2, Cúcuta, Norte de Santander, Colombia');
+    expect(text(footer)).toContain('WhatsApp +57 300 1112233');
+    expect(footer.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('https://wa.me/573001112233');
+    expect(text(footer)).not.toContain('Villadent');
+    expect(text(footer)).not.toContain('573144223133');
+  });
+
+  it('keeps the WhatsApp link computed from the loaded clinic instead of an exported constant', () => {
+    const source = readFileSync(join(resolve(process.cwd()), 'src/app/shared/ui/public-header.ts'), 'utf8');
+    expect(source).not.toMatch(/PUBLIC_WHATSAPP/);
+    // The single-clinic constant is gone: the footer reads the service instead.
+    expect(source).not.toMatch(/\bCLINIC\b/);
+  });
+});

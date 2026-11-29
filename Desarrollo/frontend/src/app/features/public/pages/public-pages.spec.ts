@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../../app.routes';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { CLOCK } from '../../../core/services/tokens';
+import { provideFakeClinicConfig } from '../../../shared/testing/clinic-config.fixture';
 import { getByText, settle, text } from '../../../shared/testing/dom';
 import { createFakeStore, provideFakeStore } from '../../../shared/testing/fake-store';
 
@@ -35,6 +36,7 @@ describe('public pages', () => {
         provideRouter(routes, withComponentInputBinding()),
         { provide: CLOCK, useValue: () => new Date(NOW) },
         provideFakeStore(store),
+        provideFakeClinicConfig(),
       ],
     });
   });

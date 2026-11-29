@@ -1,12 +1,10 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { LucideLockKeyhole } from '@lucide/angular';
-import { CLINIC } from '../../core/config/clinic';
+import { ClinicConfigService } from '../../core/clinic/clinic-config.service';
+import { whatsappLink } from '../../core/config/clinic';
 import { Logo } from './logo';
 import { ThemeToggle } from './theme-toggle';
-
-export const PUBLIC_WHATSAPP_NUMBER = CLINIC.whatsapp;
-export const PUBLIC_WHATSAPP_URL = 'https://wa.me/' + CLINIC.whatsapp.replace(/\D/g, '');
 
 @Component({
   selector: 'header[appPublicHeader]',
@@ -48,7 +46,7 @@ export class PublicHeader {}
     >
       <!-- Left: who the clinic is, then the invitation that closes the page. -->
       <div class="md:max-w-sm">
-        <p class="text-base font-semibold text-foreground">{{ clinic.name }}</p>
+        <p class="text-base font-semibold text-foreground">{{ clinic()?.name }}</p>
         <p class="mt-2 leading-relaxed text-pretty">
           ¡No dejes pasar la oportunidad de cuidar tu sonrisa!
         </p>
@@ -61,15 +59,15 @@ export class PublicHeader {}
           <ul class="mt-3 flex flex-col gap-2">
             <li>
               <a
-                [href]="whatsappUrl"
+                [href]="whatsappUrl()"
                 target="_blank"
                 rel="noopener"
                 class="rounded-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
               >
-                WhatsApp {{ whatsappNumber }}
+                WhatsApp {{ whatsappNumber() }}
               </a>
             </li>
-            <li>{{ clinic.address }}</li>
+            <li>{{ clinic()?.address }}</li>
           </ul>
         </div>
         <div>
@@ -84,7 +82,12 @@ export class PublicHeader {}
   `,
 })
 export class PublicFooter {
-  protected readonly clinic = CLINIC;
-  protected readonly whatsappNumber = PUBLIC_WHATSAPP_NUMBER;
-  protected readonly whatsappUrl = PUBLIC_WHATSAPP_URL;
+  /** Contact data of the clinic this host serves (S1), never a hardcoded one. */
+  protected readonly clinic = inject(ClinicConfigService).clinic;
+  protected readonly whatsappNumber = computed(() => this.clinic()?.whatsapp ?? '');
+  /** No number, no link: the footer never points `wa.me` at nothing while loading. */
+  protected readonly whatsappUrl = computed(() => {
+    const whatsapp = this.whatsappNumber();
+    return whatsapp ? whatsappLink(whatsapp) : '';
+  });
 }

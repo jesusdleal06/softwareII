@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { LucideCheckCheck } from '@lucide/angular';
-import { CLINIC } from '../../core/config/clinic';
+import { ClinicConfigService } from '../../core/clinic/clinic-config.service';
 import { formatDate, formatTime, reminderInfo } from '../../core/domain';
 import { Appointment } from '../../core/models';
 
@@ -19,17 +19,17 @@ import { Appointment } from '../../core/models';
         class="flex size-10 items-center justify-center rounded-full bg-whatsapp text-sm font-semibold text-whatsapp-foreground"
         aria-hidden="true"
       >
-        V
+        {{ initial() }}
       </span>
       <span class="flex flex-col leading-tight">
-        <span class="font-semibold">{{ clinic.shortName }}</span>
+        <span class="font-semibold">{{ clinic()?.shortName }}</span>
         <span class="text-xs tabular-nums text-muted-foreground">
           WhatsApp · {{ formatDate(reminder().date) }} {{ formatTime(reminder().time) }}
         </span>
       </span>
     </figcaption>
     <div class="relative ml-2 max-w-prose rounded-md rounded-tl-sm border border-border bg-card px-4 py-3 text-sm leading-relaxed">
-      <p>Hola {{ firstName() }}, te recordamos tu cita en {{ clinic.name }}:</p>
+      <p>Hola {{ firstName() }}, te recordamos tu cita en {{ clinic()?.name }}:</p>
       <p class="mt-2">
         <strong>{{ formatDate(appointment().date) }}</strong> a las <strong>{{ formatTime(appointment().time) }}</strong>
         <br />
@@ -51,7 +51,9 @@ import { Appointment } from '../../core/models';
 export class WhatsappBubble {
   readonly appointment = input.required<Appointment>();
 
-  protected readonly clinic = CLINIC;
+  protected readonly clinic = inject(ClinicConfigService).clinic;
+  /** Avatar letter of the preview: the first letter of the loaded clinic's short name. */
+  protected readonly initial = computed(() => this.clinic()?.shortName.charAt(0) ?? '');
   protected readonly formatDate = formatDate;
   protected readonly formatTime = formatTime;
   protected readonly reminder = computed(() => reminderInfo(this.appointment()));

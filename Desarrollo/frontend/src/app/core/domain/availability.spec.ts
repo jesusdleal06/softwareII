@@ -6,6 +6,7 @@ import {
   isWorkingDay,
 } from './availability';
 import { makeAppointment } from '../testing/appointment.fixture';
+import { VILLADENT } from '../../shared/testing/clinic-config.fixture';
 
 // Reference "now": Wednesday 2026-10-14 at 09:10 local time.
 const NOW = new Date(2026, 9, 14, 9, 10);
@@ -18,15 +19,16 @@ describe('availability', () => {
   });
 
   it('treats Saturday as closed and Sunday as working, and earlier dates as past', () => {
-    expect(isWorkingDay('2026-10-16')).toBe(true); // viernes
-    expect(isWorkingDay('2026-10-17')).toBe(false); // sábado: la clínica no abre
-    expect(isWorkingDay(SUNDAY)).toBe(true); // domingo 08:00-13:00
+    expect(isWorkingDay(VILLADENT, '2026-10-16')).toBe(true); // viernes
+    expect(isWorkingDay(VILLADENT, '2026-10-17')).toBe(false); // sábado: la clínica no abre
+    expect(isWorkingDay(VILLADENT, SUNDAY)).toBe(true); // domingo 08:00-13:00
     expect(isPastDate('2026-10-13', NOW)).toBe(true);
     expect(isPastDate('2026-10-14', NOW)).toBe(false);
   });
 
   it('offers every 30-minute start that fits inside the morning and afternoon shifts', () => {
     const slots = availableSlots({
+      clinic: VILLADENT,
       dentistId: 'd1',
       date: THURSDAY,
       durationMinutes: 90,
@@ -50,7 +52,7 @@ describe('availability', () => {
   });
 
   it('previews only the Sunday window: 08:00 to 12:30, nothing in the afternoon', () => {
-    const base = { dentistId: 'd1', date: SUNDAY, appointments: [], now: NOW };
+    const base = { clinic: VILLADENT, dentistId: 'd1', date: SUNDAY, appointments: [], now: NOW };
     expect(availableSlots({ ...base, durationMinutes: 30 })).toEqual([
       '08:00',
       '08:30',
@@ -69,7 +71,7 @@ describe('availability', () => {
 
   it('keeps each dentist agenda independent', () => {
     const appointments = [makeAppointment({ dentistId: 'd1', date: THURSDAY, time: '08:00' })];
-    const opts = { date: THURSDAY, durationMinutes: 30, appointments, now: NOW };
+    const opts = { clinic: VILLADENT, date: THURSDAY, durationMinutes: 30, appointments, now: NOW };
     expect(availableSlots({ ...opts, dentistId: 'd1' })).not.toContain('08:00');
     expect(availableSlots({ ...opts, dentistId: 'd2' })).toContain('08:00');
   });
@@ -78,6 +80,7 @@ describe('availability', () => {
     // d1 busy 10:00-10:30; a 60-minute procedure cannot start at 09:30 but can at 09:00.
     const appointments = [makeAppointment({ date: THURSDAY, time: '10:00', procedureId: 'p1' })];
     const slots = availableSlots({
+      clinic: VILLADENT,
       dentistId: 'd1',
       date: THURSDAY,
       durationMinutes: 60,
@@ -94,6 +97,7 @@ describe('availability', () => {
     // Exodoncia (60 min) at 14:00 occupies 14:00-15:00.
     const appointments = [makeAppointment({ date: THURSDAY, time: '14:00', procedureId: 'p4', durationMinutes: 60 })];
     const slots = availableSlots({
+      clinic: VILLADENT,
       dentistId: 'd1',
       date: THURSDAY,
       durationMinutes: 30,
@@ -111,6 +115,7 @@ describe('availability', () => {
       makeAppointment({ id: 'c', date: THURSDAY, time: '10:00', status: 'Atendida' }),
     ];
     const slots = availableSlots({
+      clinic: VILLADENT,
       dentistId: 'd1',
       date: THURSDAY,
       durationMinutes: 30,
@@ -122,19 +127,20 @@ describe('availability', () => {
 
   it('ignores the appointment being rescheduled', () => {
     const appointments = [makeAppointment({ id: 'r1', date: THURSDAY, time: '08:00' })];
-    const base = { dentistId: 'd1', date: THURSDAY, durationMinutes: 30, appointments, now: NOW };
+    const base = { clinic: VILLADENT, dentistId: 'd1', date: THURSDAY, durationMinutes: 30, appointments, now: NOW };
     expect(availableSlots(base)).not.toContain('08:00');
     expect(availableSlots({ ...base, excludeAppointmentId: 'r1' })).toContain('08:00');
   });
 
   it('returns nothing for Saturdays and past dates', () => {
-    const base = { dentistId: 'd1', durationMinutes: 30, appointments: [], now: NOW };
+    const base = { clinic: VILLADENT, dentistId: 'd1', durationMinutes: 30, appointments: [], now: NOW };
     expect(availableSlots({ ...base, date: '2026-10-17' })).toEqual([]);
     expect(availableSlots({ ...base, date: '2026-10-13' })).toEqual([]);
   });
 
   it('skips today slots that already started', () => {
     const slots = availableSlots({
+      clinic: VILLADENT,
       dentistId: 'd1',
       date: '2026-10-14',
       durationMinutes: 30,
@@ -147,7 +153,7 @@ describe('availability', () => {
 
   it('checks a single slot', () => {
     const appointments = [makeAppointment({ date: THURSDAY, time: '08:00' })];
-    const base = { dentistId: 'd1', date: THURSDAY, durationMinutes: 30, appointments, now: NOW };
+    const base = { clinic: VILLADENT, dentistId: 'd1', date: THURSDAY, durationMinutes: 30, appointments, now: NOW };
     expect(isSlotAvailable({ ...base, time: '08:00' })).toBe(false);
     expect(isSlotAvailable({ ...base, time: '08:30' })).toBe(true);
     expect(isSlotAvailable({ ...base, time: '08:15' })).toBe(false);
