@@ -42,8 +42,11 @@ public class DentistConfig {
     }
 
     @Bean
-    public RegisterDentistUseCase registerDentistUseCase(DentistRepository dentists) {
-        return new RegisterDentistService(dentists);
+    public RegisterDentistUseCase registerDentistUseCase(
+            DentistRepository dentists,
+            ScheduleRepository schedules,
+            GetClinicScheduleUseCase clinicSchedules) {
+        return new RegisterDentistService(dentists, schedules, clinicSchedules, TenantContext::requireClinicId);
     }
 
     @Bean

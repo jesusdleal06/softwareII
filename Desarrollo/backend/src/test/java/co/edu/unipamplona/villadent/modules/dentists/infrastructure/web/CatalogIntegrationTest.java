@@ -100,15 +100,18 @@ class CatalogIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"dayOfWeek":1,"start":"08:00","end":"12:00"}
+                                {"dayOfWeek":2,"start":"09:00","end":"11:00"}
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.dayOfWeek").value(1));
+                .andExpect(jsonPath("$.dayOfWeek").value(2));
 
+        // The new dentist already inherited the clinic's hours (11 windows), so the added one
+        // makes 12: adding a schedule still works and never replaces the inherited ones.
         mockMvc.perform(get("/api/v1/dentists/{id}/schedules", dentistId.longValue())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(Role.ODONTOLOGO)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(jsonPath("$.length()").value(12))
+                .andExpect(jsonPath("$[?(@.dayOfWeek == 2 && @.start == '09:00:00')]").isNotEmpty());
     }
 
     @Test
