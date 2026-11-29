@@ -106,13 +106,15 @@ Después hay que definir las variables de entorno del despliegue:
 | `APP_PLATFORM_ADMIN_DOMAIN` | `app.platform.admin-domain` | Host donde entra el administrador de plataforma (por defecto `admin.{dominio}`). |
 | `APP_PLATFORM_RESERVED_HOSTS` | `app.platform.reserved-hosts` | Hosts reservados, separados por comas, que nunca pueden registrarse como dominio personalizado de una clínica ni se resuelven como dominio propio de una clínica. Si la variable queda vacía o sin definir se conserva el valor por defecto, el proxy de producción `rpi-edge-node.taile6a422.ts.net`: una variable vacía **no** desactiva los hosts reservados (CP-RF14-19). |
 | `APP_DEFAULT_CLINIC_SLUG` | `app.tenancy.default-slug` | Clínica que resuelve una petición pública sin `X-Clinic-Slug` y con un `Host` desconocido (reescritura de Vercel, `api:8080` en e2e). **Debe quedar vacío antes de que una segunda clínica entre en producción**: si no, esas peticiones seguirían cayendo en Villadent. |
-| `APP_MANAGE_LINK_BASE` | `app.manage-link-base` | Solo para desarrollo y e2e: fuerza la base del enlace de gestión hacia el frontend local. En producción se deja vacío y el enlace usa el host de la clínica (su dominio verificado o `{slug}.{dominio de plataforma}`). |
+| `APP_MANAGE_LINK_BASE` | `app.manage-link-base` | Solo para desarrollo y e2e: fuerza la base del enlace de gestión hacia el frontend local. Con el perfil `production` o `prod` activo se **ignora**: el enlace usa siempre el host de la clínica (su dominio verificado o `{slug}.{dominio de plataforma}`), para que el recordatorio de una clínica nunca apunte al host de otra. |
 | `DB_URL` / `DB_USER` / `DB_PASSWORD` | `spring.datasource.*` | Pool de la aplicación (`agendapro_app`), con RLS. |
 | `PLATFORM_DB_URL` / `PLATFORM_DB_USER` / `PLATFORM_DB_PASSWORD` | `spring.datasource.platform.*` | Pool de plataforma (`agendapro_platform`, `BYPASSRLS`): provisión de clínicas, login de plataforma y las consultas que no pueden filtrarse por clínica. |
 | `APP_WHATSAPP_API_URL` | `app.whatsapp.api-url` | Base de la API de Meta. |
 | `APP_WHATSAPP_APP_SECRET`, `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | `app.whatsapp.*` | Firma y verificación del webhook. |
 
 **Credenciales de WhatsApp por clínica.** El número emisor, el token, las dos plantillas y el idioma de plantilla **no** son variables de entorno: viven cifrados en `credenciales_whatsapp` y se administran con `PUT /api/v1/platform/clinics/{id}/whatsapp`. Los dos emisores (recordatorio y verificación) piden las credenciales de la clínica del trabajo en curso en cada envío, así que un token o una plantilla nuevos se usan sin reiniciar. `APP_WHATSAPP_API_URL`, `APP_WHATSAPP_APP_SECRET` y `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN` sí siguen siendo de plataforma: son la API de Meta y el webhook, no una cuenta de una clínica.
+
+**Perfil de producción.** El despliegue **debe** arrancar con `SPRING_PROFILES_ACTIVE=production` (o `prod`). Ese perfil solo cambia una decisión: `APP_MANAGE_LINK_BASE` se ignora y el enlace de gestión de cada recordatorio se arma con el host de su propia clínica, porque una base fija mandaría a todos los pacientes al host de una sola clínica. Desarrollo, `demo` y `e2e` conservan la sobreescritura, de modo que el enlace local del `docker-compose.yml` y el de `Desarrollo/e2e` no cambian.
 
 **Bootstrap del personal** (solo la primera vez, con `app.bootstrap-admin.enabled=true`): `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` crean el primer auxiliar de la clínica 1; `BOOTSTRAP_PLATFORM_EMAIL`, `BOOTSTRAP_PLATFORM_PASSWORD` y `BOOTSTRAP_PLATFORM_NAME` crean el administrador de plataforma. Después se dejan vacías: las clínicas nuevas y sus primeros auxiliares se crean desde `POST /api/v1/platform/clinics`.
 
@@ -287,7 +289,7 @@ El número emisor, el token, la plantilla y el idioma del recordatorio salen de 
 | `app.cloudinary.cloud-name` (`APP_CLOUDINARY_CLOUD_NAME`) | Cloudinary cloud name |
 | `app.cloudinary.api-key` (`APP_CLOUDINARY_API_KEY`) | Cloudinary API key |
 | `app.cloudinary.api-secret` (`APP_CLOUDINARY_API_SECRET`) | Server-side signing secret; never expose to the frontend |
-| `app.manage-link-base` (`APP_MANAGE_LINK_BASE`) | Dirección pública de la página de la cita, terminada en `/cita/`. Sin valor se usa el dominio verificado de la clínica o, si todavía no tiene, `https://<slug>.<app.platform.domain>/cita/`. En producción conviene fijar `APP_MANAGE_LINK_BASE` mientras el dominio de la clínica no sirva la aplicación. Debe ser la misma que el prefijo del botón de la plantilla |
+| `app.manage-link-base` (`APP_MANAGE_LINK_BASE`) | Dirección pública de la página de la cita, terminada en `/cita/`. Solo se aplica **fuera de producción**: con el perfil `production` o `prod` activo se ignora y el enlace usa el host de la clínica (su dominio verificado o, si todavía no tiene, `https://<slug>.<app.platform.domain>/cita/`), de modo que el recordatorio de la clínica B no sale con el host de la clínica A. Debe ser la misma que el prefijo del botón de la plantilla |
 | `app.credentials-key` (`APP_CREDENTIALS_KEY`) | Clave con la que se cifran (AES-GCM) las credenciales de WhatsApp de cada clínica. No hay valor por defecto: sin ella la aplicación arranca, pero leer o guardar credenciales falla con un error que nombra esta variable. Cada entorno y el desarrollo local deben fijar su propia clave larga y aleatoria |
 | `app.reminders.scheduler.enabled` (`APP_REMINDERS_SCHEDULER_ENABLED`) | `false` apaga el sondeo (las pruebas de integración lo apagan) |
 
@@ -345,6 +347,8 @@ Si `from` es posterior a `to`, la API responde `400` con código `INVALID_DATE_R
 
 
 For the same date range and optional dentist filter, add `format=pdf` to download an A4 PDF named `reporte-<from>-<to>.pdf`. Omitting `format` or specifying `format=csv` preserves the CSV response; other values return `400`.
+
+El encabezado del PDF lleva el nombre y el logo de la clínica dueña del reporte. Un logo guardado como ruta del sitio (`/brand/logo.png`) se resuelve contra el host de **esa** clínica —su dominio verificado o `{slug}.{app.platform.domain}`—, la misma regla del enlace de gestión, así que el reporte de una clínica nunca dibuja el logo de otra. El logo neutro empaquetado aparece solo cuando la clínica no tiene logo o el valor guardado no es una URL absoluta ni una ruta del sitio.
 
 - `GET /api/v1/reports/history` lists up to 50 PDFs, newest first, with `id`, `from`, `to`, `dentistId`, `dentistName`, `generatedAt`, and `generatedBy`. An unfiltered export has a null dentist ID and name.
 - `GET /api/v1/reports/history/{id}/pdf` streams the stored PDF as an attachment. An unknown ID returns `404`. Both endpoints require `AUXILIAR`.
