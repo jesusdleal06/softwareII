@@ -1,6 +1,7 @@
 package co.edu.unipamplona.villadent.shared.demo;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.AddScheduleUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.AddScheduleUseCase.AddScheduleCommand;
@@ -97,12 +98,16 @@ public class DemoDataSeeder implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         for (Clinic clinic : clinics.findAllActive()) {
-            TenantContext.runWith(clinic.id(),
-                    () -> transactions.executeWithoutResult(status -> seed()));
+            TenantContext.runWith(clinic.id(), () -> transactions.executeWithoutResult(
+                    status -> seed(clinics.findSchedule(clinic.id()))));
         }
     }
 
-    private void seed() {
+    /**
+     * Seeds one clinic, which may not be open every day the demo week uses: the
+     * shifts it does not attend are skipped instead of failing the whole startup.
+     */
+    private void seed(ClinicSchedule clinicSchedule) {
         UserSummary auxiliar = ensureUser("Ana María Rueda", "ana@villadent.co", Role.AUXILIAR);
         UserSummary dentistUser = ensureUser(
                 "Laura Villamizar", "laura@villadent.co", Role.ODONTOLOGO);
@@ -112,9 +117,9 @@ public class DemoDataSeeder implements ApplicationRunner {
         DentistResult andres = ensureDentist("Andrés", "Peña", "Ortodoncia", null);
         DentistResult camila = ensureDentist("Camila", "Ortiz", "Cirugía oral", null);
 
-        ensureSchedules(laura);
-        ensureSchedules(andres);
-        ensureSchedules(camila);
+        ensureSchedules(laura, clinicSchedule);
+        ensureSchedules(andres, clinicSchedule);
+        ensureSchedules(camila, clinicSchedule);
 
         for (DemoProcedure procedure : PROCEDURES) {
             ensureProcedure(procedure);
@@ -141,18 +146,29 @@ public class DemoDataSeeder implements ApplicationRunner {
                                         List.of("Degree in Dentistry"), "Demo dentist profile."))));
     }
 
-    private void ensureSchedules(DentistResult dentist) {
+    private void ensureSchedules(DentistResult dentist, ClinicSchedule clinicSchedule) {
         List<ScheduleResult> existing = listSchedules.listByDentist(dentist.id());
         for (int day : WEEKDAYS) {
             for (Shift shift : WEEKDAY_SHIFTS) {
-                ensureShift(dentist, day, shift, existing);
+                ensureShift(dentist, day, shift, existing, clinicSchedule);
             }
         }
-        ensureShift(dentist, SUNDAY, SUNDAY_SHIFT, existing);
+        ensureShift(dentist, SUNDAY, SUNDAY_SHIFT, existing, clinicSchedule);
     }
 
-    /** Adds the shift only when the dentist does not have it yet, so running twice adds nothing. */
-    private void ensureShift(DentistResult dentist, int day, Shift shift, List<ScheduleResult> existing) {
+    /**
+     * Adds the shift only when the dentist does not have it yet, so running twice adds nothing,
+     * and only when the clinic itself attends those hours: a shift outside the clinic hours
+     * is rejected by the domain, and a demo seed must never abort the startup of a clinic
+     * that closes a day the demo week uses.
+     */
+    private void ensureShift(DentistResult dentist, int day, Shift shift,
+            List<ScheduleResult> existing, ClinicSchedule clinicSchedule) {
+        if (!clinicSchedule.allows(day, shift.start(), shift.end())) {
+            LOG.debug("Clinic does not attend day {} between {} and {}: demo shift skipped",
+                    day, shift.start(), shift.end());
+            return;
+        }
         boolean present = existing.stream().anyMatch(schedule ->
                 schedule.dayOfWeek() == day
                         && schedule.start().equals(shift.start())
