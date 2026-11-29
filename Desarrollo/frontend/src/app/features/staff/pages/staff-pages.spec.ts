@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../../app.routes';
+import { ClinicApi } from '../../../core/api/clinic-api';
+import { ClinicSettingsDto } from '../../../core/api/api.types';
 import { Session } from '../../../core/models';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { CLOCK } from '../../../core/services/tokens';
@@ -14,8 +16,31 @@ import '../layout/staff-shell';
 import './agenda-page';
 import './login-page';
 import './access-denied-page';
+import './clinic-settings-page';
 
 const NOW = new Date(2026, 9, 14, 9, 10);
+
+/** `GET/PUT /api/v1/clinic/settings` (S8), with the whole week the backend always answers. */
+const CLINIC_SETTINGS: ClinicSettingsDto = {
+  slug: 'villadent',
+  name: 'Centro Odontológico Villadent',
+  shortName: 'Villadent',
+  address: 'Cra. 10 #21-14, Villa Del Rosario',
+  phone: '+57 314 4223133',
+  whatsapp: '+57 314 4223133',
+  timeZone: 'America/Bogota',
+  countryCode: 'CO',
+  schedule: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, shifts: [] })),
+  branding: { logoUrl: null, logoDarkUrl: null, primaryColor: null, siteDescription: null },
+  privacyPolicy: null,
+  reminderTimes: { dayBefore: '18:00', sameDay: '08:00' },
+};
+
+/** The settings screen reads its own endpoints, so the panel spec answers them here. */
+const CLINIC_API = {
+  clinicSettings: async () => CLINIC_SETTINGS,
+  saveClinicSettings: async () => CLINIC_SETTINGS,
+};
 
 const APPOINTMENTS = [
   makeAppointment({ id: 'c1', code: 'VD-1046', patientName: 'Gloria Inés Mantilla', dentistId: 'd1', date: '2026-10-14', time: '08:30' }),
@@ -38,6 +63,7 @@ describe('staff pages', () => {
         { provide: CLOCK, useValue: () => new Date(NOW) },
         provideFakeStore(store),
         provideFakeClinicConfig(),
+        { provide: ClinicApi, useValue: CLINIC_API },
       ],
     });
     harness = await RouterTestingHarness.create(url);
@@ -52,6 +78,20 @@ describe('staff pages', () => {
     expect(el.querySelector('header')).not.toBeNull();
     expect(el.querySelector('footer')).not.toBeNull();
     expect((el.querySelector('main > div') as HTMLElement).classList).toContain('max-w-5xl');
+  });
+
+  // S10: a session closed by the clinic lands here with a short, neutral message.
+  it('S10: explains a session closed by the clinic without naming one', async () => {
+    const el = await open('/ingreso?motivo=clinica');
+    expect(text(el.querySelector('[role="status"]') as HTMLElement)).toBe(
+      'Cerramos tu sesión porque pertenece a otra clínica.',
+    );
+    expect(text(el)).toContain('Ingreso del personal');
+  });
+
+  it('S10: shows no closed-session notice on a plain visit to the login', async () => {
+    const el = await open('/ingreso');
+    expect(el.querySelector('[role="status"]')).toBeNull();
   });
 
   it('explains the denied route and links to the role screen', async () => {
@@ -85,6 +125,21 @@ describe('staff pages', () => {
     expect(text(el)).toContain('Primer nombre');
     const firstName = el.querySelector('#perfil-primer-nombre') as HTMLInputElement;
     expect(firstName.value).toBe('Laura');
+  });
+
+  // S8: «Configuración de la clínica» is the auxiliary's own screen, at its own route.
+  it('S8: opens «Configuración de la clínica» for the assistant', async () => {
+    const el = await open('/panel/configuracion', ASSISTANT_SESSION);
+    expect(text(el)).toContain('Configuración de la clínica');
+    expect(text(el)).toContain('Identificador público: villadent');
+    expect(text(el)).toContain('Horario de atención');
+    expect(text(el)).toContain('Texto de privacidad');
+  });
+
+  it('S8: keeps the clinic configuration away from the dentist', async () => {
+    const el = await open('/panel/configuracion', DENTIST_SESSION);
+    expect(text(el)).toContain('Acceso denegado');
+    expect(text(el)).toContain('(/panel/configuracion)');
   });
 
   it('shows the full agenda with every dentist and the day count', async () => {

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { LucideChartColumn, LucideCalendarDays, LucideClipboardList, LucideLogOut, LucideUserRound } from '@lucide/angular';
+import { LucideChartColumn, LucideCalendarDays, LucideClipboardList, LucideLogOut, LucideSettings, LucideUserRound } from '@lucide/angular';
 import { AppStore } from '../../../core/services/app-store.service';
 import { cn } from '../../../shared/ui/class-names';
 import { Logo } from '../../../shared/ui/logo';
@@ -17,8 +17,13 @@ const DESKTOP_LINK =
 const DESKTOP_ACTIVE = 'bg-primary text-primary-foreground';
 const DESKTOP_INACTIVE = 'text-muted-foreground hover:bg-secondary hover:text-foreground';
 const MOBILE_ACTIVE = 'bg-primary text-primary-foreground';
+/**
+ * A mobile item is sized from its own label and may start a second row: with
+ * `flex: 1 1 0%` the row breaks on a zero base width and then keeps every item at its
+ * min-content width, so the five sections of the auxiliary measured 471px at 360px wide.
+ */
 const MOBILE_LINK =
-  'flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md text-sm font-medium outline-none transition-colors select-none active:translate-y-px focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card';
+  'flex min-h-12 grow basis-auto items-center justify-center gap-2 rounded-md px-2 text-sm font-medium outline-none transition-colors select-none active:translate-y-px focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card';
 
 /** Staff panel layout (container): header with role-based navigation, user and logout. */
 @Component({
@@ -33,6 +38,7 @@ const MOBILE_LINK =
     LucideClipboardList,
     LucideChartColumn,
     LucideLogOut,
+    LucideSettings,
     LucideUserRound,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,6 +75,9 @@ const MOBILE_LINK =
                     @case ('reportes') {
                       <svg lucideChartColumn class="size-5" aria-hidden="true"></svg>
                     }
+                    @case ('configuracion') {
+                      <svg lucideSettings class="size-5" aria-hidden="true"></svg>
+                    }
                     @case ('mi-perfil') {
                       <svg lucideUserRound class="size-5" aria-hidden="true"></svg>
                     }
@@ -101,7 +110,7 @@ const MOBILE_LINK =
             </button>
           </div>
         </div>
-        <nav aria-label="Secciones del panel (móvil)" class="flex gap-1 border-t border-border p-1 lg:hidden">
+        <nav aria-label="Secciones del panel (móvil)" class="flex flex-wrap gap-1 border-t border-border p-1 lg:hidden">
           @for (s of sections(); track s.href) {
             <a
               [routerLink]="s.href"
@@ -119,6 +128,9 @@ const MOBILE_LINK =
                 }
                 @case ('reportes') {
                   <svg lucideChartColumn class="size-5" aria-hidden="true"></svg>
+                }
+                @case ('configuracion') {
+                  <svg lucideSettings class="size-5" aria-hidden="true"></svg>
                 }
                 @case ('mi-perfil') {
                   <svg lucideUserRound class="size-5" aria-hidden="true"></svg>

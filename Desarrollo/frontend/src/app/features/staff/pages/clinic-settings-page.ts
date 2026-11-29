@@ -1,0 +1,197 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { ApiError } from '../../../core/api/api-error';
+import { ClinicApi } from '../../../core/api/clinic-api';
+import { ClinicSettingsDto } from '../../../core/api/api.types';
+import { AlertMessage } from '../../../shared/ui/alert-message';
+import { BigButton } from '../../../shared/ui/big-button';
+import {
+  ClinicSettingsErrors,
+  ClinicSettingsForm,
+  ClinicSettingsFormValue,
+  clinicSettingsSnapshot,
+  clinicSettingsToForm,
+  emptyClinicSettingsForm,
+  formToClinicSettingsPayload,
+  validateClinicSettings,
+} from '../components/clinic-settings-form';
+
+/** A value the backend rejected with a message that names its own field. */
+type ClinicSettingsField = Exclude<keyof ClinicSettingsErrors, 'schedule'>;
+
+/** Field messages of the settings PUT, as `UpdateClinicSettingsService` writes them. */
+const SERVER_FIELD_ERRORS: Readonly<Record<string, ClinicSettingsField>> = {
+  'El nombre de la clínica es obligatorio.': 'name',
+  'El nombre de la clínica no puede superar 150 caracteres.': 'name',
+  'El nombre corto de la clínica es obligatorio.': 'shortName',
+  'El nombre corto no puede superar 60 caracteres.': 'shortName',
+  'La dirección no puede superar 255 caracteres.': 'address',
+  'El teléfono no puede superar 20 caracteres.': 'phone',
+  'El WhatsApp no puede superar 20 caracteres.': 'whatsapp',
+  'El WhatsApp no puede superar 40 caracteres.': 'whatsapp',
+  'Las horas de los recordatorios son obligatorias.': 'reminderTimes',
+  'El logo debe ser una URL https o una ruta del sitio.': 'logoUrl',
+  'El logo no puede superar 500 caracteres.': 'logoUrl',
+  'El logo oscuro no puede superar 500 caracteres.': 'logoDarkUrl',
+  'El color primario debe tener el formato #RRGGBB.': 'primaryColor',
+  'La descripción del sitio no puede superar 300 caracteres.': 'siteDescription',
+  'La política de privacidad no puede superar 20000 caracteres.': 'privacyPolicy',
+};
+
+const LOAD_ERROR = 'No pudimos cargar la configuración de la clínica. Intenta de nuevo.';
+const SAVE_ERROR = 'No pudimos guardar la configuración de la clínica. Intenta de nuevo.';
+const SAVED_NOTICE = 'Guardaste la configuración de la clínica.';
+
+/**
+ * «Configuración de la clínica» (S8): the auxiliary edits the public profile of its own
+ * clinic. The page loads `GET /api/v1/clinic/settings`, validates with the rules of the
+ * form and stores with `PUT /api/v1/clinic/settings`; a rejected value shows on its field
+ * and nothing is claimed as saved.
+ */
+@Component({
+  selector: 'app-clinic-settings-page',
+  imports: [ClinicSettingsForm, BigButton, AlertMessage],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'flex flex-col gap-6' },
+  template: `
+    <div class="page-header flex flex-col gap-2">
+      <h1 class="page-title">Configuración de la clínica</h1>
+      <p class="page-subtitle text-pretty">
+        Los datos con los que tus pacientes encuentran la clínica y agendan en el sitio público.
+      </p>
+      @if (identityLine(); as line) {
+        <p class="text-sm text-muted-foreground text-pretty">{{ line }}</p>
+      }
+    </div>
+
+    @if (loading()) {
+      <p role="status" aria-live="polite" class="text-sm text-muted-foreground">
+        Cargando la configuración…
+      </p>
+    } @else if (loadError(); as message) {
+      <div class="card flex flex-col gap-4">
+        <p appAlertMessage>{{ message }}</p>
+        <div>
+          <button type="button" appBigButton variant="outline" size="md" (click)="load()">
+            Reintentar
+          </button>
+        </div>
+      </div>
+    } @else {
+      <app-clinic-settings-form
+        [value]="form()"
+        [errors]="errors()"
+        [saving]="saving()"
+        [dirty]="dirty()"
+        [notice]="notice()"
+        [submitError]="submitError()"
+        (valueChange)="onEdit($event)"
+        (submitForm)="save()"
+      />
+    }
+  `,
+})
+export class ClinicSettingsPage implements OnInit {
+  private readonly api = inject(ClinicApi);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  protected readonly loading = signal(true);
+  protected readonly loadError = signal<string | null>(null);
+  protected readonly saving = signal(false);
+  protected readonly notice = signal<string | null>(null);
+  protected readonly submitError = signal<string | null>(null);
+  protected readonly errors = signal<ClinicSettingsErrors>({});
+  protected readonly form = signal<ClinicSettingsFormValue>(emptyClinicSettingsForm());
+  private readonly settings = signal<ClinicSettingsDto | null>(null);
+  private readonly savedSnapshot = signal('');
+
+  protected readonly dirty = computed(() => clinicSettingsSnapshot(this.form()) !== this.savedSnapshot());
+
+  /** The facts the auxiliary cannot change here, named so the screen never hides them. */
+  protected readonly identityLine = computed(() => {
+    const settings = this.settings();
+    if (!settings) return null;
+    return `Identificador público: ${settings.slug} · Zona horaria: ${settings.timeZone} (${settings.countryCode})`;
+  });
+
+  async ngOnInit(): Promise<void> {
+    await this.load();
+  }
+
+  protected async load(): Promise<void> {
+    this.loading.set(true);
+    this.loadError.set(null);
+    try {
+      this.apply(await this.api.clinicSettings());
+    } catch {
+      this.loadError.set(LOAD_ERROR);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected onEdit(value: ClinicSettingsFormValue): void {
+    this.form.set(value);
+    this.notice.set(null);
+    this.submitError.set(null);
+    // Editing a field is the answer to its error; the next save validates everything again.
+    if (Object.keys(this.errors()).length > 0) this.errors.set({});
+  }
+
+  protected async save(): Promise<void> {
+    const settings = this.settings();
+    if (this.saving() || !settings) return;
+    this.notice.set(null);
+    this.submitError.set(null);
+
+    const errors = validateClinicSettings(this.form());
+    this.errors.set(errors);
+    if (Object.keys(errors).length > 0) {
+      this.focusFirstInvalid();
+      return;
+    }
+
+    this.saving.set(true);
+    try {
+      const saved = await this.api.saveClinicSettings(formToClinicSettingsPayload(this.form(), settings));
+      this.apply(saved);
+      this.notice.set(SAVED_NOTICE);
+    } catch (caught) {
+      const error = caught instanceof ApiError ? caught : null;
+      const field = error?.status === 400 ? SERVER_FIELD_ERRORS[error.message] : undefined;
+      if (error && field) {
+        const fieldErrors: ClinicSettingsErrors = {};
+        fieldErrors[field] = error.message;
+        this.errors.set(fieldErrors);
+        this.focusFirstInvalid();
+      } else {
+        this.submitError.set(error ? error.message : SAVE_ERROR);
+      }
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private apply(settings: ClinicSettingsDto): void {
+    const form = clinicSettingsToForm(settings);
+    this.settings.set(settings);
+    this.form.set(form);
+    this.savedSnapshot.set(clinicSettingsSnapshot(form));
+    this.errors.set({});
+  }
+
+  private focusFirstInvalid(): void {
+    setTimeout(() => {
+      this.host.nativeElement
+        .querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]')
+        ?.focus();
+    });
+  }
+}

@@ -6,6 +6,7 @@ export type StaffSectionId =
   | 'reportes'
   | 'procedimientos'
   | 'personal'
+  | 'configuracion'
   | 'mi-perfil';
 
 export interface StaffSection {
@@ -27,6 +28,14 @@ export const STAFF_SECTIONS: readonly StaffSection[] = [
     roles: ['Auxiliar administrativa'],
   },
   { id: 'personal', href: '/panel/personal', label: 'Personal', roles: ['Auxiliar administrativa'] },
+  // S8: the clinic's own screen belongs to the auxiliary and lives in her menu, not
+  // only at its URL; the route reads its roles from here so the rule has one home.
+  {
+    id: 'configuracion',
+    href: '/panel/configuracion',
+    label: 'Configuración de la clínica',
+    roles: ['Auxiliar administrativa'],
+  },
   { id: 'mi-perfil', href: '/panel/mi-perfil', label: 'Mi perfil', roles: ['Odontóloga'] },
 ];
 

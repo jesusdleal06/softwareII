@@ -52,6 +52,14 @@ export const STAFF_ROUTES: Routes = [
         loadComponent: () => import('./pages/admin-staff-page').then((m) => m.AdminStaffPage),
       },
       {
+        path: 'configuracion',
+        title: 'Configuración de la clínica · AgendaPro',
+        canActivate: [roleGuard],
+        data: { [ROUTE_ROLES_KEY]: sectionRoles('configuracion') },
+        loadComponent: () =>
+          import('./pages/clinic-settings-page').then((m) => m.ClinicSettingsPage),
+      },
+      {
         path: 'mi-perfil',
         canActivate: [roleGuard],
         data: { [ROUTE_ROLES_KEY]: sectionRoles('mi-perfil') },

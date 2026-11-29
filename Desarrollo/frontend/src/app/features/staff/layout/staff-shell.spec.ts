@@ -15,6 +15,7 @@ import '../pages/agenda-page';
 import '../pages/my-agenda-page';
 import '../pages/reports-page';
 import '../pages/login-page';
+import '../pages/clinic-settings-page';
 
 const NOW = new Date(2026, 9, 14, 9, 10);
 
@@ -48,13 +49,34 @@ describe('StaffShell', () => {
     const header = el.querySelector('header') as HTMLElement;
     expect(text(header)).toContain('Ana María Rueda');
     expect(text(header)).toContain('Auxiliar administrativa');
-    expect(navLabels(el)).toEqual(['Agenda', 'Reportes', 'Procedimientos', 'Personal']);
+    expect(navLabels(el)).toEqual([
+      'Agenda',
+      'Reportes',
+      'Procedimientos',
+      'Personal',
+      'Configuración de la clínica',
+    ]);
     const active = el.querySelector('nav a[aria-current="page"]');
     expect(active?.getAttribute('href')).toBe('/panel/agenda');
     // No clinic loaded here: the link and the mark are the neutral brand of the app.
     expect(el.querySelector('header a[aria-label="AgendaPro, ir al inicio"]')?.getAttribute('href')).toBe(
       '/panel/agenda',
     );
+  });
+
+  // S8: the auxiliary reaches her own screen from the menu, not only by URL.
+  it('S8: opens «Configuración de la clínica» from the panel menu', async () => {
+    const el = await open(ASSISTANT_SESSION, '/panel/agenda');
+    const link = Array.from(
+      el.querySelectorAll('nav[aria-label="Secciones del panel"] a'),
+    ).find((a) => text(a) === 'Configuración de la clínica') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/panel/configuracion');
+
+    link.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/panel/configuracion');
+    expect(el.querySelector('app-clinic-settings-page')).not.toBeNull();
   });
 
   it('shows "Mi agenda" and "Mi perfil" to the dentist, with her initials', async () => {
@@ -91,6 +113,37 @@ describe('StaffShell', () => {
     expect(skip).not.toBeNull();
     expect(text(skip)).toBe('Saltar al contenido');
     expect(el.querySelector('main#contenido')).not.toBeNull();
+  });
+
+  // CP-RNF01-02: measured in Chromium 360×640 the five-section mobile bar was 471px wide
+  // (474px in Firefox) and pushed the whole page sideways. jsdom has no layout, so this
+  // pins the structural contract that keeps it inside the viewport: the bar may break into
+  // rows, every item is sized from its own label and no label is truncated.
+  it('CP-RNF01-02: el menú móvil reparte las cinco secciones sin desbordar a 360 px', async () => {
+    const el = await open(ASSISTANT_SESSION, '/panel/agenda');
+    const nav = el.querySelector('nav[aria-label="Secciones del panel (móvil)"]') as HTMLElement;
+    expect(nav).not.toBeNull();
+    // Rows may break before an item is squeezed below its label.
+    expect(nav.className).toContain('flex-wrap');
+
+    const links = Array.from(nav.querySelectorAll('a')) as HTMLAnchorElement[];
+    expect(links.map((a) => text(a))).toEqual([
+      'Agenda',
+      'Reportes',
+      'Procedimientos',
+      'Personal',
+      'Configuración de la clínica',
+    ]);
+    for (const link of links) {
+      // `flex: 1 1 0%` breaks on a zero base width and then keeps every item at its
+      // min-content width, which is the 471px row. A content-sized base lets the bar wrap.
+      expect(link.className).toContain('basis-auto');
+      expect(link.className).not.toContain('flex-1');
+      // The fix may never hide the entry «Configuración de la clínica» (S8) nor shrink
+      // the touch target of the other ones.
+      expect(link.className).not.toContain('truncate');
+      expect(link.className).toContain('min-h-12');
+    }
   });
 
   it('keeps the header shrinkable on narrow phones: the brand yields, the controls never do', async () => {
