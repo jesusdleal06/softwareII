@@ -324,4 +324,11 @@ describe('PlatformClinicsPage', () => {
 
     expect(text(row(fixture, 'villadent'))).toContain('Centro Odontológico Villadent');
   });
+  it('S8: keeps the screen away from the edge of the window', async () => {
+    const fixture = await open();
+
+    const host = el(fixture);
+    expect(host.className).toContain('px-4');
+    expect(host.className).toContain('lg:px-8');
+  });
 });

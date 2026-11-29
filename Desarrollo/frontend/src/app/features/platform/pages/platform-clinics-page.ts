@@ -29,7 +29,9 @@ const DOMAIN_SAVED = 'Guardamos el dominio propio de la clínica.';
   selector: 'app-platform-clinics-page',
   imports: [ClinicCreateForm, ClinicWhatsAppForm, TextField, BigButton, AlertMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex flex-col gap-6' },
+  // Horizontal padding of its own: the platform screens live outside the staff shell, so
+  // nothing else separates them from the edge of the window (S8).
+  host: { class: 'flex flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8' },
   template: `
     <div class="page-header flex flex-col gap-2">
       <h1 class="page-title">Clínicas de la plataforma</h1>
