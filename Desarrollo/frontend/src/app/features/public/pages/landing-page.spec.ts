@@ -386,6 +386,18 @@ describe('LandingPage', () => {
     expect(el.querySelector(`aside a[href="${waUrl}"]`)).toBeNull();
     expect(el.querySelector(`footer a[href="${waUrl}"]`)).not.toBeNull();
   });
+
+  /**
+   * The page publishes the contact data of the clinic it serves: a phone that is not the
+   * WhatsApp number reaches the public site through the footer, and no other contact
+   * block of the page duplicates it.
+   */
+  it('publishes the clinic phone in the footer when it differs from its WhatsApp number', async () => {
+    await render({ clinic: { ...VILLADENT, phone: '+57 607 5550000' } });
+    const footer = el.querySelector('footer') as HTMLElement;
+    expect(text(footer)).toContain('Teléfono +57 607 5550000');
+    expect(text(footer)).toContain('WhatsApp +57 314 4223133');
+  });
   it('omits the team section when no dentists are available', async () => {
     await render({ dentists: [] });
     expect(el.querySelector('[aria-labelledby="equipo"]')).toBeNull();

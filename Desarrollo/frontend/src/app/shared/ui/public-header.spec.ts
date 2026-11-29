@@ -14,6 +14,8 @@ const DENTAL_B: ClinicConfig = {
   name: 'Clínica Dental B',
   shortName: 'Dental B',
   address: 'Calle 5 #1-2, Cúcuta, Norte de Santander, Colombia',
+  // A landline of its own, so its phone is not the WhatsApp number.
+  phone: '+57 607 5550000',
   whatsapp: '+57 300 1112233',
   // Its own opening hours: Monday to Saturday, one continuous morning.
   schedule: [1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
@@ -30,6 +32,17 @@ describe('PublicFooter', () => {
     const fixture = TestBed.createComponent(PublicFooter);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
+  }
+
+  /** Lines of the contact group: the first list of the footer, before the opening hours. */
+  function contactLines(footer: HTMLElement): string[] {
+    const contact = footer.querySelector('ul') as HTMLElement;
+    return Array.from(contact.querySelectorAll('li')).map((line) => text(line));
+  }
+
+  /** How many times `value` appears in the whole footer. */
+  function occurrences(footer: HTMLElement, value: string): number {
+    return text(footer).split(value).length - 1;
   }
 
   it('shows the contact data of the loaded clinic', () => {
@@ -53,6 +66,44 @@ describe('PublicFooter', () => {
     expect(footer.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('https://wa.me/573001112233');
     expect(text(footer)).not.toContain('Villadent');
     expect(text(footer)).not.toContain('573144223133');
+  });
+
+  /**
+   * The clinic settings screen promises «La dirección y los teléfonos que publicamos en el
+   * sitio», so a phone that is not the WhatsApp number has to reach the public site. It
+   * used to publish no phone at all.
+   */
+  it('publishes the clinic phone next to the contact data when it differs from WhatsApp', () => {
+    const footer = render(DENTAL_B);
+    expect(contactLines(footer)).toEqual([
+      'WhatsApp +57 300 1112233',
+      'Teléfono +57 607 5550000',
+      'Calle 5 #1-2, Cúcuta, Norte de Santander, Colombia',
+    ]);
+  });
+
+  it('prints the phone once when it is the WhatsApp number already printed', () => {
+    // VILLADENT publishes the same number as phone and as WhatsApp.
+    const footer = render();
+    expect(occurrences(footer, '+57 314 4223133')).toBe(1);
+    expect(text(footer)).not.toContain('Teléfono');
+    expect(contactLines(footer)).toEqual([
+      'WhatsApp +57 314 4223133',
+      'Cra. 10 #21-14, Villa Del Rosario, Norte de Santander, Colombia',
+    ]);
+  });
+
+  it('compares the two numbers by their digits, not by their punctuation', () => {
+    // The same number written without spaces or dashes is still the same number.
+    const footer = render({ ...VILLADENT, phone: '+573144223133' });
+    expect(text(footer)).not.toContain('Teléfono');
+    expect(occurrences(footer, '314')).toBe(1);
+  });
+
+  it('prints no phone line when the clinic has no phone', () => {
+    const footer = render({ ...VILLADENT, phone: '' });
+    expect(text(footer)).not.toContain('Teléfono');
+    expect(text(footer)).toContain('WhatsApp +57 314 4223133');
   });
 
   it('renders the opening hours of whichever clinic the host loaded, not a fixed list', () => {

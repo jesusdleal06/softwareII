@@ -6,6 +6,11 @@ import { scheduleLines, whatsappLink } from '../../core/config/clinic';
 import { Logo } from './logo';
 import { ThemeToggle } from './theme-toggle';
 
+/** Digits of a phone number, so the same number written two ways is still one number. */
+function digitsOnly(value: string): string {
+  return value.replace(/\D/g, '');
+}
+
 @Component({
   selector: 'header[appPublicHeader]',
   imports: [Logo, LucideLockKeyhole, RouterLink, RouterLinkActive, ThemeToggle],
@@ -67,6 +72,10 @@ export class PublicHeader {}
                 WhatsApp {{ whatsappNumber() }}
               </a>
             </li>
+            <!-- The phone the clinic publishes, unless it is the WhatsApp number above. -->
+            @if (phone()) {
+              <li>Teléfono {{ phone() }}</li>
+            }
             <li>{{ clinic()?.address }}</li>
           </ul>
         </div>
@@ -86,6 +95,16 @@ export class PublicFooter {
   /** Contact data of the clinic this host serves (S1), never a hardcoded one. */
   protected readonly clinic = inject(ClinicConfigService).clinic;
   protected readonly whatsappNumber = computed(() => this.clinic()?.whatsapp ?? '');
+  /**
+   * Phone the footer publishes, next to the contact data it already prints. Empty when the
+   * clinic has none, and when it is the WhatsApp number already printed above it: the same
+   * number is never printed twice, and the two are compared by their digits.
+   */
+  protected readonly phone = computed(() => {
+    const phone = (this.clinic()?.phone ?? '').trim();
+    if (!phone) return '';
+    return digitsOnly(phone) === digitsOnly(this.whatsappNumber()) ? '' : phone;
+  });
   /** Opening hours of this clinic as the loaded schedule prints them (S2), never a bundled list. */
   protected readonly openingHours = computed(() => scheduleLines(this.clinic()));
   /** No number, no link: the footer never points `wa.me` at nothing while loading. */
