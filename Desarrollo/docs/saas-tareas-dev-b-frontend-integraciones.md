@@ -74,6 +74,25 @@ Si una tarea necesita un archivo fuera de sus superficies, no lo edites: pide el
 | P5 | Decidir si el reporte lleva color por clínica. §5.7 solo pide `clinicName` y `logoUrl`, y la plantilla tiene los colores de Villadent incrustados en `:16-33`: si no se decide, la segunda clínica sale con la marca de Villadent | B5 |
 | P6 | `@TenantId` en `UserJpaEntity` y quitar el `unique = true` de `correo`; más un test que falle si una entidad con `id_clinica` no lo tiene | nada de B, es deuda de A6 |
 
+**Cómo se resolvieron P1 a P5 sin bloquear el carril de B** (son decisiones de implementación, no cambios de requisito, y quedan en el registro de la funcionalidad):
+
+- **P1**: se usa el contrato que ya existe, `GetClinicWhatsAppCredentialsUseCase.forClinic(...)`, en vez de inventar un puerto. La plantilla y el idioma sí están por clínica en el backend actual, así que el emisor los lee de ahí.
+- **P2**: el cliente de plataforma se escribió contra los `record` de la API y sus pruebas de contrato; las pruebas de backend de esos dos endpoints siguen faltando del lado de A.
+- **P3**: el webhook cuelga de `/api/v1/public/whatsapp/webhook`, prefijo que `SecurityConfig` ya permite, así que ese archivo no se tocó.
+- **P4**: `app.manage-link-base` se deja como está. El enlace de gestión sigue siendo de un solo host y CP-RF14-14 no lo ejercita; queda anotado abajo como P12.
+- **P5**: el reporte no lleva color; §5.7 solo pide `clinicName` y `logoUrl`.
+
+### Peticiones que quedan abiertas al cerrar (aparecieron implementando y verificando)
+
+| # | Qué se necesita | Dónde duele |
+|---|---|---|
+| P7 | La clínica 1 de la semilla guarda `logo_url` relativa (`/brand/villadent-logo.png`), así que su reporte PDF usa el logo neutro de respaldo. La semilla o la pantalla de A deben guardar una URL absoluta (Cloudinary) para que el logo propio salga | B5, cosmético |
+| P8 | Un dominio propio cuyo primer rótulo no sea el slug devuelve 404: el interceptor manda `X-Clinic-Slug` y el backend lo prefiere sobre `Host` en `TenantResolutionFilter`. Hace falta una regla: o el frontend manda la cabecera solo en subdominios de plataforma, o el backend prefiere `Host` | B9, funcional |
+| P9 | `TenantResolutionFilter` no exime `/api/v1/public/whatsapp/webhook`: hoy responde 200 solo porque existe una clínica por defecto. Si esa configuración falta o apunta a una clínica inactiva, Meta recibe 404 en cada entrega | B8, funcional |
+| P10 | `app.cors.allowed-origin` nombra solo `localhost` y `127.0.0.1`. En producción tiene que incluir el dominio de plataforma y los dominios propios, o ningún host de clínica podrá agendar. En la pila de E2E se resolvió con un patrón en `Desarrollo/e2e/docker-compose.yml` | B12, despliegue |
+| P11 | `Schedule.validate` sigue con los horarios de Villadent incrustados en el mensaje de error | B4, mensaje al usuario |
+| P12 | El enlace de gestión de cita sigue saliendo de un solo host (`app.manage-link-base`), así que el recordatorio de la clínica B apunta al host de A cuando esa variable existe | B6/B12, pendiente de decisión |
+
 ## 4. Tareas, en orden de ejecución
 
 ### Ola 1 — base multi-clínica del frontend (secuencial, mismo carril)
