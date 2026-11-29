@@ -97,6 +97,25 @@ describe('ClinicConfigService', () => {
     expect(CLINIC_NOT_FOUND_MESSAGE).toBe('Clínica no encontrada.');
   });
 
+  // S8: a platform host has no clinic by design, so its 404 means «platform», never
+  // «Clínica no encontrada.», and the site does not even ask for a clinic there.
+  it('S8: on the platform host there is no clinic to load and the 404 is not «no encontrada»', async () => {
+    const { clinic, http } = setup('admin.localhost');
+    await expect(clinic.load()).resolves.toBeNull();
+    http.expectNone('/api/v1/public/clinic');
+    expect(clinic.status()).toBe('platform');
+    expect(clinic.clinic()).toBeNull();
+    http.verify();
+  });
+
+  it('keeps asking the API for the clinic on a clinic host', async () => {
+    const { clinic, http } = setup('villadent.localhost');
+    const pending = clinic.load();
+    http.expectOne('/api/v1/public/clinic').flush(CONFIG);
+    await expect(pending).resolves.toEqual(CONFIG);
+    expect(clinic.status()).toBe('ready');
+  });
+
   it('reports error, and never rejects, when the request fails with something else', async () => {
     const { clinic, http } = setup();
     const pending = clinic.load();

@@ -14,7 +14,9 @@ export const CLINIC_NOT_FOUND_PATH = 'clinica-no-encontrada';
  * awaited the load, so the status is final when this runs.
  *
  * Only `notFound` redirects: when the API answered another error the site stays
- * usable, and the not-found page itself is always allowed so the redirect cannot loop.
+ * usable, the not-found page itself is always allowed so the redirect cannot loop, and
+ * the platform host (`platform`) is not a clinic site at all: its panel and its login are
+ * the screens to reach there (S8).
  */
 export const clinicAvailabilityGuard: CanActivateChildFn = (child: ActivatedRouteSnapshot) => {
   if (inject(ClinicConfigService).status() !== 'notFound') {

@@ -1,9 +1,15 @@
+import { computed, Provider, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../../app.routes';
 import { ClinicApi } from '../../../core/api/clinic-api';
 import { ClinicSettingsDto } from '../../../core/api/api.types';
+import {
+  ClinicConfig,
+  ClinicConfigService,
+  ClinicStatus,
+} from '../../../core/clinic/clinic-config.service';
 import { Session } from '../../../core/models';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { CLOCK } from '../../../core/services/tokens';
@@ -55,7 +61,27 @@ const APPOINTMENTS = [
 describe('staff pages', () => {
   let harness: RouterTestingHarness;
 
-  async function open(url: string, session?: Session): Promise<HTMLElement> {
+  /**
+   * The platform host (S8): the app initializer finds no clinic because there is none,
+   * and the screens of the panel are the site there.
+   */
+  const PLATFORM_HOST: Provider[] = [
+    {
+      provide: ClinicConfigService,
+      useValue: {
+        clinic: signal<ClinicConfig | null>(null).asReadonly(),
+        status: signal<ClinicStatus>('platform').asReadonly(),
+        slug: computed(() => null),
+        load: async () => null,
+      },
+    },
+  ];
+
+  async function open(
+    url: string,
+    session?: Session,
+    extraProviders: Provider[] = [],
+  ): Promise<HTMLElement> {
     const store = createFakeStore({ now: NOW, session: session ?? null, appointments: APPOINTMENTS.map((a) => ({ ...a })) });
     TestBed.configureTestingModule({
       providers: [
@@ -63,6 +89,7 @@ describe('staff pages', () => {
         { provide: CLOCK, useValue: () => new Date(NOW) },
         provideFakeStore(store),
         provideFakeClinicConfig(),
+        ...extraProviders,
         { provide: ClinicApi, useValue: CLINIC_API },
       ],
     });
@@ -92,6 +119,18 @@ describe('staff pages', () => {
   it('S10: shows no closed-session notice on a plain visit to the login', async () => {
     const el = await open('/ingreso');
     expect(el.querySelector('[role="status"]')).toBeNull();
+  });
+
+  // S8: a platform host has no clinic, so the login keeps the product chrome only. The
+  // clinic footer would print the contact and the opening hours of a clinic that does
+  // not exist there (and a WhatsApp link to nowhere).
+  it('S8: opens the login on the platform host without the clinic footer', async () => {
+    const el = await open('/ingreso', undefined, PLATFORM_HOST);
+    expect(text(el)).toContain('Ingreso del personal');
+    expect(el.querySelector('#login-email')).not.toBeNull();
+    expect(el.querySelector('#login-password')).not.toBeNull();
+    expect(el.querySelector('header')).not.toBeNull();
+    expect(el.querySelector('footer')).toBeNull();
   });
 
   it('explains the denied route and links to the role screen', async () => {

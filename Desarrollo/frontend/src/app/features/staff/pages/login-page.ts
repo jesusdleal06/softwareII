@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { ClinicConfigService } from '../../../core/clinic/clinic-config.service';
 import {
   SESSION_CLOSED_BY_CLINIC,
   SESSION_CLOSED_PARAM,
@@ -29,11 +30,22 @@ export const SESSION_CLOSED_MESSAGE = 'Cerramos tu sesión porque pertenece a ot
         </div>
       </div>
     </main>
-    <footer appPublicFooter></footer>
+    <!-- The footer is the contact card of one clinic, and the platform host has none: it
+         would print an empty WhatsApp link and empty opening hours (S8). -->
+    @if (!platformHost()) {
+      <footer appPublicFooter></footer>
+    }
   `,
 })
 export class LoginPage {
   private readonly route = inject(ActivatedRoute);
+  private readonly clinicStatus = inject(ClinicConfigService).status;
+
+  /**
+   * Host of the platform panel (S8). The platform administrator is the only user who
+   * signs in there, so the screen keeps the product chrome and drops the clinic one.
+   */
+  protected readonly platformHost = computed(() => this.clinicStatus() === 'platform');
 
   /**
    * Drop of a session the backend rejected because of the clinic (S10). The store

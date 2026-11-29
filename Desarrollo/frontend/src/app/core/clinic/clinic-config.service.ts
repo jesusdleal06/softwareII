@@ -5,9 +5,13 @@ import { firstValueFrom } from 'rxjs';
 import { toApiError } from '../api/api-error';
 import { Clinic } from '../models';
 import { clinicSlugFromHostname } from './clinic-slug';
+import { isPlatformHost } from './platform-host';
 
-/** State of the clinic configuration every screen depends on. */
-export type ClinicStatus = 'loading' | 'ready' | 'notFound' | 'error';
+/**
+ * State of the clinic configuration every screen depends on. `platform` is the host of
+ * the platform panel: it has no clinic by design, so there is nothing to load there (S8).
+ */
+export type ClinicStatus = 'loading' | 'ready' | 'notFound' | 'error' | 'platform';
 
 /** Exact message of the not-found page (S1: «Clínica no encontrada.»). */
 export const CLINIC_NOT_FOUND_MESSAGE = 'Clínica no encontrada.';
@@ -60,6 +64,13 @@ export class ClinicConfigService {
   readonly clinic = this.config.asReadonly();
   /** Clinic requested by `location.hostname`; `null` on a bare host or an IP. */
   readonly slug = computed(() => clinicSlugFromHostname(this.document.location?.hostname ?? ''));
+  /**
+   * Host of the platform panel (S8): no clinic exists there, so its 404 is not
+   * «Clínica no encontrada.» and there is nothing to request.
+   */
+  private readonly platformHost = computed(() =>
+    isPlatformHost(this.document.location?.hostname ?? ''),
+  );
 
   /**
    * Loads the clinic once and shares the result with every caller.
@@ -72,6 +83,13 @@ export class ClinicConfigService {
   }
 
   private async fetch(): Promise<ClinicConfig | null> {
+    if (this.platformHost()) {
+      // The platform host has no clinic by design: the API answers 404 clinic_not_found
+      // there on purpose, and asking would only turn that answer into a false
+      // «Clínica no encontrada.» on the panel and on the login.
+      this.state.set('platform');
+      return null;
+    }
     try {
       const config = await firstValueFrom(this.http.get<ClinicConfig>('/api/v1/public/clinic'));
       this.config.set(config);

@@ -28,6 +28,15 @@ describe('clinicAvailabilityGuard', () => {
     expect(TestBed.inject(Router).serializeUrl(result as UrlTree)).toBe(`/${CLINIC_NOT_FOUND_PATH}`);
   });
 
+  // S8: the platform host names no clinic, and its screens are the site there.
+  it('S8: lets the platform screens through on the platform host', () => {
+    expect(run('platform', 'plataforma')).toBe(true);
+  });
+
+  it('S8: lets the login through on the platform host, where the platform user signs in', () => {
+    expect(run('platform', 'ingreso')).toBe(true);
+  });
+
   it('allows the not-found page itself so the redirect cannot loop', () => {
     expect(run('notFound', CLINIC_NOT_FOUND_PATH)).toBe(true);
   });

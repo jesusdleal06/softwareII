@@ -70,6 +70,24 @@ describe('clinicSlugInterceptor', () => {
     other.flush({});
   });
 
+  // S8: the API gives an explicit slug precedence over Host and never falls back from it,
+  // so «admin» on the platform host answers 404 clinic_not_found for login and for every
+  // clinic call. The platform host must send no slug at all.
+  it('S8: sends no clinic slug on the platform host', () => {
+    const { client, backend } = setup('admin.localhost');
+    client.get('/api/v1/public/clinic').subscribe();
+    client.post('/api/v1/auth/login', {}).subscribe();
+
+    const clinic = backend.expectOne('/api/v1/public/clinic');
+    expect(clinic.request.headers.has('X-Clinic-Slug')).toBe(false);
+    clinic.flush({});
+
+    const login = backend.expectOne('/api/v1/auth/login');
+    expect(login.request.headers.has('X-Clinic-Slug')).toBe(false);
+    login.flush({});
+    backend.verify();
+  });
+
   it('sends no header when the host does not name a clinic', () => {
     const { client, backend } = setup('localhost');
     client.get('/api/v1/public/clinic').subscribe();

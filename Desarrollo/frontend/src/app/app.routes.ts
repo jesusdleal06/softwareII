@@ -13,8 +13,10 @@ export const routes: Routes = [
     children: [
       ...PUBLIC_ROUTES,
       ...STAFF_ROUTES,
-      // S8: the platform screens are outside the staff shell but inside this one, so a
-      // host that names no clinic can never render them.
+      // S8: the platform screens are outside the staff shell but inside this one, so a host
+      // whose clinic the API does not know can never render them. The platform host is the
+      // exception: it names no clinic by design, and its panel and login are the site there
+      // (`clinicAvailabilityGuard` lets a `platform` host through).
       ...PLATFORM_ROUTES,
       {
         path: CLINIC_NOT_FOUND_PATH,
