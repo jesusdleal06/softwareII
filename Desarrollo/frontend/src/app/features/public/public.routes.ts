@@ -4,17 +4,17 @@ export const PUBLIC_ROUTES: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    title: 'Villadent AgendaPro',
+    title: 'AgendaPro',
     loadComponent: () => import('./pages/landing-page').then((m) => m.LandingPage),
   },
   {
     path: 'agendar',
-    title: 'Agendar cita · Villadent AgendaPro',
+    title: 'Agendar cita · AgendaPro',
     loadComponent: () => import('./pages/booking-page').then((m) => m.BookingPage),
   },
   {
     path: 'cita/:token',
-    title: 'Tu cita · Villadent AgendaPro',
+    title: 'Tu cita · AgendaPro',
     loadComponent: () => import('./pages/appointment-page').then((m) => m.AppointmentPage),
   },
 ];

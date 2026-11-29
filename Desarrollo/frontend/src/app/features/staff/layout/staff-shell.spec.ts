@@ -51,7 +51,8 @@ describe('StaffShell', () => {
     expect(navLabels(el)).toEqual(['Agenda', 'Reportes', 'Procedimientos', 'Personal']);
     const active = el.querySelector('nav a[aria-current="page"]');
     expect(active?.getAttribute('href')).toBe('/panel/agenda');
-    expect(el.querySelector('header a[aria-label="Villadent AgendaPro, ir al inicio"]')?.getAttribute('href')).toBe(
+    // No clinic loaded here: the link and the mark are the neutral brand of the app.
+    expect(el.querySelector('header a[aria-label="AgendaPro, ir al inicio"]')?.getAttribute('href')).toBe(
       '/panel/agenda',
     );
   });
@@ -105,7 +106,7 @@ describe('StaffShell', () => {
     expect(actions.className).toContain('shrink-0');
     // The logo keeps its size; the product name is what truncates. Both theme variants
     // carry `shrink-0` themselves now that neither sits on a plate.
-    const logos = Array.from(brand.querySelectorAll('img[src^="brand/villadent-logo"]'));
+    const logos = Array.from(brand.querySelectorAll('img[src^="brand/agendapro-logo"]'));
     expect(logos.map((logo) => logo.className.includes('shrink-0'))).toEqual([true, true]);
     const wordmark = Array.from(brand.querySelectorAll('span.truncate')).map((span) => text(span));
     expect(wordmark).toEqual(['AgendaPro']);

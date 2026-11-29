@@ -5,17 +5,17 @@ import { sectionRoles } from './staff-sections';
 export const STAFF_ROUTES: Routes = [
   {
     path: 'ingreso',
-    title: 'Ingreso del personal · Villadent AgendaPro',
+    title: 'Ingreso del personal · AgendaPro',
     loadComponent: () => import('./pages/login-page').then((m) => m.LoginPage),
   },
   {
     path: 'acceso-denegado',
-    title: 'Acceso denegado · Villadent AgendaPro',
+    title: 'Acceso denegado · AgendaPro',
     loadComponent: () => import('./pages/access-denied-page').then((m) => m.AccessDeniedPage),
   },
   {
     path: 'panel',
-    title: 'Panel del personal · Villadent AgendaPro',
+    title: 'Panel del personal · AgendaPro',
     canActivate: [authGuard],
     loadComponent: () => import('./layout/staff-shell').then((m) => m.StaffShell),
     children: [

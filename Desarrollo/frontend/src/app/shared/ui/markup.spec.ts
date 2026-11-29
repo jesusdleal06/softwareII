@@ -47,10 +47,13 @@ describe('shared ui markup', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('renders the public header with logo and staff link', () => {
+  it('renders the public header with the clinic logo and staff link', () => {
     const header = render().querySelector('header') as HTMLElement;
     expect(header.querySelector('a[aria-label="Villadent AgendaPro, ir al inicio"]')?.getAttribute('href')).toBe('/');
-    expect(header.querySelector('a[aria-label="Villadent AgendaPro, ir al inicio"] img')?.getAttribute('src')).toBe('brand/villadent-logo.png');
+    // The clinic of the host carries its own logo (S7), uploaded to Cloudinary.
+    expect(header.querySelector('a[aria-label="Villadent AgendaPro, ir al inicio"] img')?.getAttribute('src')).toBe(
+      'https://res.cloudinary.com/agendapro/villadent.png',
+    );
     expect(text(header)).toContain('AgendaPro');
     const staff = header.querySelector<HTMLAnchorElement>('a[href="/ingreso"]');
     expect(staff?.getAttribute('href')).toBe('/ingreso');

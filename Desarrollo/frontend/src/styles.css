@@ -188,8 +188,13 @@
    * primary button is the ink fill with the ground as its label.
    * Measured: label on the fill 17.93:1; as text on the ground 17.93:1; on its own
    * `/10` badge tint over the card 13.32:1.
+   *
+   * S7: the clinic feeds `--clinic-primary` at runtime (written on `:root` by
+   * `core/clinic/clinic-branding.ts`, and only when `branding.primaryColor` clears WCAG
+   * AA against white). With no clinic colour, or one that misses it, this oklch ink is
+   * the value the browser paints — the measured pairs above still hold.
    */
-  --primary: oklch(0.2046 0 0);
+  --primary: var(--clinic-primary, oklch(0.2046 0 0));
   --primary-foreground: oklch(1 0 0);
   /*
    * The quiet fill is the ground again (`--p-bg`), so a control or a secondary button
@@ -349,6 +354,8 @@
    * the primary button flips to a white fill with the dark ground as its label.
    * Measured: label on the fill 17.93:1; as text on the ground 17.93:1; on its own `/20`
    * badge tint over the card 8.09:1.
+   * S7 measures the clinic colour against white only, so it never feeds the dark palette:
+   * this token stays the palette value, with no `--clinic-primary` in it.
    */
   --primary: oklch(1 0 0);
   --primary-foreground: oklch(0.2046 0 0);

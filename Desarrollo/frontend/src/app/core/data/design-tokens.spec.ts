@@ -62,12 +62,39 @@ function block(selector: string): Record<string, string> {
   return tokens;
 }
 
+/** `var(--name)` and `var(--name, fallback)`: the one indirection a token may carry. */
+const VAR_REFERENCE = /^var\(\s*(--[a-z0-9-]+)\s*(?:,\s*([\s\S]+))?\)$/;
+
+/**
+ * Follows a `var()` reference to the value the browser paints, so a token fed by a
+ * runtime property still measures the palette value it falls back to (S7):
+ * `--primary: var(--clinic-primary, oklch(…))` is measured as that oklch colour.
+ */
+function resolveToken(tokens: Record<string, string>, value: string): string {
+  let current = value.trim();
+  for (let depth = 0; depth <= 8; depth += 1) {
+    const reference = VAR_REFERENCE.exec(current);
+    if (!reference) return current;
+    const next = tokens[reference[1]] ?? reference[2];
+    if (next === undefined) {
+      throw new Error(`token ${reference[1]} is not defined and carries no fallback`);
+    }
+    current = next.trim();
+  }
+  throw new Error(`token reference chain does not terminate: ${value}`);
+}
+
 const light = block(':root');
 const dark = block('.dark');
 
-function rgb(tokens: Record<string, string>, name: string): Srgb {
+function colour(tokens: Record<string, string>, name: string): string {
   const value = tokens[name.startsWith('--') ? name : `--${name}`];
   if (!value) throw new Error(`token ${name} is not defined`);
+  return resolveToken(tokens, value);
+}
+
+function rgb(tokens: Record<string, string>, name: string): Srgb {
+  const value = colour(tokens, name);
   const parsed = parseOklch(value);
   if (!parsed) throw new Error(`token ${name} is not an oklch colour: ${value}`);
   return parsed;
@@ -192,8 +219,22 @@ describe('design token contract (WCAG 2.x measured)', () => {
   it('redefines every colour token inside .dark', () => {
     // An incomplete dark block is what let `dark:` utilities resolve to light values.
     // Only colour tokens belong here: lengths such as `--radius` are theme-independent.
-    const missing = themeTokens().filter((name) => light[name] && parseOklch(light[name]) && !dark[name]);
+    const missing = themeTokens().filter(
+      (name) => light[name] && parseOklch(colour(light, name)) && !dark[name],
+    );
     expect(missing).toEqual([]);
+  });
+
+  it('feeds the primary from the clinic colour, with the palette as its fallback (S7)', () => {
+    // `core/clinic/clinic-branding.ts` writes `--clinic-primary` on `:root` when
+    // `branding.primaryColor` clears AA against white; otherwise this fallback paints.
+    expect(colour(light, 'primary')).toMatch(/^oklch\(/);
+    expect(light['--primary']).toBe('var(--clinic-primary, oklch(0.2046 0 0))');
+  });
+
+  it('keeps the dark primary on the palette, because the clinic colour is measured against white (S7)', () => {
+    expect(dark['--primary']).not.toContain('--clinic-primary');
+    expect(colour(dark, 'primary')).toBe('oklch(1 0 0)');
   });
 
   it('pins color-scheme to each theme', () => {
