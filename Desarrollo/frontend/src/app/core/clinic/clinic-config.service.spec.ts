@@ -1,0 +1,123 @@
+import { DOCUMENT } from '@angular/common';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import {
+  CLINIC_NOT_FOUND_MESSAGE,
+  ClinicConfig,
+  ClinicConfigService,
+} from './clinic-config.service';
+
+/** GET /api/v1/public/clinic exactly as the backend answers it (S4). */
+const CONFIG: ClinicConfig = {
+  slug: 'villadent',
+  name: 'Centro Odontológico Villadent',
+  shortName: 'Villadent',
+  address: 'Cra. 10 #21-14, Villa del Rosario, Norte de Santander, Colombia',
+  phone: '+57 314 4223133',
+  whatsapp: '+57 314 4223133',
+  timeZone: 'America/Bogota',
+  countryCode: 'CO',
+  schedule: [
+    { dayOfWeek: 1, shifts: [{ name: 'Mañana', start: '08:00', end: '12:00' }] },
+    { dayOfWeek: 7, shifts: [] },
+  ],
+  branding: {
+    logoUrl: 'https://res.cloudinary.com/agendapro/villadent.png',
+    logoDarkUrl: null,
+    primaryColor: '#0f766e',
+    siteDescription: 'Odontología familiar en Villa del Rosario.',
+  },
+  privacyPolicy: 'Tus datos se usan solo para gestionar la cita.',
+};
+
+function setup(hostname = 'villadent.localhost') {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: DOCUMENT, useValue: { location: { hostname } } },
+    ],
+  });
+  return {
+    clinic: TestBed.inject(ClinicConfigService),
+    http: TestBed.inject(HttpTestingController),
+  };
+}
+
+describe('ClinicConfigService', () => {
+  it('is loading until the clinic configuration arrives', () => {
+    const { clinic } = setup();
+    expect(clinic.status()).toBe('loading');
+    expect(clinic.clinic()).toBeNull();
+  });
+
+  it('loads GET /api/v1/public/clinic and exposes the whole contract', async () => {
+    const { clinic, http } = setup();
+    const pending = clinic.load();
+    const request = http.expectOne('/api/v1/public/clinic');
+    expect(request.request.method).toBe('GET');
+    request.flush(CONFIG);
+
+    await expect(pending).resolves.toEqual(CONFIG);
+    expect(clinic.status()).toBe('ready');
+    expect(clinic.clinic()?.name).toBe('Centro Odontológico Villadent');
+    expect(clinic.clinic()?.schedule[0]).toEqual({
+      dayOfWeek: 1,
+      shifts: [{ name: 'Mañana', start: '08:00', end: '12:00' }],
+    });
+    expect(clinic.clinic()?.branding.primaryColor).toBe('#0f766e');
+    expect(clinic.clinic()?.privacyPolicy).toBe(CONFIG.privacyPolicy);
+    http.verify();
+  });
+
+  it('requests the clinic once and shares the result between callers', async () => {
+    const { clinic, http } = setup();
+    const first = clinic.load();
+    const second = clinic.load();
+    const request = http.expectOne('/api/v1/public/clinic');
+    request.flush(CONFIG);
+
+    await expect(first).resolves.toEqual(CONFIG);
+    await expect(second).resolves.toEqual(CONFIG);
+    http.verify();
+  });
+
+  it('reports notFound on 404 and shows «Clínica no encontrada.»', async () => {
+    const { clinic, http } = setup();
+    const pending = clinic.load();
+    http
+      .expectOne('/api/v1/public/clinic')
+      .flush({ code: 'clinic_not_found' }, { status: 404, statusText: 'Not Found' });
+
+    await expect(pending).resolves.toBeNull();
+    expect(clinic.status()).toBe('notFound');
+    expect(clinic.clinic()).toBeNull();
+    expect(CLINIC_NOT_FOUND_MESSAGE).toBe('Clínica no encontrada.');
+  });
+
+  it('reports error, and never rejects, when the request fails with something else', async () => {
+    const { clinic, http } = setup();
+    const pending = clinic.load();
+    http
+      .expectOne('/api/v1/public/clinic')
+      .flush('boom', { status: 500, statusText: 'Internal Server Error' });
+
+    await expect(pending).resolves.toBeNull();
+    expect(clinic.status()).toBe('error');
+    expect(clinic.clinic()).toBeNull();
+  });
+
+  it('derives the slug from the hostname', () => {
+    expect(setup('villadent.localhost').clinic.slug()).toBe('villadent');
+    expect(setup('odontologia-sonrisas.agendapro.co').clinic.slug()).toBe(
+      'odontologia-sonrisas',
+    );
+  });
+
+  it('has no slug, and does not crash, on a bare localhost or an IP host', () => {
+    expect(setup('localhost').clinic.slug()).toBeNull();
+    expect(setup('127.0.0.1').clinic.slug()).toBeNull();
+  });
+});

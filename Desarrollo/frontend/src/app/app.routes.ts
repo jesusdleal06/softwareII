@@ -1,5 +1,26 @@
 import { Routes } from '@angular/router';
+import { CLINIC_NOT_FOUND_PATH, clinicAvailabilityGuard } from './core/clinic/clinic-availability.guard';
 import { PUBLIC_ROUTES } from './features/public/public.routes';
 import { STAFF_ROUTES } from './features/staff/staff.routes';
 
-export const routes: Routes = [...PUBLIC_ROUTES, ...STAFF_ROUTES];
+export const routes: Routes = [
+  {
+    // One guarded shell so that a host naming no clinic cannot render any screen
+    // of the site (S1). Paths inside keep their own guards and redirects.
+    path: '',
+    canActivateChild: [clinicAvailabilityGuard],
+    children: [
+      ...PUBLIC_ROUTES,
+      ...STAFF_ROUTES,
+      {
+        path: CLINIC_NOT_FOUND_PATH,
+        title: 'Clínica no encontrada',
+        loadComponent: () =>
+          import('./features/public/pages/clinic-not-found-page').then((m) => m.ClinicNotFoundPage),
+      },
+    ],
+  },
+  // Any other path belongs to no page; it shows the same screen, because on a host
+  // that names no clinic it is the only one the site can show.
+  { path: '**', redirectTo: CLINIC_NOT_FOUND_PATH },
+];

@@ -1,0 +1,27 @@
+import { inject } from '@angular/core';
+import { ActivatedRouteSnapshot, CanActivateChildFn, Router } from '@angular/router';
+import { ClinicConfigService } from './clinic-config.service';
+
+/**
+ * Route of the clinic-not-found page. Single source of truth: both the guard and
+ * `app.routes.ts` import it from here, so a rename cannot desynchronise them.
+ */
+export const CLINIC_NOT_FOUND_PATH = 'clinica-no-encontrada';
+
+/**
+ * A host that names no clinic cannot render any screen of the site (S1: «Si recibe
+ * 404, muestra la página «Clínica no encontrada.»»). The app initializer has already
+ * awaited the load, so the status is final when this runs.
+ *
+ * Only `notFound` redirects: when the API answered another error the site stays
+ * usable, and the not-found page itself is always allowed so the redirect cannot loop.
+ */
+export const clinicAvailabilityGuard: CanActivateChildFn = (child: ActivatedRouteSnapshot) => {
+  if (inject(ClinicConfigService).status() !== 'notFound') {
+    return true;
+  }
+  if (child.routeConfig?.path === CLINIC_NOT_FOUND_PATH) {
+    return true;
+  }
+  return inject(Router).createUrlTree([CLINIC_NOT_FOUND_PATH]);
+};
