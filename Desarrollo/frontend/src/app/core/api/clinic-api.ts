@@ -1,21 +1,27 @@
 import { HttpClient, HttpHeaders, HttpParams, HttpResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
-import { toApiError } from './api-error';
+import { ApiError, toApiError } from './api-error';
 import {
   AvailabilityDto,
+  ClinicSettingsDto,
+  ClinicWhatsAppDto,
+  ClinicWhatsAppPayload,
+  CreateClinicPayload,
   DentistDto,
   DentistProfileDto,
   DentistProfilePayload,
   LoginResponseDto,
   ManagedAppointmentDto,
   PhoneVerificationTokenDto,
+  PlatformClinicDto,
   ProcedureDto,
   StaffDentistDto,
   PublicAppointmentDto,
   ReportDto,
   ReportHistoryDto,
   StaffAppointmentDto,
+  UpdateClinicSettingsPayload,
 } from './api.types';
 
 export interface BookAppointmentPayload {
@@ -52,14 +58,32 @@ export interface ReportQuery {
   format?: 'csv' | 'pdf';
 }
 
+/**
+ * Backend `code` values that mean the staff token cannot be used on this clinic (S10):
+ * `forbidden` is the tenancy filter's rejection of a token of another clinic and
+ * `clinic_inactive` its rejection of a disabled one. A missing role is also a 403, but
+ * Spring writes it as `FORBIDDEN`, and an expired token is `UNAUTHORIZED`, so neither
+ * of those ends the session.
+ */
+const CLINIC_REJECTION_CODES: ReadonlySet<string> = new Set(['forbidden', 'clinic_inactive']);
+
 /** Thin HTTP client for `/api/v1`. Every failure is normalized to `ApiError`. */
 @Injectable({ providedIn: 'root' })
 export class ClinicApi {
   private readonly http = inject(HttpClient);
   private readonly bearer = signal<string | null>(null);
+  private sessionRejectedHandler: (() => void) | null = null;
 
   setToken(token: string | null): void {
     this.bearer.set(token);
+  }
+
+  /**
+   * Registers the owner of the staff session (S10), so it can close it when the
+   * backend rejects the clinic of the token. The token is dropped here first.
+   */
+  setSessionRejectedHandler(handler: (() => void) | null): void {
+    this.sessionRejectedHandler = handler;
   }
 
   async login(email: string, password: string): Promise<LoginResponseDto> {
@@ -278,6 +302,78 @@ export class ClinicApi {
     };
   }
 
+  /**
+   * Settings of the clinic of the staff token (S8): the public profile plus the
+   * reminder times. Needs an AUXILIAR token.
+   */
+  async clinicSettings(): Promise<ClinicSettingsDto> {
+    return this.request(
+      this.http.get<ClinicSettingsDto>('/api/v1/clinic/settings', { headers: this.auth() }),
+    );
+  }
+
+  /** Replaces the editable profile of the clinic and answers with what the backend stored. */
+  async saveClinicSettings(payload: UpdateClinicSettingsPayload): Promise<ClinicSettingsDto> {
+    return this.request(
+      this.http.put<ClinicSettingsDto>('/api/v1/clinic/settings', payload, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /**
+   * Platform screens (S8): every clinic with its state and its domain. Needs a
+   * PLATAFORMA token, which carries no clinic; the backend answers 403 to any other role.
+   */
+  async platformClinics(): Promise<PlatformClinicDto[]> {
+    return this.request(
+      this.http.get<PlatformClinicDto[]>('/api/v1/platform/clinics', { headers: this.auth() }),
+    );
+  }
+
+  /** Creates a clinic with its first auxiliary; the backend answers 201 with the new clinic. */
+  async createClinic(payload: CreateClinicPayload): Promise<PlatformClinicDto> {
+    return this.request(
+      this.http.post<PlatformClinicDto>('/api/v1/platform/clinics', payload, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /** Activates or deactivates a clinic; the PATCH carries only the new state. */
+  async setClinicActive(id: number, active: boolean): Promise<PlatformClinicDto> {
+    return this.request(
+      this.http.patch<PlatformClinicDto>(
+        `/api/v1/platform/clinics/${id}`,
+        { active },
+        { headers: this.auth() },
+      ),
+    );
+  }
+
+  /** Registers the custom domain of a clinic; the PATCH carries only the domain. */
+  async setClinicDomain(id: number, customDomain: string): Promise<PlatformClinicDto> {
+    return this.request(
+      this.http.patch<PlatformClinicDto>(
+        `/api/v1/platform/clinics/${id}`,
+        { customDomain },
+        { headers: this.auth() },
+      ),
+    );
+  }
+
+  /** Stores the WhatsApp credentials of a clinic; the answer never includes the token. */
+  async saveClinicWhatsApp(
+    id: number,
+    payload: ClinicWhatsAppPayload,
+  ): Promise<ClinicWhatsAppDto> {
+    return this.request(
+      this.http.put<ClinicWhatsAppDto>(`/api/v1/platform/clinics/${id}/whatsapp`, payload, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
   private auth(): HttpHeaders {
     const token = this.bearer();
     return token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : new HttpHeaders();
@@ -300,7 +396,17 @@ export class ClinicApi {
     try {
       return await firstValueFrom(request);
     } catch (error) {
-      throw toApiError(error);
+      const apiError = toApiError(error);
+      if (this.isClinicRejection(apiError)) {
+        this.bearer.set(null);
+        this.sessionRejectedHandler?.();
+      }
+      throw apiError;
     }
+  }
+
+  /** True when an authenticated call failed because of the clinic of the token (S10). */
+  private isClinicRejection(error: ApiError): boolean {
+    return this.bearer() !== null && error.code !== null && CLINIC_REJECTION_CODES.has(error.code);
   }
 }

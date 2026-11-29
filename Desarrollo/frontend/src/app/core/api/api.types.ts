@@ -1,6 +1,6 @@
 /** Wire shapes returned by the Spring Boot API. IDs arrive as numbers. */
 
-export type ApiRole = 'AUXILIAR' | 'ODONTOLOGO';
+export type ApiRole = 'AUXILIAR' | 'ODONTOLOGO' | 'PLATAFORMA';
 export type ApiStatus =
   | 'PENDIENTE'
   | 'CONFIRMADA'
@@ -168,6 +168,116 @@ export interface ReportHistoryDto {
   dentistName: string | null;
   generatedAt: string;
   generatedBy: string;
+}
+
+/** One opening window of the clinic settings; `start`/`end` are `HH:mm` text, `end` exclusive. */
+export interface ClinicShiftDto {
+  name: string;
+  start: string;
+  end: string;
+}
+
+/** Opening windows of one weekday, `dayOfWeek` 1 = Monday … 7 = Sunday (S4). */
+export interface ClinicScheduleDayDto {
+  dayOfWeek: number;
+  shifts: ClinicShiftDto[];
+}
+
+/** Logo and colour of the clinic; every value is null until the clinic sets it. */
+export interface ClinicBrandingDto {
+  logoUrl: string | null;
+  logoDarkUrl: string | null;
+  primaryColor: string | null;
+  siteDescription: string | null;
+}
+
+/** Reminder send times as `HH:mm` text. */
+export interface ReminderTimesDto {
+  dayBefore: string;
+  sameDay: string;
+}
+
+/**
+ * GET/PUT `/api/v1/clinic/settings` (S8): the public profile of the clinic plus the
+ * reminder times. `slug` is read-only, and so are `timeZone`/`countryCode`, which the
+ * PUT still requires.
+ */
+export interface ClinicSettingsDto {
+  slug: string;
+  name: string;
+  shortName: string;
+  address: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  timeZone: string;
+  countryCode: string;
+  schedule: ClinicScheduleDayDto[];
+  /** Null when the clinic never set its brand. */
+  branding: ClinicBrandingDto | null;
+  privacyPolicy: string | null;
+  /** Null when the clinic has no stored reminder times. */
+  reminderTimes: ReminderTimesDto | null;
+}
+
+/** PUT `/api/v1/clinic/settings` body: every field the auxiliary may change. */
+export type UpdateClinicSettingsPayload = Omit<ClinicSettingsDto, 'slug'>;
+
+/** One clinic as the platform screens see it (`PlatformClinicResponse`). */
+export interface PlatformClinicDto {
+  id: number;
+  slug: string;
+  name: string;
+  shortName: string;
+  timeZone: string;
+  countryCode: string;
+  active: boolean;
+  /** Null until the platform registers the domain of the clinic. */
+  customDomain: string | null;
+}
+
+/** POST `/api/v1/platform/clinics` body (`CreateClinicRequest`). */
+export interface CreateClinicPayload {
+  slug: string;
+  name: string;
+  shortName: string;
+  timeZone: string;
+  countryCode: string;
+  appointmentPrefix: string;
+  firstAssistant: {
+    name: string;
+    email: string;
+    password: string;
+  };
+}
+
+/**
+ * PATCH `/api/v1/platform/clinics/{id}` body: exactly one of the two fields travels
+ * (`UpdatePlatformClinicRequest`), because the request cannot tell the two changes apart.
+ */
+export type UpdatePlatformClinicPayload = { active: boolean } | { customDomain: string };
+
+/** PUT `/api/v1/platform/clinics/{id}/whatsapp` body (`ClinicWhatsAppRequest`). */
+export interface ClinicWhatsAppPayload {
+  phoneNumberId: string;
+  businessNumber: string;
+  token: string;
+  reminderTemplate: string;
+  verificationTemplate: string | null;
+  templateLanguage: string | null;
+}
+
+/**
+ * Answer of the WhatsApp credentials PUT (`ClinicWhatsAppResponse`). It has no `token`
+ * field on purpose: the stored credential is never returned, encrypted or not.
+ */
+export interface ClinicWhatsAppDto {
+  clinicId: number;
+  phoneNumberId: string;
+  businessNumber: string;
+  reminderTemplate: string;
+  verificationTemplate: string | null;
+  templateLanguage: string;
+  active: boolean;
 }
 
 export interface ProblemDetailDto {

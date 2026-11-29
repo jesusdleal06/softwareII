@@ -15,6 +15,26 @@ const profile = {
   description: 'Odontóloga especialista en ortodoncia.',
 };
 
+// S8: the auxiliary's settings screen writes the whole editable profile at once.
+const settings = {
+  name: 'Centro Odontológico Villadent',
+  shortName: 'Villadent',
+  address: 'Cra. 10 #21-14, Villa Del Rosario',
+  phone: '+57 314 4223133',
+  whatsapp: '+57 314 4223133',
+  timeZone: 'America/Bogota',
+  countryCode: 'CO',
+  schedule: [{ dayOfWeek: 1, shifts: [{ name: 'Mañana', start: '08:00', end: '12:00' }] }],
+  branding: {
+    logoUrl: 'https://res.cloudinary.com/agendapro/villadent.png',
+    logoDarkUrl: null,
+    primaryColor: '#0f766e',
+    siteDescription: 'Odontología familiar en Villa del Rosario.',
+  },
+  privacyPolicy: 'Tus datos se usan solo para gestionar la cita.',
+  reminderTimes: { dayBefore: '18:00', sameDay: '08:00' },
+};
+
 describe('ClinicApi', () => {
   let api: ClinicApi;
   let http: HttpTestingController;
@@ -42,6 +62,8 @@ describe('ClinicApi', () => {
     ['GET', '/api/v1/dentists/me/profile', (a) => a.dentistProfile()],
     ['PUT', '/api/v1/dentists/me/profile', (a) => a.saveDentistProfile(profile)],
     ['PUT', '/api/v1/dentists/me/photo', (a) => a.uploadDentistPhoto(new File(['x'], 'foto.jpg', { type: 'image/jpeg' }))],
+    ['GET', '/api/v1/clinic/settings', (a) => a.clinicSettings()],
+    ['PUT', '/api/v1/clinic/settings', (a) => a.saveClinicSettings(settings)],
   ];
 
   it.each(staffCalls)('sends the staff token on %s %s', async (method, url, call) => {
@@ -171,6 +193,187 @@ describe('ClinicApi', () => {
     await pending;
   });
 
+  it('reads the clinic settings with their schedule and reminder times', async () => {
+    const pending = api.clinicSettings();
+    const request = http.expectOne('/api/v1/clinic/settings');
+    expect(request.request.method).toBe('GET');
+    request.flush({ slug: 'villadent', ...settings });
+    const saved = await pending;
+    expect(saved.slug).toBe('villadent');
+    expect(saved.schedule).toEqual([
+      { dayOfWeek: 1, shifts: [{ name: 'Mañana', start: '08:00', end: '12:00' }] },
+    ]);
+    expect(saved.reminderTimes).toEqual({ dayBefore: '18:00', sameDay: '08:00' });
+  });
+
+  it('saves the clinic settings as the auxiliary edited them', async () => {
+    const pending = api.saveClinicSettings(settings);
+    const request = http.expectOne('/api/v1/clinic/settings');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual(settings);
+    request.flush({ slug: 'villadent', ...settings });
+    await pending;
+  });
+
+  // The screen shows the rejected value next to its field, so the message must survive.
+  it('keeps the message of a rejected clinic setting', async () => {
+    const pending = api.saveClinicSettings(settings);
+    http.expectOne('/api/v1/clinic/settings').flush(
+      {
+        type: 'about:blank',
+        title: 'VALIDATION_ERROR',
+        status: 400,
+        detail: 'El color primario debe tener el formato #RRGGBB.',
+        code: 'VALIDATION_ERROR',
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await expect(pending).rejects.toEqual(
+      new ApiError(400, 'VALIDATION_ERROR', 'El color primario debe tener el formato #RRGGBB.'),
+    );
+  });
+
+  // S8: the platform screens work on `/api/v1/platform/clinics` (PlatformClinicController).
+  describe('platform clinics', () => {
+    const newClinic = {
+      slug: 'demo-dos',
+      name: 'Clínica Demo Dos',
+      shortName: 'Demo Dos',
+      timeZone: 'America/Bogota',
+      countryCode: '57',
+      appointmentPrefix: 'D2',
+      firstAssistant: { name: 'Auxiliar Demo', email: 'auxiliar@demo-dos.co', password: 'clave-segura' },
+    };
+
+    const credentials = {
+      phoneNumberId: '1234567890',
+      businessNumber: '573001112233',
+      token: 'EAAB-secreto',
+      reminderTemplate: 'recordatorio_cita',
+      verificationTemplate: 'verificacion_telefono',
+      templateLanguage: 'es',
+    };
+
+    it('lists the clinics of the platform', async () => {
+      const pending = api.platformClinics();
+      const request = http.expectOne('/api/v1/platform/clinics');
+      expect(request.request.method).toBe('GET');
+      expect(request.request.headers.get('Authorization')).toBe('Bearer jwt-staff');
+      request.flush([
+        {
+          id: 1,
+          slug: 'villadent',
+          name: 'Centro Odontológico Villadent',
+          shortName: 'Villadent',
+          timeZone: 'America/Bogota',
+          countryCode: '57',
+          active: true,
+          customDomain: null,
+        },
+      ]);
+      const clinics = await pending;
+      expect(clinics).toHaveLength(1);
+      expect(clinics[0]).toMatchObject({ id: 1, slug: 'villadent', active: true });
+    });
+
+    it('creates a clinic with its first auxiliary', async () => {
+      const pending = api.createClinic(newClinic);
+      const request = http.expectOne('/api/v1/platform/clinics');
+      expect(request.request.method).toBe('POST');
+      expect(request.request.headers.get('Authorization')).toBe('Bearer jwt-staff');
+      expect(request.request.body).toEqual(newClinic);
+      request.flush({
+        id: 9,
+        slug: 'demo-dos',
+        name: 'Clínica Demo Dos',
+        shortName: 'Demo Dos',
+        timeZone: 'America/Bogota',
+        countryCode: '57',
+        active: true,
+        customDomain: null,
+      });
+      expect(await pending).toMatchObject({ id: 9, slug: 'demo-dos', active: true });
+    });
+
+    // The PATCH accepts exactly one of the two fields (UpdatePlatformClinicRequest).
+    it('activates a clinic with a PATCH that only carries its new state', async () => {
+      const pending = api.setClinicActive(7, false);
+      const request = http.expectOne('/api/v1/platform/clinics/7');
+      expect(request.request.method).toBe('PATCH');
+      expect(request.request.body).toEqual({ active: false });
+      request.flush({
+        id: 7,
+        slug: 'demo-dos',
+        name: 'Clínica Demo Dos',
+        shortName: 'Demo Dos',
+        timeZone: 'America/Bogota',
+        countryCode: '57',
+        active: false,
+        customDomain: null,
+      });
+      expect(await pending).toMatchObject({ active: false });
+    });
+
+    it('sets the custom domain of a clinic with a PATCH that only carries the domain', async () => {
+      const pending = api.setClinicDomain(7, 'clinica-demo.com');
+      const request = http.expectOne('/api/v1/platform/clinics/7');
+      expect(request.request.method).toBe('PATCH');
+      expect(request.request.body).toEqual({ customDomain: 'clinica-demo.com' });
+      request.flush({
+        id: 7,
+        slug: 'demo-dos',
+        name: 'Clínica Demo Dos',
+        shortName: 'Demo Dos',
+        timeZone: 'America/Bogota',
+        countryCode: '57',
+        active: true,
+        customDomain: 'clinica-demo.com',
+      });
+      expect(await pending).toMatchObject({ customDomain: 'clinica-demo.com' });
+    });
+
+    // ClinicWhatsAppResponse has no `token` field: the credential never comes back.
+    it('saves the WhatsApp credentials and answers without the token', async () => {
+      const pending = api.saveClinicWhatsApp(7, credentials);
+      const request = http.expectOne('/api/v1/platform/clinics/7/whatsapp');
+      expect(request.request.method).toBe('PUT');
+      expect(request.request.body).toEqual(credentials);
+      request.flush({
+        clinicId: 7,
+        phoneNumberId: '1234567890',
+        businessNumber: '573001112233',
+        reminderTemplate: 'recordatorio_cita',
+        verificationTemplate: 'verificacion_telefono',
+        templateLanguage: 'es',
+        active: true,
+      });
+      const saved = await pending;
+      expect(saved).toMatchObject({ clinicId: 7, phoneNumberId: '1234567890' });
+      expect(JSON.stringify(saved)).not.toContain('EAAB-secreto');
+    });
+
+    it('keeps the code of a WhatsApp number already used by another clinic', async () => {
+      const pending = api.saveClinicWhatsApp(7, credentials);
+      http.expectOne('/api/v1/platform/clinics/7/whatsapp').flush(
+        {
+          type: 'about:blank',
+          title: 'CONFLICT',
+          status: 409,
+          detail: 'Ese número de WhatsApp ya está registrado en otra clínica.',
+          code: 'WHATSAPP_PHONE_IN_USE',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await expect(pending).rejects.toEqual(
+        new ApiError(
+          409,
+          'WHATSAPP_PHONE_IN_USE',
+          'Ese número de WhatsApp ya está registrado en otra clínica.',
+        ),
+      );
+    });
+  });
+
   it('turns a problem detail into an ApiError with the backend code and message', async () => {
     const pending = api.bookPublic(booking);
     http.expectOne('/api/v1/public/appointments').flush(
@@ -180,5 +383,101 @@ describe('ClinicApi', () => {
     await expect(pending).rejects.toEqual(
       new ApiError(409, 'SLOT_TAKEN', 'Este horario acaba de ser ocupado. Por favor elige otro.'),
     );
+  });
+
+  // S10: the tenancy filter answers 403 `forbidden` when the token belongs to another clinic.
+  const crossClinic = {
+    type: 'about:blank',
+    title: 'FORBIDDEN',
+    status: 403,
+    detail: 'No puedes acceder a otra clínica.',
+    code: 'forbidden',
+  };
+
+  it('S10: closes the staff session when the backend rejects the clinic of the token', async () => {
+    const rejected = vi.fn();
+    api.setSessionRejectedHandler(rejected);
+
+    const pending = api.staffDentists();
+    http.expectOne('/api/v1/dentists').flush(crossClinic, { status: 403, statusText: 'Forbidden' });
+
+    await expect(pending).rejects.toEqual(
+      new ApiError(403, 'forbidden', 'No puedes acceder a otra clínica.'),
+    );
+    expect(rejected).toHaveBeenCalledOnce();
+
+    // The token is gone, so the next authenticated call travels without it.
+    const next = api.agenda('2026-10-26');
+    const request = http.expectOne((r) => r.url === '/api/v1/appointments');
+    expect(request.request.headers.has('Authorization')).toBe(false);
+    request.flush([]);
+    await next;
+  });
+
+  // A missing role is also a 403, but Spring writes the uppercase code: the session stays.
+  it('S10: keeps the session when the 403 denies a role instead of another clinic', async () => {
+    const rejected = vi.fn();
+    api.setSessionRejectedHandler(rejected);
+
+    const pending = api.report(range);
+    http.expectOne((r) => r.url === '/api/v1/reports').flush(
+      {
+        type: 'about:blank',
+        title: 'FORBIDDEN',
+        status: 403,
+        detail: 'No tienes permisos para realizar esta acción.',
+        code: 'FORBIDDEN',
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
+
+    await expect(pending).rejects.toBeInstanceOf(ApiError);
+    expect(rejected).not.toHaveBeenCalled();
+
+    const next = api.staffDentists();
+    const request = http.expectOne('/api/v1/dentists');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer jwt-staff');
+    request.flush([]);
+    await next;
+  });
+
+  it('S10: closes the staff session when the clinic of the token is inactive', async () => {
+    const rejected = vi.fn();
+    api.setSessionRejectedHandler(rejected);
+
+    const pending = api.agenda('2026-10-26');
+    http.expectOne((r) => r.url === '/api/v1/appointments').flush(
+      {
+        type: 'about:blank',
+        title: 'CLINIC_INACTIVE',
+        status: 401,
+        detail: 'La clínica está inactiva.',
+        code: 'clinic_inactive',
+      },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+
+    await expect(pending).rejects.toBeInstanceOf(ApiError);
+    expect(rejected).toHaveBeenCalledOnce();
+  });
+
+  it('S10: keeps the session on a 401 that does not come from the clinic', async () => {
+    const rejected = vi.fn();
+    api.setSessionRejectedHandler(rejected);
+
+    const pending = api.staffDentists();
+    http.expectOne('/api/v1/dentists').flush(
+      {
+        type: 'about:blank',
+        title: 'UNAUTHORIZED',
+        status: 401,
+        detail: 'Debes iniciar sesión para continuar.',
+        code: 'UNAUTHORIZED',
+      },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+
+    await expect(pending).rejects.toBeInstanceOf(ApiError);
+    expect(rejected).not.toHaveBeenCalled();
   });
 });
