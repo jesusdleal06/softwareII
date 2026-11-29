@@ -22,22 +22,26 @@ clinica y por eso no pide ninguna).
    volumen vacio crea los roles de desarrollo con `scripts/db/dev-roles.sql`; si el
    volumen ya existia de antes, ejecuta ese mismo archivo a mano una vez o el arranque
    fallara con `Unable to determine Dialect without JDBC metadata`.
-2. Backend, con el permiso de CORS que necesitan los hosts de clinica y, si quieres
-   administrar clinicas, con la cuenta de plataforma (se crea al arrancar y solo inicia
-   sesion en el host de administracion):
+2. Backend, con la cuenta de plataforma si quieres administrar clinicas (se crea al
+   arrancar y solo inicia sesion en el host de administracion):
 
    ```bash
    cd backend
    export SPRING_PROFILES_ACTIVE=demo
-   export APP_CORS_ALLOWED_ORIGIN='http://*.localhost:*'
    export BOOTSTRAP_PLATFORM_EMAIL='plataforma@agendapro.co'
    export BOOTSTRAP_PLATFORM_PASSWORD='<una contrasena fuerte>'
    ./gradlew bootRun
    ```
 
-   `APP_CORS_ALLOWED_ORIGIN` es imprescindible: sin el, el navegador recibe
-   `403 Invalid CORS request` al iniciar sesion desde cualquier host de clinica y la
-   pantalla lo muestra como «Correo o contraseña incorrectos».
+   **Limite conocido de CORS en local**: el backend solo acepta origenes
+   `http://localhost:*`, `http://127.0.0.1:*`, `https://<dominio de plataforma>`,
+   `https://*.<dominio>` y los dominios propios ya verificados. Un host
+   `*.localhost:4200` por `http` no encaja en ninguno, asi que el navegador recibe
+   `403 Invalid CORS request` al iniciar sesion desde un host de clinica y la pantalla
+   lo presenta como «Correo o contraseña incorrectos». Mientras eso siga asi, el sitio
+   publico se puede recorrer por host, pero el panel se prueba contra `localhost:4200`
+   o con la pila de E2E, que levanta sus propios contenedores.
+
 3. Frontend: `cd frontend && pnpm start -- --host 0.0.0.0`, para que el servidor atienda
    tambien las peticiones dirigidas a `*.localhost` y no solo a `localhost`.
 4. Personal de ejemplo en cada clinica: `ana@villadent.co` (auxiliar) y
