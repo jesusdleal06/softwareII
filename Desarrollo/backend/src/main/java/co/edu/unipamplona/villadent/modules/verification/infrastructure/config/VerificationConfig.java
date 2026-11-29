@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.verification.infrastructure.config;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.NormalizePhoneUseCase;
 import co.edu.unipamplona.villadent.modules.verification.application.ConsumeVerificationTokenService;
 import co.edu.unipamplona.villadent.modules.verification.application.RequestVerificationCodeService;
@@ -69,9 +70,9 @@ public class VerificationConfig {
     @Profile("!e2e")
     public VerificationSender verificationSender(
             @Value("${app.whatsapp.api-url:https://graph.facebook.com/v21.0}") String apiUrl,
-            @Value("${app.whatsapp.token:}") String token,
-            @Value("${app.whatsapp.phone-number-id:}") String phoneNumberId,
-            @Value("${app.whatsapp.verification-template-name:}") String templateName) {
-        return new WhatsAppVerificationSender(apiUrl, token, phoneNumberId, templateName);
+            GetClinicWhatsAppCredentialsUseCase clinicCredentials) {
+        // Only the API base URL is platform wide: number, token, template and language
+        // belong to the clinic and are resolved for every send.
+        return new WhatsAppVerificationSender(apiUrl, clinicCredentials);
     }
 }

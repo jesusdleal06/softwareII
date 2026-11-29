@@ -111,13 +111,14 @@ Después hay que definir las variables de entorno del despliegue:
 | `PLATFORM_DB_URL` / `PLATFORM_DB_USER` / `PLATFORM_DB_PASSWORD` | `spring.datasource.platform.*` | Pool de plataforma (`agendapro_platform`, `BYPASSRLS`): provisión de clínicas, login de plataforma y las consultas que no pueden filtrarse por clínica. |
 | `APP_WHATSAPP_API_URL` | `app.whatsapp.api-url` | Base de la API de Meta. |
 | `APP_WHATSAPP_APP_SECRET`, `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | `app.whatsapp.*` | Firma y verificación del webhook. |
-| `APP_WHATSAPP_VERIFICATION_TEMPLATE_NAME` | `app.whatsapp.verification-template-name` | Plantilla de verificación de celular. |
+
+**Credenciales de WhatsApp por clínica.** El número emisor, el token, las dos plantillas y el idioma de plantilla **no** son variables de entorno: viven cifrados en `credenciales_whatsapp` y se administran con `PUT /api/v1/platform/clinics/{id}/whatsapp`. Los dos emisores (recordatorio y verificación) piden las credenciales de la clínica del trabajo en curso en cada envío, así que un token o una plantilla nuevos se usan sin reiniciar. `APP_WHATSAPP_API_URL`, `APP_WHATSAPP_APP_SECRET` y `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN` sí siguen siendo de plataforma: son la API de Meta y el webhook, no una cuenta de una clínica.
 
 **Bootstrap del personal** (solo la primera vez, con `app.bootstrap-admin.enabled=true`): `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` crean el primer auxiliar de la clínica 1; `BOOTSTRAP_PLATFORM_EMAIL`, `BOOTSTRAP_PLATFORM_PASSWORD` y `BOOTSTRAP_PLATFORM_NAME` crean el administrador de plataforma. Después se dejan vacías: las clínicas nuevas y sus primeros auxiliares se crean desde `POST /api/v1/platform/clinics`.
 
 **Perfil `demo`**: con `APP_CREDENTIALS_KEY` y `app.demo.whatsapp-token` (por ejemplo `APP_DEMO_WHATSAPP_TOKEN`) el sembrado crea credenciales falsas de WhatsApp para la clínica `demo`. Son datos ficticios; sin token no se crea ninguna credencial.
 
-**Propiedades reemplazadas (especificación §5.8).** El token, `phone-number-id`, `business-number` y las plantillas de `app.whatsapp.*` ya **no** son la fuente de verdad: viven cifrados en `credenciales_whatsapp` y solo se leen una vez, al migrar la clínica 1 (`LegacyWhatsAppCredentialsMigrator`). `app.manage-link-base` pasó de ser obligatorio a una sobreescritura de desarrollo. `app.cors.allowed-origin` ya **no** existe: los orígenes permitidos son el dominio de plataforma, sus subdominios, `http://localhost:*` para desarrollo y los dominios verificados de `dominios_clinica`, que se consultan en cada petición CORS, así que un dominio recién verificado se acepta sin reiniciar la aplicación. No se eliminan todavía del todo porque los remitentes y el webhook siguen leyendo `app.whatsapp.api-url`, `app-secret`, `webhook-verify-token` y `verification-template-name` (tarea B6).
+**Propiedades reemplazadas (especificación §5.8).** El token, `phone-number-id`, `business-number`, `template-name` y `verification-template-name` de `app.whatsapp.*` ya **no** existen: la configuración de WhatsApp vive solo en `credenciales_whatsapp` (cifrada) y los emisores de recordatorio y de verificación la leen por clínica en cada envío. La copia única de los valores antiguos a la fila de la clínica 1 ya se hizo, así que lo que hubiera en esas variables de entorno ya no se usa ni se vuelve a leer. De `app.whatsapp.*` solo quedan `api-url`, `app-secret` y `webhook-verify-token`, que son de plataforma. `app.manage-link-base` pasó de ser obligatorio a una sobreescritura de desarrollo. `app.cors.allowed-origin` ya **no** existe: los orígenes permitidos son el dominio de plataforma, sus subdominios, `http://localhost:*` para desarrollo y los dominios verificados de `dominios_clinica`, que se consultan en cada petición CORS, así que un dominio recién verificado se acepta sin reiniciar la aplicación.
 
 ### Alternativa: la aplicación en tu máquina
 
@@ -277,12 +278,10 @@ Al agendar, el backend programa el recordatorio con las reglas del prototipo: un
 
 El mensaje sale por WhatsApp mediante un cliente detrás de una interfaz (`ReminderSender`). El token del enlace se genera al enviar (32 bytes aleatorios en base64url); en la base solo se guarda su hash SHA-256, y cada recordatorio nuevo reemplaza el anterior, así que un enlace viejo deja de servir.
 
+El número emisor, el token, la plantilla y el idioma del recordatorio salen de las credenciales de la clínica en `credenciales_whatsapp`; si la clínica no tiene credenciales o le falta la plantilla, el envío queda registrado como fallido. La tabla siguiente solo lista la configuración de plataforma y de la aplicación:
+
 | Variable | Uso |
 | --- | --- |
-| `app.whatsapp.token` (`APP_WHATSAPP_TOKEN`) | Token de la API de WhatsApp; sin él los envíos quedan registrados como fallidos |
-| `app.whatsapp.phone-number-id` (`APP_WHATSAPP_PHONE_NUMBER_ID`) | Número emisor |
-| `app.whatsapp.template-name` (`APP_WHATSAPP_TEMPLATE_NAME`) | Nombre de la plantilla aprobada (ver abajo) |
-| `app.whatsapp.verification-template-name` (`APP_WHATSAPP_VERIFICATION_TEMPLATE_NAME`) | Nombre de la plantilla de verificación aprobada (ver *Verificación del celular*) |
 | `app.verification.client-ip-header` (`APP_VERIFICATION_CLIENT_IP_HEADER`) | Cabecera con la IP real del cliente detrás de un proxy (por ejemplo `X-Forwarded-For`); vacía usa la dirección de la conexión |
 | `app.whatsapp.api-url` (`APP_WHATSAPP_API_URL`) | Base de la API; por defecto `https://graph.facebook.com/v21.0` |
 | `app.cloudinary.cloud-name` (`APP_CLOUDINARY_CLOUD_NAME`) | Cloudinary cloud name |
@@ -294,7 +293,7 @@ El mensaje sale por WhatsApp mediante un cliente detrás de una interfaz (`Remin
 
 `APP_CREDENTIALS_KEY` también es obligatoria en local: agrégala al archivo `.env` de `Desarrollo/backend` (ignorado por git) con un valor largo y aleatorio, por ejemplo `APP_CREDENTIALS_KEY=$(openssl rand -base64 32)`. Cambiarla deja ilegibles las credenciales ya cifradas, así que conserva la misma mientras dure la base de datos local.
 
-**La plantilla de WhatsApp** se crea y se aprueba en Meta (categoría *utility*, idioma `es`). El backend le envía:
+**La plantilla de WhatsApp** se crea y se aprueba en Meta (categoría *utility*, en el idioma configurado para la clínica). El backend le envía:
 
 - **Cuerpo, 5 variables en este orden:** `{{1}}` nombre del paciente, `{{2}}` fecha (`26/10/2026`), `{{3}}` hora (`2:30 PM`), `{{4}}` odontólogo, `{{5}}` procedimiento. Son los mismos formatos de la vista previa del mensaje en la aplicación.
 - **Un botón de enlace dinámico:** en la plantilla se define la parte fija, por ejemplo `https://<dominio-del-frontend>/cita/{{1}}`, y el backend envía solo el código del enlace como `{{1}}`. El prefijo tiene que ser una dirección pública: con `localhost` el celular del paciente no puede abrir el enlace.
@@ -327,7 +326,7 @@ Los dos límites salen de configuración: `app.verification.max-codes-per-phone-
 - **Cuerpo:** `{{1}}` con el código de 6 dígitos.
 - **Botón de copiar código:** el mismo código como único parámetro del botón (`sub_type: "url"`, índice `0`).
 
-El nombre configurado en `APP_WHATSAPP_VERIFICATION_TEMPLATE_NAME` debe coincidir con la plantilla aprobada. **Sin la plantilla aprobada el envío falla y, como el token es obligatorio, el agendamiento público queda detenido**: la plantilla debe aprobarse antes de desplegar.
+El nombre de la plantilla de verificación y su idioma salen de las credenciales de la clínica (`plantilla_verificacion` e `idioma_plantilla` de `credenciales_whatsapp`) y deben coincidir con la plantilla aprobada en Meta. **Sin plantilla de verificación configurada el envío falla y el agendamiento público queda detenido**: la plantilla debe aprobarse, y guardarse en las credenciales de la clínica, antes de desplegar.
 
 Bajo el perfil `e2e` el envío no sale a WhatsApp: un remitente en memoria guarda el código y `GET /api/v1/e2e/phone-verifications/{phone}/code` lo devuelve para las pruebas de extremo a extremo.
 
