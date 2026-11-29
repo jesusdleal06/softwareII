@@ -8,7 +8,7 @@ Tareas de implementación, divididas para dos desarrolladores:
 - [`saas-tareas-dev-a-backend.md`](saas-tareas-dev-a-backend.md): núcleo de backend (datos, aislamiento, seguridad, reglas de dominio).
 - [`saas-tareas-dev-b-frontend-integraciones.md`](saas-tareas-dev-b-frontend-integraciones.md): frontend, WhatsApp, reportes, infraestructura y E2E.
 
-> Esto es un cambio de alcance y de requisitos. Según el `CLAUDE.md` raíz, nada de esta especificación se implementa hasta que existan dos cosas: (a) casos de prueba nuevos en el plan de pruebas (`Documentacion/pruebas/Actividad módulo 2_Plan de pruebas.docx`) y (b) una fila en la tabla de control de cambios. Ambas se cumplieron el 2026-11-28: el plan incluye RF14 con los casos CP-RF14-01 a CP-RF14-16 (§10). Queda pendiente la decisión D0.
+> Esto es un cambio de alcance y de requisitos. Según el `CLAUDE.md` raíz, nada de esta especificación se implementa hasta que existan dos cosas: (a) casos de prueba nuevos en el plan de pruebas (`Documentacion/pruebas/Actividad módulo 2_Plan de pruebas.docx`) y (b) una fila en la tabla de control de cambios. Ambas se cumplieron el 2026-11-28: el plan incluye RF14 con los casos CP-RF14-01 a CP-RF14-20 (§10). La decisión D0 quedó tomada el 2026-11-28: se mantiene el diseño saliente de `main` (§5.6).
 
 ---
 
@@ -40,7 +40,7 @@ Tareas de implementación, divididas para dos desarrolladores:
 | Verificación en main | Saliente: `WhatsAppVerificationSender` envía una plantilla de autenticación de Meta (`app.whatsapp.verification-template-name`) y el paciente escribe el código. |
 | Stack | Angular 22 + Tailwind 4 (Vercel), Spring Boot 4.1.2 (Hibernate 7), PostgreSQL 17, Flyway, Testcontainers, Playwright. |
 
-**Decisión previa D0 (bloqueante):** el equipo elige un diseño de verificación: el saliente de main o el entrante de la rama local. Si gana el entrante, debe entrar como una migración **nueva** (`V10+`) en una rama nueva desde `main`, nunca editando V9. Esta especificación está escrita sobre main e indica dónde difiere el diseño entrante (§5.6).
+**Decisión D0 (tomada el 2026-11-28):** se mantiene el diseño **saliente** de `main`, como describe esta especificación: el paciente recibe el código por WhatsApp y lo introduce al reservar. El diseño entrante de la rama local `feat/whatsapp-phone-verification` no se integra y V9 no se modifica; esa rama queda descartada sin editar su migración. La condición operativa es que cada clínica tenga aprobada su plantilla de autenticación.
 
 ### 2.1 Acoplamiento a una sola clínica
 
@@ -440,7 +440,7 @@ Las fases 1 a 3 son el núcleo mínimo multi-clínica; las fases 4 y 5 lo vuelve
 
 | ID | Decisión | Recomendación |
 |---|---|---|
-| D0 | Diseño de verificación: plantilla saliente de main o webhook entrante de la rama local | Decidir antes de la fase 1; el que gane entra como migración nueva |
+| D0 | Diseño de verificación: plantilla saliente de main o webhook entrante de la rama local | **Decidida el 2026-11-28: diseño saliente de main**; la rama local no se integra y V9 no se edita |
 | D1 | Dominio de la plataforma y nombre del producto | Neutro, por ejemplo «AgendaPro» |
 | D2 | ¿Un odontólogo o auxiliar puede trabajar en más de una clínica? | No por ahora (AD4); se revisa con una tabla de membresías |
 | D3 | Embedded Signup ahora o credenciales ingresadas a mano | Primero a mano; Embedded Signup en la fase 4 |

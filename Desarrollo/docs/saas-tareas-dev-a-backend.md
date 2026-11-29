@@ -25,7 +25,7 @@ Contraparte: [`saas-tareas-dev-b-frontend-integraciones.md`](saas-tareas-dev-b-f
 
 ## Tarea 0 (conjunta, bloqueante)
 
-- [ ] Decidir D0 (diseño de verificación) y resolver la rama local `feat/whatsapp-phone-verification` sin editar V9.
+- [x] D0 decidida el 2026-11-28: se mantiene el diseño saliente de `main`. La rama local `feat/whatsapp-phone-verification` se descarta sin integrar y V9 no se edita.
 - [ ] Acordar el contrato §6.0 con B.
 - [x] RF14 y los casos del §10 agregados al plan, y fila registrada en la tabla de control de cambios.
 
