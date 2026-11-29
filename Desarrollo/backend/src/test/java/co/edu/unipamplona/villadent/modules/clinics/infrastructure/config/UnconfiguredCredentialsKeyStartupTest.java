@@ -15,11 +15,7 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(properties = {
         "app.credentials-key=",
         "app.bootstrap-admin.enabled=false",
-        "app.reminders.scheduler.enabled=false",
-        "app.whatsapp.token=legacy-token",
-        "app.whatsapp.phone-number-id=123",
-        "app.whatsapp.business-number=57300",
-        "app.whatsapp.template-name=recordatorio"
+        "app.reminders.scheduler.enabled=false"
 })
 class UnconfiguredCredentialsKeyStartupTest {
 
