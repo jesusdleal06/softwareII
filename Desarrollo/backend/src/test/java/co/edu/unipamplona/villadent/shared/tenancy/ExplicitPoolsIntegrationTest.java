@@ -127,7 +127,7 @@ class ExplicitPoolsIntegrationTest {
     }
 
     @Test
-    @DisplayName("CP-RF14-18: the startup check rejects a privileged application role and a non-bypassing platform role")
+    @DisplayName("the startup check rejects a privileged application role and a non-bypassing platform role")
     void theStartupCheckFailsForWrongRoles() {
         DataSource owner = ownerDataSource();
 

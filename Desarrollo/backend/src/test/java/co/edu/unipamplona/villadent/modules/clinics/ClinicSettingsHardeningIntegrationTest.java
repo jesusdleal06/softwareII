@@ -80,7 +80,52 @@ class ClinicSettingsHardeningIntegrationTest {
         if (value == null) {
             return "null";
         }
-        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        StringBuilder escaped = new StringBuilder("\"");
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            switch (character) {
+                case '"' -> escaped.append("\\\"");
+                case '\\' -> escaped.append("\\\\");
+                default -> {
+                    if (character < 0x20) {
+                        escaped.append(String.format("\\u%04x", (int) character));
+                    } else {
+                        escaped.append(character);
+                    }
+                }
+            }
+        }
+        return escaped.append('"').toString();
+    }
+
+    private static String branding(String logoUrl, String logoDarkUrl) {
+        return "{" + jsonField("logoUrl", logoUrl) + "," + jsonField("logoDarkUrl", logoDarkUrl)
+                + "," + jsonField("primaryColor", "#123456") + "}";
+    }
+
+    private static String jsonField(String name, String value) {
+        return json(name) + ":" + json(value);
+    }
+
+    private void saveSettings(String branding) throws Exception {
+        mockMvc.perform(put("/api/v1/clinic/settings")
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("+57 300 0000000", "+57 311 1111111", dayWithShifts(ONE_SHIFT),
+                                branding, "Política")))
+                .andExpect(status().isOk());
+    }
+
+    private void assertSavedLogos(String logo, String logoDark) throws Exception {
+        mockMvc.perform(get("/api/v1/clinic/settings")
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.branding.logoUrl").value(logo))
+                .andExpect(jsonPath("$.branding.logoDarkUrl").value(logoDark));
+        mockMvc.perform(get("/api/v1/public/clinic").header("X-Clinic-Slug", SLUG))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.branding.logoUrl").value(logo))
+                .andExpect(jsonPath("$.branding.logoDarkUrl").value(logoDark));
     }
 
     private static String dayWithShifts(String shifts) {
@@ -170,6 +215,29 @@ class ClinicSettingsHardeningIntegrationTest {
         String tooLong = "a".repeat(20_001);
         putSettings(body("+57 300 0000000", "+57 311 1111111", dayWithShifts(ONE_SHIFT),
                 "{\"primaryColor\":\"#123456\"}", tooLong));
+    }
+
+    @Test
+    @DisplayName("CP-RF14-18: rejects a logo path with control characters and keeps the saved logo")
+    void rejectsLogoPathWithControlCharacters() throws Exception {
+        String savedLogo = "/media/logo-villadent.png";
+        String savedDarkLogo = "https://cdn.example.com/logo-villadent-dark.png";
+        saveSettings(branding(savedLogo, savedDarkLogo));
+        assertSavedLogos(savedLogo, savedDarkLogo);
+
+        putSettings(body("+57 300 0000000", "+57 311 1111111", dayWithShifts(ONE_SHIFT),
+                branding("/media/logo-villadent\t.png", savedDarkLogo), "Política"));
+        putSettings(body("+57 300 0000000", "+57 311 1111111", dayWithShifts(ONE_SHIFT),
+                branding("/media/logo-villadent\n.png", savedDarkLogo), "Política"));
+        putSettings(body("+57 300 0000000", "+57 311 1111111", dayWithShifts(ONE_SHIFT),
+                branding(savedLogo + "\n", savedDarkLogo), "Política"));
+        putSettings(body("+57 300 0000000", "+57 311 1111111", dayWithShifts(ONE_SHIFT),
+                branding(savedLogo, "https://cdn.example.com/logo-villadent-dark\t.png"), "Política"));
+
+        assertSavedLogos(savedLogo, savedDarkLogo);
+
+        saveSettings(branding(savedLogo, savedDarkLogo));
+        assertSavedLogos(savedLogo, savedDarkLogo);
     }
 
     @Test

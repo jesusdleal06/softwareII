@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class UpdateClinicSettingsService implements UpdateClinicSettingsUseCase {
 
     private static final String COLOR = "^#[0-9a-fA-F]{6}$";
+    private static final String LOGO_MESSAGE = "El logo debe ser una URL https o una ruta del sitio.";
 
     private final ClinicRepository clinics;
     private final GetClinicSettingsUseCase settings;
@@ -134,15 +135,24 @@ public class UpdateClinicSettingsService implements UpdateClinicSettingsUseCase 
     }
 
     private String logoUrl(String value, String maxMessage) {
+        // Control characters are rejected on the raw input: trimming would drop the
+        // leading or trailing ones and a browser could still resolve the rest as external.
+        if (containsControlCharacter(value)) {
+            throw invalid(LOGO_MESSAGE);
+        }
         String logo = optionalText(value, maxMessage, 500);
         boolean siteRelative = logo != null
                 && logo.startsWith("/")
                 && !logo.startsWith("//")
                 && !logo.startsWith("/\\");
         if (logo != null && !logo.startsWith("https://") && !siteRelative) {
-            throw invalid("El logo debe ser una URL https o una ruta del sitio.");
+            throw invalid(LOGO_MESSAGE);
         }
         return logo;
+    }
+
+    private static boolean containsControlCharacter(String value) {
+        return value != null && value.chars().anyMatch(Character::isISOControl);
     }
 
     private ReminderTimes buildReminderTimes(TimeCommand times) {
