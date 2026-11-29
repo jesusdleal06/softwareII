@@ -36,7 +36,7 @@ test('CP-RF06-03: reschedules the appointment from the manage link and frees the
     exclude: new Set([`${appointment.date}T${appointment.time}`]),
   });
 
-  await selectDayInPicker(page, newTarget.date, appointment.date);
+  await selectDayInPicker(page, newTarget.date);
   await selectTimeInPicker(page, newTarget.time);
   await page.getByRole('button', { name: 'Confirmar nuevo horario' }).click();
 

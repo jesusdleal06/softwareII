@@ -1,11 +1,11 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { getPhoneCode, type DentistDto, type ProcedureDto, type SlotTarget } from './api';
 import {
+  MONTH_NAMES,
   dayDiff,
   formatLongDate,
   formatTimeLabel,
   fromDateKey,
-  mondayOf,
   shortDayName,
   toDateKey,
 } from './dates';
@@ -107,20 +107,41 @@ export async function selectProcedureInPicker(
     .click();
 }
 
-export async function selectDayInPicker(
-  scope: Scope,
-  dateKey: string,
-  referenceDateKey = toDateKey(new Date()),
-): Promise<void> {
-  const referenceMonday = mondayOf(fromDateKey(referenceDateKey));
-  const targetMonday = mondayOf(fromDateKey(dateKey));
-  const weeks = Math.round(dayDiff(referenceMonday, targetMonday) / 7);
-  const direction = weeks >= 0 ? 'Semana siguiente' : 'Semana anterior';
+/** `findSlot` searches four weeks ahead; eight leaves headroom without hiding a wrong walk. */
+const MAX_WEEK_HOPS = 8;
 
-  for (let step = 0; step < Math.abs(weeks); step += 1) {
-    await scope.getByRole('button', { name: direction }).click();
+/** The strip label, e.g. «23 - 29 de noviembre de 2026». */
+const WEEK_RANGE = /^(\d{1,2}) - (\d{1,2}) de ([a-z]+) de (\d{4})$/;
+
+/** Monday and Sunday of the week the picker is showing, read from the label it prints. */
+export function displayedWeek(range: string): { start: string; end: string } {
+  const match = WEEK_RANGE.exec(range.trim());
+  if (!match) {
+    throw new Error(`The day picker prints no week range, it shows "${range}"`);
   }
+  const [, first, last, monthName, year] = match;
+  const endMonth = MONTH_NAMES.indexOf(monthName.toLowerCase());
+  if (endMonth < 0) {
+    throw new Error(`The day picker names a month no calendar has: "${monthName}"`);
+  }
+  const endYear = Number(year);
+  // A week that crosses a month boundary starts in the previous one: «30 - 5 de diciembre».
+  const crossesMonth = Number(first) > Number(last);
+  const startMonth = crossesMonth ? (endMonth + 11) % 12 : endMonth;
+  const startYear = crossesMonth && endMonth === 0 ? endYear - 1 : endYear;
+  return {
+    start: toDateKey(new Date(startYear, startMonth, Number(first))),
+    end: toDateKey(new Date(endYear, endMonth, Number(last))),
+  };
+}
 
+/**
+ * Picks `dateKey` in the day strip, walking week by week from the week the picker is
+ * actually showing. The picker never says which week that is in advance — it opens on the
+ * week of its own selection, today when the visitor has not picked a day yet — so the walk
+ * reads the range it prints rather than trusting an offset computed from the caller's date.
+ */
+export async function selectDayInPicker(scope: Scope, dateKey: string): Promise<void> {
   const target = fromDateKey(dateKey);
   const dayButton = scope
     .getByRole('radiogroup', { name: 'Día' })
@@ -128,8 +149,36 @@ export async function selectDayInPicker(
       name: new RegExp(`^${escapeRegExp(shortDayName(target))} ${target.getDate()}(?:\\s|$)`),
     });
 
-  await dayButton.click();
-  await expect(dayButton).toHaveAttribute('aria-checked', 'true');
+  for (let hop = 0; hop <= MAX_WEEK_HOPS; hop += 1) {
+    if ((await dayButton.count()) > 0) {
+      await dayButton.click();
+      await expect(dayButton).toHaveAttribute('aria-checked', 'true');
+      return;
+    }
+    const shown = displayedWeek(await weekRangeLabel(scope).innerText());
+    await shiftWeek(scope, dateKey < shown.start ? 'Semana anterior' : 'Semana siguiente');
+  }
+
+  throw new Error(`The day picker never showed ${dateKey}`);
+}
+
+/** The label between the two week arrows of the picker. */
+function weekRangeLabel(scope: Scope): Locator {
+  return scope
+    .getByRole('button', { name: 'Semana anterior' })
+    .locator('xpath=following-sibling::span[1]');
+}
+
+/**
+ * Clicks a week arrow and waits for the strip to show the week it leads to. The render
+ * lands after the click returns, so reading the strip in the same tick still reports the
+ * week the arrow moved away from.
+ */
+async function shiftWeek(scope: Scope, direction: string): Promise<void> {
+  const label = weekRangeLabel(scope);
+  const before = await label.innerText();
+  await scope.getByRole('button', { name: direction }).click();
+  await expect(label).not.toHaveText(before);
 }
 
 export async function selectTimeInPicker(scope: Scope, time: string): Promise<void> {
@@ -141,22 +190,14 @@ export async function selectTimeInPicker(scope: Scope, time: string): Promise<vo
   await expect(timeButton).toHaveAttribute('aria-checked', 'true');
 }
 
-export async function selectSlotCriteria(
-  scope: Scope,
-  target: SlotTarget,
-  referenceDateKey = toDateKey(new Date()),
-): Promise<void> {
+export async function selectSlotCriteria(scope: Scope, target: SlotTarget): Promise<void> {
   await selectDentistInPicker(scope, target.dentist);
   await selectProcedureInPicker(scope, target.procedure);
-  await selectDayInPicker(scope, target.date, referenceDateKey);
+  await selectDayInPicker(scope, target.date);
 }
 
-export async function selectSlotInPicker(
-  scope: Scope,
-  target: SlotTarget,
-  referenceDateKey = toDateKey(new Date()),
-): Promise<void> {
-  await selectSlotCriteria(scope, target, referenceDateKey);
+export async function selectSlotInPicker(scope: Scope, target: SlotTarget): Promise<void> {
+  await selectSlotCriteria(scope, target);
   await selectTimeInPicker(scope, target.time);
 }
 

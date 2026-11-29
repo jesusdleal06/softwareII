@@ -8,7 +8,7 @@ const LONG_DAY_NAMES = [
   'viernes',
   'sábado',
 ];
-const MONTH_NAMES = [
+export const MONTH_NAMES = [
   'enero',
   'febrero',
   'marzo',
