@@ -20,5 +20,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 "${compose[@]}" up -d --build --wait
+
+# The stack serves two clinic sites (S13, CP-RF14-14). Every `*.localhost` name resolves
+# to 127.0.0.1 in the browsers Playwright drives and the frontend derives the clinic slug
+# from `location.hostname`, so both hosts reach the same dev server and port; the API
+# resolves a different clinic for each from the `X-Clinic-Slug` the frontend sends.
+E2E_CLINIC_A_HOST="${E2E_CLINIC_A_HOST:-villadent.localhost}" \
+E2E_CLINIC_B_HOST="${E2E_CLINIC_B_HOST:-demo.localhost}" \
 E2E_BASE_URL=http://localhost:4291 E2E_API_URL=http://localhost:8091 \
     pnpm --dir ../frontend e2e

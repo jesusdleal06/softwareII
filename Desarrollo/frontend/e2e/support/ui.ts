@@ -12,20 +12,30 @@ import {
 
 type Scope = Page | Locator;
 
-export async function login(page: Page, email: string, password: string): Promise<void> {
-  await page.goto('/ingreso');
+/** Absolute URL when the spec works on a clinic host, the suite's own origin otherwise. */
+function pathOn(origin: string | undefined, path: string): string {
+  return origin ? `${origin}${path}` : path;
+}
+
+export async function login(
+  page: Page,
+  email: string,
+  password: string,
+  origin?: string,
+): Promise<void> {
+  await page.goto(pathOn(origin, '/ingreso'));
   await page.getByLabel('Correo electrónico').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Ingresar' }).click();
 }
 
-export async function loginAsAuxiliar(page: Page): Promise<void> {
-  await login(page, 'ana@villadent.co', 'villadent2024');
+export async function loginAsAuxiliar(page: Page, origin?: string): Promise<void> {
+  await login(page, 'ana@villadent.co', 'villadent2024', origin);
   await expect(page).toHaveURL(/\/panel\/agenda/);
 }
 
-export async function loginAsOdontologa(page: Page): Promise<void> {
-  await login(page, 'laura@villadent.co', 'villadent2024');
+export async function loginAsOdontologa(page: Page, origin?: string): Promise<void> {
+  await login(page, 'laura@villadent.co', 'villadent2024', origin);
   await expect(page).toHaveURL(/\/panel\/mi-agenda/);
 }
 
@@ -40,8 +50,12 @@ export async function getSession(
   }, 'agendapro-session:default');
 }
 
-export async function openAgendaAtDate(page: Page, dateKey: string): Promise<void> {
-  await page.goto('/panel/agenda');
+export async function openAgendaAtDate(
+  page: Page,
+  dateKey: string,
+  origin?: string,
+): Promise<void> {
+  await page.goto(pathOn(origin, '/panel/agenda'));
   const difference = dayDiff(new Date(), fromDateKey(dateKey));
   const direction = difference >= 0 ? 'Día siguiente' : 'Día anterior';
   for (let step = 0; step < Math.abs(difference); step += 1) {

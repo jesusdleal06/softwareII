@@ -2,8 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { defineConfig, devices, webkit } from '@playwright/test';
+import { DEFAULT_BASE_URL } from './e2e/support/hosts';
 
-const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:4291';
+/** One origin for the whole suite; the two-clinic case derives its own clinic origins from it. */
+const baseURL = process.env.E2E_BASE_URL ?? DEFAULT_BASE_URL;
 
 /** The cross-browser compatibility spec runs in every project; the RF suite and the a11y suite stay in the default project. */
 const COMPAT_SPECS = ['**/rnf01-compatibility.spec.ts'];
