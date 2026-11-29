@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org" lang="es">
 <head>
-    <title>Reporte de citas — Villadent</title>
+    <title th:text="|Reporte de citas — ${clinicName}|">Reporte de citas</title>
     <meta charset="UTF-8" />
     <style>
         @page {
@@ -36,8 +36,8 @@
 </head>
 <body>
     <header>
-        <img class="logo" th:src="${logo}" alt="Villadent" />
-        <p>Centro Odontológico Villadent</p>
+        <img class="logo" th:src="${logoUrl}" th:alt="${clinicName}" />
+        <p th:text="${clinicName}">AgendaPro</p>
         <h1>Reporte de citas</h1>
         <p>Periodo: <span th:text="${report.from}">2026-01-01</span> a <span th:text="${report.to}">2026-01-31</span></p>
         <p>Odontólogo: <span th:text="${dentistName}">Todos</span></p>
