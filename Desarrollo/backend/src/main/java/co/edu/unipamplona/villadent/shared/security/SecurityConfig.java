@@ -99,16 +99,15 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.cors.allowed-origin:http://localhost:4200}") String allowedOrigin,
             @Value("${app.platform.domain:}") String platformDomain,
             ObjectProvider<ClinicRepository> clinics) {
-        return request -> corsConfiguration(allowedOrigin, platformDomain, clinics);
+        return request -> corsConfiguration(platformDomain, clinics);
     }
 
     private static CorsConfiguration corsConfiguration(
-            String allowedOrigin, String platformDomain, ObjectProvider<ClinicRepository> clinics) {
+            String platformDomain, ObjectProvider<ClinicRepository> clinics) {
         List<String> patterns = new ArrayList<>();
-        patterns.add(allowedOrigin);
+        patterns.add("http://localhost:*");
         patterns.add("http://localhost:*");
         patterns.add("http://127.0.0.1:*");
         if (platformDomain != null && !platformDomain.isBlank()) {
