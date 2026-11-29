@@ -242,10 +242,59 @@ describe('LandingPage', () => {
     ]);
   });
 
-  it('shows an honest empty state when the agenda has no free slots', async () => {
-    await render({ availability: [] });
+  it('shows an honest empty state when the agenda has no free slots and no schedule', async () => {
+    await render({ availability: [], clinic: { ...VILLADENT, schedule: [] } });
     const panel = el.querySelector('aside') as HTMLElement;
+    expect(text(panel)).toContain('Próximos horarios');
     expect(text(panel)).toContain('No hay cupos en los próximos días');
+  });
+
+  /**
+   * A clinic that was just created has no dentists and no procedures, so the API has no
+   * free time to offer; the card must advertise the opening hours it does have instead
+   * of claiming there are no slots (S2: the schedule is display only).
+   */
+  it('advertises the clinic opening hours when the agenda has no free slots', async () => {
+    await render({ availability: [] });
+    const panel = hero().querySelector('aside') as HTMLElement;
+    expect(text(panel)).toContain('Horarios de atención');
+    expect(text(panel)).not.toContain('No hay cupos');
+    // One row per open day, Monday first, each with its windows; closed days are left out.
+    expect(panelDays(panel)).toEqual([
+      { label: 'Lunes', windows: WEEKDAY_WINDOWS },
+      { label: 'Martes', windows: WEEKDAY_WINDOWS },
+      { label: 'Miércoles', windows: WEEKDAY_WINDOWS },
+      { label: 'Jueves', windows: WEEKDAY_WINDOWS },
+      { label: 'Viernes', windows: WEEKDAY_WINDOWS },
+      { label: 'Domingo', windows: SUNDAY_WINDOWS },
+    ]);
+    expect(text(panel)).not.toContain('Sábado');
+    expect(text(panel.querySelector('a[href="/agendar"]')!)).toBe('Ver todos los horarios');
+  });
+
+  /**
+   * S2/§6.1: with free time the card keeps advertising slots, and a clinic with no
+   * WhatsApp number never gets a link pointing at an empty destination.
+   */
+  it('keeps listing free slots and renders no WhatsApp link when the clinic has no number', async () => {
+    const NO_NUMBER: ClinicConfig = { ...VILLADENT, phone: '', whatsapp: '' };
+    await render({ clinic: NO_NUMBER });
+    const panel = hero().querySelector('aside') as HTMLElement;
+    expect(text(panel)).toContain('Próximos horarios');
+    expect(text(panel)).not.toContain('Horarios de atención');
+    expect(panelDays(panel).map((day) => day.label)).toEqual(['Hoy', 'Jue', 'Vie']);
+    expect(panel.querySelector('a[target="_blank"]')).toBeNull();
+    expect(text(panel)).not.toContain('WhatsApp');
+  });
+
+  it('renders the opening hours with no WhatsApp link when the clinic has no number', async () => {
+    const NO_NUMBER: ClinicConfig = { ...VILLADENT, phone: '', whatsapp: '' };
+    await render({ availability: [], clinic: NO_NUMBER });
+    const panel = hero().querySelector('aside') as HTMLElement;
+    expect(text(panel)).toContain('Horarios de atención');
+    expect(panel.querySelector('a[target="_blank"]')).toBeNull();
+    expect(text(panel)).not.toContain('WhatsApp');
+    expect(text(panel.querySelector('a[href="/agendar"]')!)).toBe('Ver todos los horarios');
   });
 
   it('skips a closed Saturday in the lookahead and may advertise Sunday', async () => {
