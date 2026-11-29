@@ -8,8 +8,10 @@ import {
   MIN_CLINIC_CONTRAST,
   NEUTRAL_DESCRIPTION,
   NEUTRAL_TITLE,
+  pageTitle,
   parseHexColor,
   PRODUCT_NAME,
+  routeLabel,
 } from './clinic-branding';
 
 /**
@@ -77,5 +79,63 @@ describe('clinic branding', () => {
     expect(NEUTRAL_TITLE).toBe('AgendaPro');
     // The neutral description names no clinic: it is what a crawler without JS sees.
     expect(NEUTRAL_DESCRIPTION).not.toMatch(/villadent/i);
+  });
+
+  /**
+   * S7, the defect this pair of functions fixes: the router used to write the static route
+   * title on every navigation, so every host ended up as «AgendaPro». The tab has to name
+   * the clinic of the host and still say which route the visitor is on.
+   */
+  describe('page titles', () => {
+    const CLINIC_NAME = 'Centro Odontológico Villadent';
+
+    it('names the clinic of the host and the route the visitor is on', () => {
+      expect(pageTitle('AgendaPro', CLINIC_NAME)).toBe(
+        'Centro Odontológico Villadent · AgendaPro',
+      );
+      expect(pageTitle('Agendar cita · AgendaPro', CLINIC_NAME)).toBe(
+        'Agendar cita · Centro Odontológico Villadent · AgendaPro',
+      );
+      expect(pageTitle('Panel del personal · AgendaPro', CLINIC_NAME)).toBe(
+        'Panel del personal · Centro Odontológico Villadent · AgendaPro',
+      );
+      // A route with no title at all is still named by the clinic of the host.
+      expect(pageTitle(undefined, CLINIC_NAME)).toBe(
+        'Centro Odontológico Villadent · AgendaPro',
+      );
+    });
+
+    it('keeps the neutral product on a host with no clinic, with and without a route label', () => {
+      expect(pageTitle('AgendaPro', null)).toBe(NEUTRAL_TITLE);
+      expect(pageTitle('Agendar cita · AgendaPro', null)).toBe('Agendar cita · AgendaPro');
+      expect(pageTitle('Clínica no encontrada', null)).toBe('Clínica no encontrada · AgendaPro');
+      expect(pageTitle(undefined, null)).toBe(NEUTRAL_TITLE);
+    });
+
+    it('never repeats the product name, however the route title is written', () => {
+      for (const label of [
+        'AgendaPro',
+        'Agendar cita · AgendaPro',
+        'Tu cita · AgendaPro',
+        'Ingreso del personal · AgendaPro',
+        'Panel del personal · AgendaPro',
+        'Plataforma · AgendaPro',
+        'Clínica no encontrada',
+      ]) {
+        for (const name of [CLINIC_NAME, null]) {
+          const title = pageTitle(label, name);
+          expect(title.match(/AgendaPro/g) ?? []).toHaveLength(1);
+          if (name) expect(title).toContain(name);
+        }
+      }
+    });
+
+    it('reads the route label of a title with no label of its own as none', () => {
+      expect(routeLabel('AgendaPro')).toBeNull();
+      expect(routeLabel(' Tu cita · AgendaPro ')).toBe('Tu cita');
+      expect(routeLabel('Clínica no encontrada')).toBe('Clínica no encontrada');
+      expect(routeLabel(undefined)).toBeNull();
+      expect(routeLabel('')).toBeNull();
+    });
   });
 });

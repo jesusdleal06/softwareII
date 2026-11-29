@@ -34,6 +34,37 @@ export function clinicTitle(clinicName: string): string {
   return `${clinicName} · ${PRODUCT_NAME}`;
 }
 
+/** The product suffix every route title in the router carries (`Agendar cita · AgendaPro`). */
+const PRODUCT_SUFFIX = ` · ${PRODUCT_NAME}`;
+
+/**
+ * What a route title says about the page, without the product name: `Tu cita`. A title that
+ * is only the product (`AgendaPro`, the landing route) has no label of its own, and neither
+ * has an untitled route.
+ */
+export function routeLabel(routeTitle: string | null | undefined): string | null {
+  const title = routeTitle?.trim() ?? '';
+  const label = title.endsWith(PRODUCT_SUFFIX)
+    ? title.slice(0, -PRODUCT_SUFFIX.length).trim()
+    : title;
+  return label && label !== PRODUCT_NAME ? label : null;
+}
+
+/**
+ * Title of the tab (S7): the route the visitor is on, the clinic of the host and the product,
+ * each once. A host with no clinic keeps the neutral product name, so no clinic's name —
+ * Villadent's included — can ever appear on another host. This is the only place the tab is
+ * named: `ClinicTitleStrategy` writes it on every navigation and whenever the clinic arrives.
+ */
+export function pageTitle(
+  routeTitle: string | null | undefined,
+  clinicName: string | null | undefined,
+): string {
+  const label = routeLabel(routeTitle);
+  const brand = clinicName ? clinicTitle(clinicName) : NEUTRAL_TITLE;
+  return label ? `${label} · ${brand}` : brand;
+}
+
 type Rgb = readonly [number, number, number];
 
 /** `#rgb` and `#rrggbb`: the two shapes the API sends (`"primaryColor": "#0E7490"`). */

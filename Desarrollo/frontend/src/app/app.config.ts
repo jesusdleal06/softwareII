@@ -5,9 +5,10 @@ import {
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angular/router';
 import { ClinicConfigService } from './core/clinic/clinic-config.service';
 import { clinicSlugInterceptor } from './core/clinic/clinic-slug.interceptor';
+import { ClinicTitleStrategy } from './core/clinic/clinic-title-strategy';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -15,6 +16,11 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withInterceptors([clinicSlugInterceptor])),
     provideRouter(routes, withComponentInputBinding()),
+    // Names the tab after the route and the clinic of the host (S7). It replaces the
+    // default strategy, which put the static route title back on every navigation and
+    // left the clinic name only until the visitor moved; it is registered after
+    // `provideRouter` because the later provider wins.
+    { provide: TitleStrategy, useClass: ClinicTitleStrategy },
     // The clinic of the host is needed before the first screen renders. `load()`
     // never rejects: a 404 shows the not-found page and any other failure keeps
     // the rest of the site usable instead of blocking startup.

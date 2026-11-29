@@ -84,8 +84,7 @@ function openingWindows(clinic: ClinicConfig | null, dateKey: string): string[] 
               style="--reveal-delay: 70ms"
               class="reveal max-w-xl text-base leading-relaxed text-muted-foreground text-pretty sm:text-lg"
             >
-              Sin llamadas ni esperas: escoge tu horario en Villadent, déjanos tu celular y te
-              recordamos por WhatsApp.
+              {{ heroPitch() }}
             </p>
             <div
               style="--reveal-delay: 140ms"
@@ -256,6 +255,15 @@ export class LandingPage implements OnInit {
   protected readonly whatsappUrl = computed(() => {
     const whatsapp = this.clinicConfig.clinic()?.whatsapp;
     return whatsapp ? whatsappLink(whatsapp) : '';
+  });
+  /**
+   * Subtext of the hero. It names the clinic that answered this host, and stays neutral on a
+   * host with no clinic (S7): no clinic's name is baked into the page (L10).
+   */
+  protected readonly heroPitch = computed(() => {
+    const shortName = this.clinicConfig.clinic()?.shortName;
+    const opening = shortName ? `escoge tu horario en ${shortName}` : 'escoge tu horario';
+    return `Sin llamadas ni esperas: ${opening}, déjanos tu celular y te recordamos por WhatsApp.`;
   });
   protected readonly availability = signal<AvailabilityDay[]>([]);
   protected readonly availabilityStatus = signal<'loading' | 'loaded' | 'error'>('loading');

@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Component } from '@angular/core';
+import { provideRouter, Router, Routes, TitleStrategy } from '@angular/router';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { appConfig } from './app.config';
+import { ClinicTitleStrategy } from './core/clinic/clinic-title-strategy';
 import {
   CLINIC_PRIMARY_PROPERTY,
   NEUTRAL_DESCRIPTION,
@@ -9,6 +12,7 @@ import {
 } from './core/clinic/clinic-branding';
 import { ClinicConfig } from './core/clinic/clinic-config.service';
 import { PUBLIC_ROUTES } from './features/public/public.routes';
+import { PLATFORM_ROUTES } from './features/platform/platform.routes';
 import { STAFF_ROUTES } from './features/staff/staff.routes';
 import { provideFakeClinicConfig, VILLADENT } from './shared/testing/clinic-config.fixture';
 import { App } from './app';
@@ -20,11 +24,28 @@ const LOW_CONTRAST: ClinicConfig = {
   branding: { ...VILLADENT.branding, primaryColor: '#facc15' },
 };
 
+/**
+ * Two of the titles the app ships, so the tab is exercised through the router: the shell
+ * no longer writes it alone, and a navigation must not lose the clinic of the host.
+ */
+@Component({ selector: 'app-title-probe', template: '' })
+class TitleProbe {}
+
+const TITLE_ROUTES: Routes = [
+  { path: '', component: TitleProbe, title: 'AgendaPro' },
+  { path: 'panel', component: TitleProbe, title: 'Panel del personal · AgendaPro' },
+];
+
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter([]), provideFakeClinicConfig()],
+      providers: [
+        provideRouter(TITLE_ROUTES),
+        // The strategy the app itself registers; it is the only writer of the tab.
+        { provide: TitleStrategy, useClass: ClinicTitleStrategy },
+        provideFakeClinicConfig(),
+      ],
     }).compileComponents();
   });
 
@@ -45,6 +66,12 @@ describe('App', () => {
     return document.querySelector('meta[name="description"]')?.getAttribute('content') ?? null;
   }
 
+  /** Navigates and lets the router and the title strategy settle. */
+  async function navigate(url: string): Promise<void> {
+    await TestBed.inject(Router).navigateByUrl(url);
+    TestBed.tick();
+  }
+
   it('should create the app', () => {
     const fixture = TestBed.createComponent(App);
     expect(fixture.componentInstance).toBeTruthy();
@@ -58,10 +85,27 @@ describe('App', () => {
     expect(compiled.querySelector('router-outlet')).not.toBeNull();
   });
 
-  it('names the page and the description after the clinic that answered (S7)', () => {
+  it('names the page and the description after the clinic that answered (S7)', async () => {
     render();
+    await navigate('/');
     expect(document.title).toBe('Centro Odontológico Villadent · AgendaPro');
     expect(description()).toBe('Odontología familiar en Villa del Rosario.');
+  });
+
+  /**
+   * The defect this test was born from: the clinic name was written once and the router
+   * put the static route title back on every navigation, so every host ended as
+   * «AgendaPro». The tab now names the clinic of the host and the route it is on.
+   */
+  it('keeps the clinic of the host in the tab across navigations (S7)', async () => {
+    render();
+    await navigate('/');
+    expect(document.title).toBe('Centro Odontológico Villadent · AgendaPro');
+
+    await navigate('/panel');
+    expect(document.title).toBe(
+      'Panel del personal · Centro Odontológico Villadent · AgendaPro',
+    );
   });
 
   it('applies the clinic colour as a custom property on the root (S7)', () => {
@@ -69,15 +113,17 @@ describe('App', () => {
     expect(document.documentElement.style.getPropertyValue(CLINIC_PRIMARY_PROPERTY)).toBe('#0f766e');
   });
 
-  it('keeps the default palette when the clinic colour misses WCAG AA against white (S7)', () => {
+  it('keeps the default palette when the clinic colour misses WCAG AA against white (S7)', async () => {
     render(LOW_CONTRAST);
+    await navigate('/');
     expect(document.documentElement.style.getPropertyValue(CLINIC_PRIMARY_PROPERTY)).toBe('');
     // The name still comes from the clinic: only the colour is refused.
     expect(document.title).toBe('Centro Odontológico Villadent · AgendaPro');
   });
 
-  it('keeps the neutral brand when no clinic answered', () => {
+  it('keeps the neutral brand when no clinic answered', async () => {
     render(null);
+    await navigate('/');
     expect(document.title).toBe(NEUTRAL_TITLE);
     expect(description()).toBe(NEUTRAL_DESCRIPTION);
     expect(document.documentElement.style.getPropertyValue(CLINIC_PRIMARY_PROPERTY)).toBe('');
@@ -90,7 +136,7 @@ describe('App', () => {
    * page from here, once its configuration arrived.
    */
   it('keeps every route title neutral, naming only the product (S7)', () => {
-    const titles = [...PUBLIC_ROUTES, ...STAFF_ROUTES]
+    const titles = [...PUBLIC_ROUTES, ...STAFF_ROUTES, ...PLATFORM_ROUTES]
       .map((route) => route.title)
       .filter((title): title is string => typeof title === 'string');
     expect(titles).toEqual([
@@ -100,6 +146,7 @@ describe('App', () => {
       'Ingreso del personal · AgendaPro',
       'Acceso denegado · AgendaPro',
       'Panel del personal · AgendaPro',
+      'Plataforma · AgendaPro',
     ]);
   });
 
@@ -111,5 +158,13 @@ describe('App', () => {
     // only pre-SaaS name left is the theme key the one-shot migration of S5 reads.
     expect(html.match(/villadent/gi) ?? []).toHaveLength(1);
     expect(html).toContain('villadent-theme');
+  });
+});
+
+describe('app configuration', () => {
+  /** The wiring is the fix: a strategy that is not registered is never asked to name the tab. */
+  it('gives the router the clinic title strategy as the writer of the tab (S7)', () => {
+    TestBed.configureTestingModule({ providers: [appConfig.providers] });
+    expect(TestBed.inject(TitleStrategy)).toBeInstanceOf(ClinicTitleStrategy);
   });
 });

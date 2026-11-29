@@ -1,7 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { Dentist } from '../../../core/models';
 import { formatTime } from '../../../core/domain';
+import { ClinicConfig } from '../../../core/clinic/clinic-config.service';
 import {
   createFakeStore,
   DENTISTS,
@@ -28,6 +31,8 @@ describe('LandingPage', () => {
       catalogFailure?: boolean;
       availabilityFailure?: boolean;
       now?: Date;
+      /** Clinic that answered this host; `null` is a host with no clinic. */
+      clinic?: ClinicConfig | null;
     } = {},
   ): Promise<void> {
     store = createFakeStore({ now: options.now ?? NOW, session: null });
@@ -38,7 +43,11 @@ describe('LandingPage', () => {
     if (options.availabilityFailure)
       store.availability.mockRejectedValue(new Error('Availability offline'));
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideFakeStore(store), provideFakeClinicConfig()],
+      providers: [
+        provideRouter([]),
+        provideFakeStore(store),
+        provideFakeClinicConfig(options.clinic === undefined ? VILLADENT : options.clinic),
+      ],
     });
     fixture = TestBed.createComponent(LandingPage);
     fixture.detectChanges();
@@ -68,6 +77,42 @@ describe('LandingPage', () => {
     expect(heroText).not.toContain('Centro Odontológico Villadent');
     expect(heroText).not.toContain('¿Ya tienes una cita?');
     expect(heroText).toContain('Agenda tu cita en 2 minutos');
+  });
+
+  /**
+   * L10: the hero used to say «escoge tu horario en Villadent» on every host. The copy
+   * names the clinic that answered, and a host with no clinic gets a neutral sentence.
+   */
+  it('names the clinic of the host in the hero subtext, never a fixed clinic (S7)', async () => {
+    const SONRISA: ClinicConfig = {
+      ...VILLADENT,
+      slug: 'sonrisa',
+      name: 'Clínica Odontológica Sonrisa',
+      shortName: 'Sonrisa',
+    };
+    await render({ clinic: SONRISA });
+
+    const heroText = text(hero());
+    expect(heroText).toContain('escoge tu horario en Sonrisa');
+    expect(heroText).not.toMatch(/villadent/i);
+  });
+
+  it('keeps the hero subtext neutral when no clinic answered (S7)', async () => {
+    await render({ clinic: null });
+
+    const heroText = text(hero());
+    expect(heroText).toContain(
+      'Sin llamadas ni esperas: escoge tu horario, déjanos tu celular',
+    );
+    expect(heroText).not.toMatch(/villadent/i);
+  });
+
+  it('carries no clinic literal in its own source (S7)', () => {
+    const source = readFileSync(
+      join(resolve(process.cwd()), 'src/app/features/public/pages/landing-page.ts'),
+      'utf8',
+    );
+    expect(source).not.toMatch(/villadent/i);
   });
 
   it('renders no eyebrow or kicker label and no "Paso N" scenario tags', async () => {
