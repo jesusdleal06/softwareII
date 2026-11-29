@@ -33,14 +33,19 @@ clinica y por eso no pide ninguna).
    ./gradlew bootRun
    ```
 
-   **Limite conocido de CORS en local**: el backend solo acepta origenes
-   `http://localhost:*`, `http://127.0.0.1:*`, `https://<dominio de plataforma>`,
-   `https://*.<dominio>` y los dominios propios ya verificados. Un host
-   `*.localhost:4200` por `http` no encaja en ninguno, asi que el navegador recibe
-   `403 Invalid CORS request` al iniciar sesion desde un host de clinica y la pantalla
-   lo presenta como «Correo o contraseña incorrectos». Mientras eso siga asi, el sitio
-   publico se puede recorrer por host, pero el panel se prueba contra `localhost:4200`
-   o con la pila de E2E, que levanta sus propios contenedores.
+   **CORS en local**: el backend acepta `http://localhost:*`, `http://127.0.0.1:*`,
+   `https://<dominio de plataforma>`, `https://*.<dominio>` y los dominios propios ya
+   verificados. Un host de clinica en local solo se acepta si el dominio de plataforma
+   es a su vez un dominio de bucle, asi que exporta tambien:
+
+   ```bash
+   export APP_PLATFORM_DOMAIN=localhost
+   ```
+
+   Sin eso, el navegador recibe `403 Invalid CORS request` al iniciar sesion desde
+   `villadent.localhost:4200` o `admin.localhost:4200`, y la pantalla lo presenta como
+   «Correo o contraseña incorrectos». En produccion no hace falta: ahi el dominio es real
+   y los origenes se aceptan por `https`.
 
 3. Frontend: `cd frontend && pnpm start -- --host 0.0.0.0`, para que el servidor atienda
    tambien las peticiones dirigidas a `*.localhost` y no solo a `localhost`.

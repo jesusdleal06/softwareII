@@ -30,13 +30,14 @@ services:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: demo,e2e
-      APP_MANAGE_LINK_BASE: http://localhost:${E2E_WEB_PORT:-4291}/cita/
+      # No APP_MANAGE_LINK_BASE: the manage link now resolves to the clinic of the
+      # appointment, which is what production does and what CP-RF06-03 exercises.
       # The two clinic sites (S13, CP-RF14-14) reach the API with their own origin
-      # (`http://villadent.localhost:4291`, `http://demo.localhost:4291`). The API only
-      # names localhost and 127.0.0.1, so a same-origin POST from a clinic host came back
-      # as 403 «Invalid CORS request». This is an e2e-only override of the CORS pattern; the
-      # application properties stay as they are.
-      APP_CORS_ALLOWED_ORIGIN: 'http://*.localhost:*'
+      # (`http://villadent.localhost:4291`, `http://demo.localhost:4291`). The API allows a
+      # `*.localhost` origin only when the platform domain is itself a loopback domain, so
+      # the stack declares it as such; without this a same-origin POST from a clinic host
+      # comes back as 403 «Invalid CORS request». The application properties stay untouched.
+      APP_PLATFORM_DOMAIN: localhost
       DB_URL: jdbc:postgresql://postgres:5432/villadent_e2e
       # Row level security is enforced exactly as in production.
       DB_USER: agendapro_app

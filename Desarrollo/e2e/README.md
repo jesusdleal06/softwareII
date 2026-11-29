@@ -28,12 +28,13 @@ default clinic; only `e2e/rf14-multitenant.spec.ts` (CP-RF14-14) navigates by
 clinic host.
 
 Because a page on a clinic host sends its own `Origin`, the API would answer
-`403 Invalid CORS request`: its CORS list names only `localhost` and
-`127.0.0.1`. The Compose file therefore sets `APP_CORS_ALLOWED_ORIGIN` to
-`http://*.localhost:*` for this stack only; the application properties keep
-their value. The manage link is not per clinic here either: the Compose file
-still sets `APP_MANAGE_LINK_BASE`, so the link in a reminder always points at
-clinic A's host, which no case exercises with two clinics.
+`403 Invalid CORS request`: its CORS list names `localhost`, `127.0.0.1` and,
+when the platform domain is a loopback domain, `*.localhost`. The Compose file
+therefore declares `APP_PLATFORM_DOMAIN: localhost` for this stack only; the
+application properties keep their value. The manage link is still not per
+clinic here: the Compose file sets `APP_MANAGE_LINK_BASE`, so the link in a
+reminder always points at clinic A's host, which no case exercises with two
+clinics.
 
 The stack starts with the `demo,e2e` Spring profiles. The `e2e` profile
 replaces WhatsApp delivery with an in-memory sender and enables unauthenticated
