@@ -68,10 +68,21 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         return trimmed.isEmpty() ? null : trimmed.toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * The WhatsApp webhook is called by Meta, which sends no clinic header and whose
+     * {@code Host} is not a clinic domain. The handler resolves the clinic from the
+     * signed payload, so the filter must not answer 404 {@code clinic_not_found} first.
+     * The literal is repeated here on purpose: {@code shared} may not depend on a
+     * module's web layer.
+     */
+    private static final String WHATSAPP_WEBHOOK_PATH = "/api/v1/public/whatsapp/webhook";
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path.startsWith("/error") || path.startsWith("/actuator");
+        return path.startsWith("/error")
+                || path.startsWith("/actuator")
+                || path.startsWith(WHATSAPP_WEBHOOK_PATH);
     }
 
     @Override

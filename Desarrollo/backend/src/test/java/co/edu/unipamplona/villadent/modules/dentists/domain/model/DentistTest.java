@@ -13,8 +13,16 @@ class DentistTest {
 
     /** The clinic working hours (S1), as the patient reads them. */
     private static final String SATURDAY_CLOSED = "La clínica no atiende los sábados.";
-    private static final String OUTSIDE_HOURS = "El horario debe quedar dentro de la jornada de la clínica: "
-            + "lunes a viernes 08:00-12:00 y 14:00-18:00, domingo 08:00-13:00.";
+    private static final String OUTSIDE_HOURS_HEADER = "El horario debe quedar dentro de la jornada de la clínica: ";
+
+    /** The message names the clinic's own window for that day, not another clinic's. */
+    private static String outsideHours(String day, String windows) {
+        return OUTSIDE_HOURS_HEADER + day + " " + windows + ".";
+    }
+
+    private static final String MONDAY = outsideHours("lunes", "08:00-12:00 y 14:00-18:00");
+    private static final String WEDNESDAY = outsideHours("miércoles", "08:00-12:00 y 14:00-18:00");
+    private static final String SUNDAY = outsideHours("domingo", "08:00-13:00");
 
     @Test
     void rejectsABlankDentistName() {
@@ -66,21 +74,21 @@ class DentistTest {
     void rejectsAWeekdayWindowAcrossTheLunchBreak() {
         assertThatThrownBy(() -> Schedule.create(1L, 1, LocalTime.of(11, 0), LocalTime.of(15, 0), ClinicScheduleFixture.villadent()))
                 .isInstanceOf(InvalidScheduleException.class)
-                .hasMessage(OUTSIDE_HOURS);
+                .hasMessage(MONDAY);
     }
 
     @Test
     void rejectsAWeekdayWindowBeforeOpening() {
         assertThatThrownBy(() -> Schedule.create(1L, 3, LocalTime.of(7, 0), LocalTime.of(11, 0), ClinicScheduleFixture.villadent()))
                 .isInstanceOf(InvalidScheduleException.class)
-                .hasMessage(OUTSIDE_HOURS);
+                .hasMessage(WEDNESDAY);
     }
 
     @Test
     void rejectsAWeekdayWindowAfterClosing() {
         assertThatThrownBy(() -> Schedule.create(1L, 1, LocalTime.of(16, 0), LocalTime.of(18, 30), ClinicScheduleFixture.villadent()))
                 .isInstanceOf(InvalidScheduleException.class)
-                .hasMessage(OUTSIDE_HOURS);
+                .hasMessage(MONDAY);
     }
 
     @Test
@@ -96,7 +104,7 @@ class DentistTest {
     void rejectsASundayWindowAfterOnePm() {
         assertThatThrownBy(() -> Schedule.create(1L, 7, LocalTime.of(8, 0), LocalTime.of(14, 0), ClinicScheduleFixture.villadent()))
                 .isInstanceOf(InvalidScheduleException.class)
-                .hasMessage(OUTSIDE_HOURS);
+                .hasMessage(SUNDAY);
     }
 
     @Test

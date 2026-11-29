@@ -3,13 +3,17 @@ package co.edu.unipamplona.villadent.modules.dentists.domain.model;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.dentists.domain.error.InvalidScheduleException;
 import java.time.LocalTime;
+import java.util.stream.Collectors;
 
 public final class Schedule {
 
     static final String SATURDAY_CLOSED = "La clínica no atiende los sábados.";
     static final String CLINIC_CLOSED = "La clínica no atiende ese día.";
-    static final String OUTSIDE_HOURS = "El horario debe quedar dentro de la jornada de la clínica: "
-            + "lunes a viernes 08:00-12:00 y 14:00-18:00, domingo 08:00-13:00.";
+    private static final String OUTSIDE_HOURS_HEADER =
+            "El horario debe quedar dentro de la jornada de la clínica: ";
+    private static final String[] DAY_NAMES = {
+        "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"
+    };
 
     private final Long id;
     private final Long dentistId;
@@ -116,8 +120,19 @@ public final class Schedule {
             throw new InvalidScheduleException(dayOfWeek == 6 ? SATURDAY_CLOSED : CLINIC_CLOSED);
         }
         if (!clinicSchedule.allows(dayOfWeek, start, end)) {
-            throw new InvalidScheduleException(OUTSIDE_HOURS);
+            throw new InvalidScheduleException(outsideHours(clinicSchedule, dayOfWeek));
         }
+    }
+
+    /**
+     * Names the clinic's own opening window for that day, so the message never shows
+     * another clinic's hours.
+     */
+    private static String outsideHours(ClinicSchedule clinicSchedule, int dayOfWeek) {
+        String windows = clinicSchedule.shiftsOf(dayOfWeek).stream()
+                .map(shift -> shift.start() + "-" + shift.end())
+                .collect(Collectors.joining(" y "));
+        return OUTSIDE_HOURS_HEADER + DAY_NAMES[dayOfWeek - 1] + " " + windows + ".";
     }
 
     public Long id() {
