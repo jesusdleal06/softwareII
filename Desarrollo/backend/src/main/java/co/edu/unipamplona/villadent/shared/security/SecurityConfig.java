@@ -9,6 +9,8 @@ import jakarta.servlet.DispatcherType;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.ObjectProvider;
@@ -46,6 +48,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 public class SecurityConfig {
 
     private static final String CATALOGS = "/api/v1/users/**";
+    private static final Set<String> LOOPBACK_DOMAINS = Set.of("localhost", "127.0.0.1");
     private static final String ISSUER = "agendapro";
     private static final OAuth2TokenValidator<Jwt> CLINIC_CLAIM_VALIDATOR = SecurityConfig::validateClinicClaim;
 
@@ -108,10 +111,15 @@ public class SecurityConfig {
             String platformDomain, ObjectProvider<ClinicRepository> clinics) {
         List<String> patterns = new ArrayList<>();
         patterns.add("http://localhost:*");
-        patterns.add("http://localhost:*");
         patterns.add("http://127.0.0.1:*");
         if (platformDomain != null && !platformDomain.isBlank()) {
             String domain = platformDomain.trim();
+            if (isLoopbackDevelopmentDomain(domain)) {
+                // Local development and the e2e stack serve each clinic on
+                // `{slug}.localhost` over plain http, so the browser sends that origin.
+                // Only a loopback platform domain gets here; a real one stays https only.
+                patterns.add("http://*.localhost:*");
+            }
             patterns.add("https://" + domain);
             patterns.add("https://*." + domain);
         }
@@ -123,6 +131,15 @@ public class SecurityConfig {
         configuration.setExposedHeaders(List.of("Location", "Content-Disposition"));
         configuration.setAllowCredentials(true);
         return configuration;
+    }
+
+    /** The platform domain of a local checkout: clinics are `{slug}.localhost` over http. */
+    private static boolean isLoopbackDevelopmentDomain(String domain) {
+        String normalized = domain.toLowerCase(Locale.ROOT);
+        while (normalized.endsWith(".")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return LOOPBACK_DOMAINS.contains(normalized);
     }
 
     private static List<String> verifiedClinicDomains(ObjectProvider<ClinicRepository> clinics) {
