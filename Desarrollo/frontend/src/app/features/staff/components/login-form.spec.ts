@@ -41,10 +41,16 @@ describe('LoginForm', () => {
 
   it('renders the sign-in form without demo credentials', () => {
     expect(text(el)).toContain('Ingreso del personal');
-    expect(text(el)).toContain('Acceso exclusivo para el equipo de Villadent.');
-    expect(el.querySelector('#login-email')?.getAttribute('placeholder')).toBe('nombre@villadent.co');
+    expect(text(el)).toContain('Acceso exclusivo para el equipo de la clínica.');
+    expect(el.querySelector('#login-email')?.getAttribute('placeholder')).toBe('nombre@correo.com');
     expect(el.querySelector('details')).toBeNull();
     expect(text(el)).not.toContain('villadent2024');
+  });
+
+  // S10: the login belongs to the host clinic, so its copy names no clinic.
+  it('S10: names no clinic in the copy', () => {
+    expect(text(el)).not.toMatch(/villadent/i);
+    expect(el.querySelector('#login-email')?.getAttribute('placeholder')).not.toMatch(/villadent/i);
   });
 
   it('asks for both fields when empty', async () => {

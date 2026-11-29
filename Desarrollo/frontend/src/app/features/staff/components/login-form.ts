@@ -21,7 +21,7 @@ import { TextField } from '../../../shared/ui/field';
         <svg lucideLockKeyhole class="size-5"></svg>
       </span>
       <h1 class="page-title">Ingreso del personal</h1>
-      <p class="text-sm text-muted-foreground text-pretty">Acceso exclusivo para el equipo de Villadent.</p>
+      <p class="text-sm text-muted-foreground text-pretty">Acceso exclusivo para el equipo de la clínica.</p>
     </header>
 
     <form class="flex flex-col gap-4" novalidate [attr.aria-busy]="loading() ? 'true' : null" (submit)="submit($event)">
@@ -39,7 +39,7 @@ import { TextField } from '../../../shared/ui/field';
         label="Correo electrónico"
         type="email"
         autocomplete="username"
-        placeholder="nombre@villadent.co"
+        placeholder="nombre@correo.com"
         [required]="true"
         [value]="email()"
         (valueChange)="email.set($event)"

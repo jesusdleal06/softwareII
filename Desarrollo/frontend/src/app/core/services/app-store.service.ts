@@ -1,8 +1,9 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { mapDentist, mapDentistProfile, mapManagedAppointment, mapProcedure, mapPublicAppointment, mapRole, mapStaffAppointment } from '../api/adapters';
 import { ApiError } from '../api/api-error';
 import { ClinicApi } from '../api/clinic-api';
-import { DentistProfilePayload } from '../api/api.types';
+import { ApiRole, DentistProfilePayload } from '../api/api.types';
 import { ClinicConfigService } from '../clinic/clinic-config.service';
 import {
   Appointment,
@@ -13,6 +14,7 @@ import {
   NewAppointmentInput,
   Procedure,
   RescheduleAppointmentResult,
+  Role,
   Session,
 } from '../models';
 import { CLOCK, SESSION_STORAGE } from './tokens';
@@ -21,6 +23,18 @@ const SESSION_KEY_PREFIX = 'agendapro-session';
 
 /** Pre-SaaS key (S5): read once by the migration below, then deleted. */
 const LEGACY_SESSION_KEY = 'villadent-sesion';
+
+/** Clinic that wrote the pre-SaaS keys: only its host adopts them (S5), never another (S10). */
+const LEGACY_CLINIC_SLUG = 'villadent';
+
+/** Staff login screen, where a visitor without a session and a closed session land (S10). */
+export const STAFF_LOGIN_PATH = '/ingreso';
+
+/** Query parameter the login screen reads to explain why the visitor is back (S10). */
+export const SESSION_CLOSED_PARAM = 'motivo';
+
+/** Value of that parameter when the backend rejected the clinic of the token (S10). */
+export const SESSION_CLOSED_BY_CLINIC = 'clinica';
 
 /**
  * Where the session of one clinic lives (S5), so two tabs in two clinics never share
@@ -41,6 +55,7 @@ export class AppStore {
   private readonly clock = inject(CLOCK);
   private readonly storage = inject(SESSION_STORAGE);
   private readonly clinic = inject(ClinicConfigService);
+  private readonly router = inject(Router);
   // Resolved once at boot: the app initializer awaits the clinic before any screen exists.
   private readonly sessionKey = sessionStorageKey(this.clinic.slug());
 
@@ -57,6 +72,7 @@ export class AppStore {
 
   constructor() {
     this.api.setToken(this.sessionState()?.token ?? null);
+    this.api.setSessionRejectedHandler(() => this.closeRejectedSession());
   }
 
   /** Current instant from the injected clock. */
@@ -132,7 +148,9 @@ export class AppStore {
     const session: Session = {
       email: response.user.email,
       name: response.user.name,
-      role: mapRole(response.user.role),
+      // S8: the platform administrator belongs to no clinic, so `mapRole` (which maps the
+      // two clinic roles) is not the place for it.
+      role: platformRoleOf(response.user.role),
       userId: String(response.user.id),
       dentistId: dentistId == null ? undefined : String(dentistId),
       token: response.token,
@@ -147,6 +165,19 @@ export class AppStore {
     this.appointmentsState.set([]);
     this.api.setToken(null);
     this.writeStorage(() => this.storage?.removeItem(this.sessionKey));
+  }
+
+  /**
+   * The backend rejected the clinic of the stored token (S10): the session cannot be
+   * used on this host, so it is closed and the user goes back to the login, which
+   * explains it with one neutral sentence. Nothing happens without a session.
+   */
+  private closeRejectedSession(): void {
+    if (!this.sessionState()) return;
+    this.logout();
+    void this.router.navigate([STAFF_LOGIN_PATH], {
+      queryParams: { [SESSION_CLOSED_PARAM]: SESSION_CLOSED_BY_CLINIC },
+    });
   }
 
   async loadAgenda(date: string, dentistId?: string): Promise<void> {
@@ -295,10 +326,21 @@ export class AppStore {
    * Copy-then-delete keeps it non-destructive, and it leaves every other key alone.
    */
   private migrateLegacySession(): void {
+    if (!this.isLegacyClinic()) return;
     const legacy = this.storage?.getItem(LEGACY_SESSION_KEY);
     if (legacy == null) return;
     this.storage?.setItem(this.sessionKey, legacy);
     this.storage?.removeItem(LEGACY_SESSION_KEY);
+  }
+
+  /**
+   * Only the host of the pre-SaaS clinic adopts the old key, and a bare host (local
+   * development) resolves that same default clinic. Another clinic's host must never
+   * restore a Villadent login under its own key (S10), so it leaves the key untouched.
+   */
+  private isLegacyClinic(): boolean {
+    const slug = this.clinic.slug();
+    return slug === null || slug === LEGACY_CLINIC_SLUG;
   }
 
   private writeStorage(write: () => void): void {
@@ -308,6 +350,14 @@ export class AppStore {
       // Storage may be unavailable (private mode, quota); the in-memory session still works.
     }
   }
+}
+
+/**
+ * Role of the session from the `role` claim of the login answer. `mapRole` maps the two
+ * roles of a clinic (adapters.ts); the platform administrator (S8) is added here.
+ */
+function platformRoleOf(role: ApiRole): Role {
+  return role === 'PLATAFORMA' ? 'Plataforma' : mapRole(role);
 }
 
 function toApiStatus(status: AppointmentStatus): string {

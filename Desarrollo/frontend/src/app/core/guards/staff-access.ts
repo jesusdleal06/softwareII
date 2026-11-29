@@ -1,24 +1,36 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, RedirectFunction, Router } from '@angular/router';
 import { Role, Session } from '../models';
-import { AppStore } from '../services/app-store.service';
+import { AppStore, STAFF_LOGIN_PATH } from '../services/app-store.service';
 
 /** Route `data` key holding the roles allowed to open a staff screen. */
 export const ROUTE_ROLES_KEY = 'roles';
 
-const LOGIN_PATH = '/ingreso';
+/**
+ * Path segment of the platform screens (S8). They live outside the staff shell, so it
+ * is the same string in the route and in the login landing of the platform role.
+ */
+export const PLATFORM_PATH = 'plataforma';
+
+/** Absolute path of the platform screen. */
+export const PLATFORM_HOME_PATH = `/${PLATFORM_PATH}`;
+
+/** The only role the platform screens accept (S8, backend authority `ROLE_PLATAFORMA`). */
+export const PLATFORM_ROLES: readonly Role[] = ['Plataforma'];
+
 const ACCESS_DENIED_PATH = '/acceso-denegado';
 
 /** Where each role lands after login (and from `/panel`); `/ingreso` without a session. */
 export function landingPathFor(session: Session | null): string {
-  if (!session) return LOGIN_PATH;
+  if (!session) return STAFF_LOGIN_PATH;
+  if (session.role === 'Plataforma') return PLATFORM_HOME_PATH;
   return session.role === 'Odontóloga' ? '/panel/mi-agenda' : '/panel/agenda';
 }
 
 /** Staff area: only authenticated users; anonymous visitors go to `/ingreso`. */
 export const authGuard: CanActivateFn = () => {
   const store = inject(AppStore);
-  return store.isAuthenticated() || inject(Router).parseUrl(LOGIN_PATH);
+  return store.isAuthenticated() || inject(Router).parseUrl(STAFF_LOGIN_PATH);
 };
 
 /**
@@ -28,7 +40,7 @@ export const authGuard: CanActivateFn = () => {
 export const roleGuard: CanActivateFn = (route, state) => {
   const router = inject(Router);
   const session = inject(AppStore).session();
-  if (!session) return router.parseUrl(LOGIN_PATH);
+  if (!session) return router.parseUrl(STAFF_LOGIN_PATH);
 
   const roles = route.data[ROUTE_ROLES_KEY] as readonly Role[] | undefined;
   if (!roles || roles.includes(session.role)) return true;

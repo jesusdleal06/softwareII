@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ApiError } from '../api/api-error';
@@ -92,6 +93,7 @@ const managedAppointment: ManagedAppointmentDto = {
 function createApi() {
   return {
     setToken: vi.fn(),
+    setSessionRejectedHandler: vi.fn(),
     login: vi.fn(() =>
       Promise.resolve<LoginResponseDto>({
         token: 'jwt-token',
@@ -135,6 +137,7 @@ function setup(
 ): { store: AppStore; api: FakeApi } {
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
       { provide: ClinicApi, useValue: api },
       { provide: CLOCK, useValue: () => new Date(NOW) },
       { provide: SESSION_STORAGE, useValue: storage },
@@ -318,6 +321,36 @@ describe('AppStore', () => {
       expect(JSON.parse(storage.getItem('agendapro-session:villadent') ?? 'null')).toMatchObject({ token: 'jwt-token' });
     });
 
+    // S8: the platform administrator has no clinic, so the session says who she is
+    // without pretending to be the clinic's auxiliary.
+    it('maps the platform role and skips the clinic catalog of the assistant', async () => {
+      const storage = new MemoryStorage();
+      const { store, api } = setup(storage);
+      api.login.mockResolvedValue({
+        token: 'jwt-platform',
+        tokenType: 'Bearer',
+        expiresInSeconds: 3600,
+        user: {
+          id: 9,
+          name: 'Administrador de plataforma',
+          email: 'plataforma@agendapro.co',
+          role: 'PLATAFORMA',
+          active: true,
+        },
+      });
+
+      const session = await store.login('plataforma@agendapro.co', 'secret');
+
+      expect(session).toMatchObject({
+        email: 'plataforma@agendapro.co',
+        role: 'Plataforma',
+        userId: '9',
+        token: 'jwt-platform',
+      });
+      expect(session?.dentistId).toBeUndefined();
+      expect(api.staffDentists).not.toHaveBeenCalled();
+    });
+
     it('returns null for rejected credentials', async () => {
       const { store, api } = setup();
       api.login.mockRejectedValue(new ApiError(401, null, 'Credenciales'));
@@ -401,6 +434,61 @@ describe('AppStore', () => {
       expect(setup(storage).store.session()).toMatchObject({ token: 'jwt-villadent' });
       TestBed.resetTestingModule();
       expect(setup(storage, createApi(), 'otra-clinica').store.session()).toMatchObject({ token: 'jwt-otra' });
+    });
+
+    it('S10: logs in under the key of the clinic of the host', async () => {
+      const storage = new MemoryStorage();
+      const { store } = setup(storage, createApi(), 'otra-clinica');
+
+      await store.login('ana@otra-clinica.co', 'secret');
+
+      expect(JSON.parse(storage.getItem('agendapro-session:otra-clinica') ?? 'null')).toMatchObject({
+        token: 'jwt-token',
+      });
+      expect(storage.getItem('agendapro-session:villadent')).toBeNull();
+    });
+
+    it('S10: never restores a session stored for another clinic', () => {
+      const storage = new MemoryStorage();
+      const villadent = { email: 'ana@villadent.co', name: 'Ana María Rueda', role: 'Auxiliar administrativa', userId: '2', token: 'jwt-villadent' };
+      storage.setItem('agendapro-session:villadent', JSON.stringify(villadent));
+      // The pre-SaaS key belongs to Villadent: another clinic neither adopts nor deletes it.
+      storage.setItem('villadent-sesion', JSON.stringify({ ...villadent, token: 'jwt-legacy' }));
+
+      const { store } = setup(storage, createApi(), 'otra-clinica');
+
+      expect(store.session()).toBeNull();
+      expect(storage.getItem('agendapro-session:otra-clinica')).toBeNull();
+      expect(storage.getItem('agendapro-session:villadent')).not.toBeNull();
+      expect(storage.getItem('villadent-sesion')).not.toBeNull();
+    });
+
+    it('S10: ends the session and lands on the login when the API rejects the clinic', () => {
+      const storage = new MemoryStorage();
+      const saved = { email: 'ana@villadent.co', name: 'Ana María Rueda', role: 'Auxiliar administrativa', userId: '2', token: 'jwt-token' };
+      storage.setItem('agendapro-session:villadent', JSON.stringify(saved));
+      const { store, api } = setup(storage);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      // ClinicApi reports the rejection to the owner of the session.
+      const rejectClinic = api.setSessionRejectedHandler.mock.calls[0][0] as () => void;
+      rejectClinic();
+
+      expect(store.session()).toBeNull();
+      expect(store.appointments()).toEqual([]);
+      expect(storage.getItem('agendapro-session:villadent')).toBeNull();
+      expect(api.setToken).toHaveBeenLastCalledWith(null);
+      expect(navigate).toHaveBeenCalledWith(['/ingreso'], { queryParams: { motivo: 'clinica' } });
+    });
+
+    it('S10: stays put when there is no session to close', () => {
+      const { api } = setup(new MemoryStorage());
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      const rejectClinic = api.setSessionRejectedHandler.mock.calls[0][0] as () => void;
+      rejectClinic();
+
+      expect(navigate).not.toHaveBeenCalled();
     });
   });
 });
