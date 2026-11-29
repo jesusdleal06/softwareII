@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  InjectionToken,
+  OnInit,
+  inject,
+  signal,
+} from '@angular/core';
 import { ApiError } from '../../../core/api/api-error';
 import { ClinicApi } from '../../../core/api/clinic-api';
 import {
@@ -7,6 +15,7 @@ import {
   CreateClinicPayload,
   PlatformClinicDto,
 } from '../../../core/api/api.types';
+import { clinicSlugFromHostname } from '../../../core/clinic/clinic-slug';
 import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
 import { TextField } from '../../../shared/ui/field';
@@ -15,6 +24,32 @@ import { ClinicWhatsAppForm } from '../components/clinic-whatsapp-form';
 
 const LOAD_ERROR = 'No pudimos cargar las clínicas. Intenta de nuevo.';
 const DOMAIN_SAVED = 'Guardamos el dominio propio de la clínica.';
+
+/**
+ * Where the page is open. A token of its own, defaulting to the real location, so a spec
+ * can place the panel on any host and check the address it prints for a new clinic (S8).
+ */
+export const PAGE_HOST = new InjectionToken<Pick<Location, 'protocol' | 'hostname' | 'port'>>(
+  'PAGE_HOST',
+  { providedIn: 'root', factory: () => inject(DOCUMENT).location },
+);
+
+/**
+ * Public address of a clinic site: the platform panel runs on `admin.<domain>` and each
+ * clinic on `<slug>.<domain>`, so the slug replaces the platform host's first label while
+ * the protocol and port stay. A host without that shape — a bare `localhost`, an IPv4 or
+ * IPv6 address — yields `null`: no address is printed instead of an invented one.
+ */
+function publicSiteUrl(
+  host: Pick<Location, 'protocol' | 'hostname' | 'port'>,
+  slug: string,
+): string | null {
+  const hostname = (host.hostname ?? '').replace(/\.$/, '');
+  // `clinicSlugFromHostname` already owns what a host with a replaceable label is.
+  if (!host.protocol || !clinicSlugFromHostname(hostname)) return null;
+  const domain = hostname.split('.').slice(1).join('.');
+  return `${host.protocol}//${slug}.${domain}${host.port ? `:${host.port}` : ''}`;
+}
 
 /**
  * Platform administration of the clinics (S8): the list, the creation of a clinic with
@@ -167,6 +202,7 @@ const DOMAIN_SAVED = 'Guardamos el dominio propio de la clínica.';
 })
 export class PlatformClinicsPage implements OnInit {
   private readonly api = inject(ClinicApi);
+  private readonly host = inject(PAGE_HOST);
 
   protected readonly clinics = signal<PlatformClinicDto[]>([]);
   protected readonly loading = signal(true);
@@ -217,7 +253,7 @@ export class PlatformClinicsPage implements OnInit {
       const created = await this.api.createClinic(payload);
       this.clinics.update((clinics) => [...clinics, created]);
       this.creating.set(false);
-      this.notice.set(`Creamos la clínica ${created.name}.`);
+      this.notice.set(this.createdMessage(created));
     } catch (caught) {
       this.createError.set(this.messageOf(caught));
     } finally {
@@ -292,6 +328,13 @@ export class PlatformClinicsPage implements OnInit {
       `plantilla ${saved.reminderTemplate} (${saved.templateLanguage}). ` +
       'El token no se vuelve a mostrar.'
     );
+  }
+
+  /** The owner learns the clinic exists and where its site lives, when the host says it. */
+  private createdMessage(clinic: PlatformClinicDto): string {
+    const created = `Creamos la clínica ${clinic.name}.`;
+    const site = publicSiteUrl(this.host, clinic.slug);
+    return site ? `${created} Su sitio público es ${site}.` : created;
   }
 
   /** Applies one change of a clinic and keeps the row in step with the answer. */

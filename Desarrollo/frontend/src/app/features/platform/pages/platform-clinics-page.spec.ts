@@ -9,7 +9,7 @@ import {
   PlatformClinicDto,
 } from '../../../core/api/api.types';
 import { clickButton, settle, text, typeInto } from '../../../shared/testing/dom';
-import { PlatformClinicsPage } from './platform-clinics-page';
+import { PAGE_HOST, PlatformClinicsPage } from './platform-clinics-page';
 
 const VILLADENT: PlatformClinicDto = {
   id: 1,
@@ -122,6 +122,43 @@ describe('PlatformClinicsPage', () => {
     return item;
   }
 
+  /** Opens the page on the host the platform screens run on (`admin.<domain>`). */
+  function withHost(protocol: string, hostname: string, port = ''): void {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ClinicApi, useValue: api },
+        { provide: PAGE_HOST, useValue: { protocol, hostname, port } },
+      ],
+    });
+  }
+
+  /** Fills and submits the create form with the minimum the backend asks for. */
+  async function createClinic(
+    fixture: ComponentFixture<PlatformClinicsPage>,
+    slug: string,
+    name: string,
+  ): Promise<void> {
+    clickButton(el(fixture), 'Nueva clínica');
+    fixture.detectChanges();
+    const values: Record<string, string> = {
+      'nueva-slug': slug,
+      'nueva-nombre': name,
+      'nueva-nombre-corto': 'Prueba',
+      'nueva-zona-horaria': 'America/Bogota',
+      'nueva-codigo-pais': '57',
+      'nueva-prefijo': 'PE',
+      'nueva-auxiliar-nombre': 'Auxiliar Prueba',
+      'nueva-auxiliar-correo': 'auxiliar@prueba.co',
+      'nueva-auxiliar-clave': 'clave-segura',
+    };
+    for (const [id, value] of Object.entries(values)) typeInto(byId<HTMLInputElement>(fixture, id), value);
+    fixture.detectChanges();
+    clickButton(el(fixture), 'Crear clínica');
+    await settle();
+    fixture.detectChanges();
+  }
+
   it('lists every clinic with its slug, its name and whether it is active', async () => {
     const fixture = await open();
 
@@ -229,6 +266,36 @@ describe('PlatformClinicsPage', () => {
     expect(el(fixture).querySelector('#nueva-slug')).toBeNull();
     expect(text(row(fixture, 'demo-tres'))).toContain('Clínica Demo Tres');
     expect(text(el(fixture))).toContain('Creamos la clínica Clínica Demo Tres.');
+  });
+
+  // The owner of a new clinic has to know where the site of that clinic lives.
+  it('S8: tells the owner the public address of the clinic it just created', async () => {
+    withHost('http:', 'admin.localhost', '4200');
+    const fixture = await open();
+    await createClinic(fixture, 'prueba-e2e-01', 'Clínica Prueba E2E');
+
+    expect(text(el(fixture))).toContain(
+      'Creamos la clínica Clínica Prueba E2E. Su sitio público es http://prueba-e2e-01.localhost:4200.',
+    );
+  });
+
+  it('S8: builds the address on the domain of the platform host', async () => {
+    withHost('https:', 'admin.agendapro.co');
+    const fixture = await open();
+    await createClinic(fixture, 'mi-clinica', 'Mi Clínica');
+
+    expect(text(el(fixture))).toContain('Su sitio público es https://mi-clinica.agendapro.co.');
+  });
+
+  it('S8: prints no address when the host has no label to replace', async () => {
+    for (const hostname of ['localhost', '192.168.1.10']) {
+      withHost('http:', hostname, '4200');
+      const fixture = await open();
+      await createClinic(fixture, 'mi-clinica', 'Mi Clínica');
+      const notice = text(el(fixture));
+      expect(notice).toContain('Creamos la clínica Mi Clínica.');
+      expect(notice).not.toContain('Su sitio público');
+    }
   });
 
   it('keeps the form open and shows the message when the slug is already taken', async () => {
