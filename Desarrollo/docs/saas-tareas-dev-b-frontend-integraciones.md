@@ -167,3 +167,23 @@ Regla: si una tarea espera una respuesta de A, no abras su rama; sigue con la si
 - **Cubiertos por A:** 01, 02, 03, 04, 05, 06, 07, 08, 09, 10 (parte del scheduler), 12, 13, 15, 16, 17.
 - **Tuyos:** **CP-RF14-11** (B8, hoy sin prueba) y **CP-RF14-14** (B12, nivel E2E). **CP-RF14-10 se cierra entre los dos**: A puso el scheduler, tú el envío con el número y la plantilla de la clínica.
 - **Pendiente de QA:** `ExplicitPoolsIntegrationTest.java:130` cita `CP-RF14-18`, que no existe en el plan (el plan llega a CP-RF14-17). No lo copies; repórtalo.
+
+## 8. Estado al cerrar el carril de B (29/11/2026)
+
+Implementadas y verificadas **B1 a B12**. **B13 no se implementa**: la decisión D3 la sitúa en la fase 4, después de que la plataforma esté en producción, y aquí no hay app de Meta ni dominio de plataforma verificables; el camino manual de credenciales (B11) es el que D3 elige primero. Todo está integrado en `main` en veinte commits, 115 archivos, sobre la base que A dejó en `f540b59`.
+
+Verificación observada, no supuesta:
+
+| Suite | Resultado |
+|---|---|
+| Frontend: Vitest, build y `verify:csp` | 67 archivos, 645 pruebas, build correcto y todos los hashes del CSP declarados |
+| Backend: `./gradlew check` con Testcontainers | verde, cobertura JaCoCo incluida |
+| E2E de la pila completa (`Desarrollo/e2e/run.sh`) | 26 pasadas, 0 fallidas, 6 omitidas (WebKit no arranca en este host por ICU 74) |
+
+`CP-RF14-14` y `CP-RNF01-02` pasan en los cuatro proyectos ejecutables. La trazabilidad de §7 cambia así: **CP-RF14-11** y **CP-RF14-14** ya tienen prueba, y **CP-RF14-10** queda cubierto entre el scheduler de A y el emisor de B.
+
+Lo que sigue fuera del carril de B, en orden de gravedad: **P9** (el filtro de tenancy no exime el webhook: el 200 depende de que exista clínica por defecto; comprobado contra el `main` de cierre), **P10** (CORS de producción tiene que nombrar el dominio de plataforma y los dominios propios o ninguna clínica podrá agendar), **P8** (un dominio propio cuyo primer rótulo no sea el slug devuelve 404), después P2, P6, P7, P11 y P12. P7 y P8 no se pudieron comprobar contra la base nueva de `main` al cerrar; quedan como están escritas.
+
+Deuda de textos e imágenes que no cambia comportamiento: `features/staff/components/login-form.ts` (marcador de correo), `shared/ui/whatsapp-bubble.ts:41` y los PNG de `public/brand/`. El nombre de la clínica en el texto de portada se corrigió en B4.
+
+Nota de entorno para la próxima sesión: `pnpm` de este equipo no funciona por el shim de mise y `corepack pnpm` resuelve una versión que el proyecto rechaza fuera de `Desarrollo/frontend`; el arnés de E2E se ejecuta con `node ~/.cache/node/corepack/v1/pnpm/11.28.5/bin/pnpm.cjs` expuesto como `pnpm` en el `PATH`.
