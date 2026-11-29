@@ -111,7 +111,7 @@ class PublicClinicIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO dominios_clinica (dominio, id_clinica, verificado)
                 VALUES ('pendiente.example.com', ?, FALSE)
-                ON CONFLICT (dominio) DO UPDATE SET id_clinica = EXCLUDED.id_clinica, verificado = FALSE
+                ON CONFLICT ((lower(dominio))) WHERE liberado_en IS NULL DO UPDATE SET id_clinica = EXCLUDED.id_clinica, verificado = FALSE
                 """, clinicId);
 
         mockMvc.perform(get("/api/v1/public/clinic").header(HttpHeaders.HOST, "pendiente.example.com"))
@@ -132,7 +132,7 @@ class PublicClinicIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO dominios_clinica (dominio, id_clinica, verificado)
                 VALUES ('inactiva.example.com', ?, TRUE)
-                ON CONFLICT (dominio) DO UPDATE SET id_clinica = EXCLUDED.id_clinica, verificado = TRUE
+                ON CONFLICT ((lower(dominio))) WHERE liberado_en IS NULL DO UPDATE SET id_clinica = EXCLUDED.id_clinica, verificado = TRUE
                 """, clinicId);
 
         mockMvc.perform(get("/api/v1/public/clinic").header(HttpHeaders.HOST, "inactiva.example.com"))
@@ -153,7 +153,7 @@ class PublicClinicIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO dominios_clinica (dominio, id_clinica, verificado)
                 VALUES ('verificada.example.com', ?, TRUE)
-                ON CONFLICT (dominio) DO UPDATE SET id_clinica = EXCLUDED.id_clinica, verificado = TRUE
+                ON CONFLICT ((lower(dominio))) WHERE liberado_en IS NULL DO UPDATE SET id_clinica = EXCLUDED.id_clinica, verificado = TRUE
                 """, clinicId);
 
         mockMvc.perform(get("/api/v1/public/clinic").header(HttpHeaders.HOST, "verificada.example.com"))

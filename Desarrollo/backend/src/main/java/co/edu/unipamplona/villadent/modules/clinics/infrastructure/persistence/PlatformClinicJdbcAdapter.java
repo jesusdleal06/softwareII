@@ -21,6 +21,16 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  * Platform administration over the platform pool, which bypasses row level
  * security. Every write runs inside one transaction of that pool, so a clinic is
  * never left half provisioned.
+ *
+ * <p>Claiming and releasing a custom domain are registry mutations of two scopes at once:
+ * a claim rewrites the sibling claims of its clinic and reads the history of its domain,
+ * and a release closes the claim of one domain of its clinic. Both take the same two
+ * locks, always in the same order — the clinic's registry first, the domain second — and
+ * before touching any row of the registry, so two mutations that share a clinic or a
+ * domain queue behind each other. The locks belong to the transaction this adapter opens
+ * over the platform pool, so they are held until that transaction commits or rolls back
+ * and never outlive the request; mutations of different clinics and different domains keep
+ * running in parallel.
  */
 @Repository
 public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
@@ -42,6 +52,29 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
             row.getString(8),
             row.getString(9),
             row.getBoolean(10));
+
+    /**
+     * One transaction-scoped platform lock per normalized domain. Both paths that read
+     * and then write the claims of a domain run it first, so a claim and a release of the
+     * same domain queue behind each other instead of interleaving, while unrelated domains
+     * keep flowing. The key ignores letter case, surrounding blanks and trailing dots, so
+     * every accepted spelling of a domain shares one lock.
+     */
+    private static final String DOMAIN_LOCK = """
+            select pg_advisory_xact_lock(
+                hashtext('dominio_clinica:' || lower(rtrim(btrim(coalesce(?::text, ''), '.')))))
+            """;
+
+    /**
+     * One transaction-scoped platform lock per clinic's domain registry. An ordinary save
+     * unverifies every other current claim of the clinic, so two saves of different domains
+     * of one clinic touch the same rows even though their own domain differs; this lock is
+     * the unit that serializes them. Both registry mutations take it before
+     * {@link #DOMAIN_LOCK}, a fixed order that cannot form a cycle.
+     */
+    private static final String CLINIC_REGISTRY_LOCK = """
+            select pg_advisory_xact_lock(hashtext('clinica_dominios:' || ?::text))
+            """;
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -76,7 +109,7 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
     public Optional<String> findVerifiedDomain(long clinicId) {
         return jdbc.queryForList("""
                 select dominio from dominios_clinica
-                 where id_clinica = ? and verificado
+                 where id_clinica = ? and verificado and liberado_en is null
                  order by dominio
                  limit 1
                 """, String.class, clinicId).stream().findFirst();
@@ -84,9 +117,10 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
 
     @Override
     public Optional<Long> findDomainOwner(String domain) {
-        return jdbc.queryForList(
-                "select id_clinica from dominios_clinica where lower(dominio) = lower(?)",
-                Long.class, domain).stream().findFirst();
+        return jdbc.queryForList("""
+                select id_clinica from dominios_clinica
+                 where lower(dominio) = lower(?) and liberado_en is null
+                """, Long.class, domain).stream().findFirst();
     }
 
     @Override
@@ -154,16 +188,94 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
 
     @Override
     public void setCustomDomain(long clinicId, String domain) {
-        transactions.executeWithoutResult(status -> {
-            jdbc.update("update dominios_clinica set verificado = false where id_clinica = ?", clinicId);
-            jdbc.update("""
-                    insert into dominios_clinica (dominio, id_clinica, verificado)
-                    values (?, ?, true)
-                    on conflict (dominio) do update
-                        set verificado = true
-                        where dominios_clinica.id_clinica = excluded.id_clinica
-                    """, domain, clinicId);
-        });
+        try {
+            transactions.executeWithoutResult(status -> {
+                // Serializes the registry mutations of this clinic and of this domain before
+                // any claim row is read or written.
+                lockRegistry(clinicId, domain);
+                // Replacing unverifies the previous claims of the clinic, never the one being
+                // saved: saving a custom domain is an ordinary settings edit, not a
+                // verification.
+                jdbc.update("""
+                        update dominios_clinica set verificado = false
+                         where id_clinica = ? and liberado_en is null and lower(dominio) <> lower(?)
+                        """, clinicId, domain);
+                boolean reclaimed = releasedBefore(domain);
+                List<Long> current = jdbc.queryForList("""
+                        select id_dominio from dominios_clinica
+                         where id_clinica = ? and lower(dominio) = lower(?) and liberado_en is null
+                        """, Long.class, clinicId, domain);
+                if (current.isEmpty()) {
+                    // A domain that was released before starts unverified: only a fresh
+                    // verification from the platform may serve traffic with it again.
+                    jdbc.update("""
+                            insert into dominios_clinica (dominio, id_clinica, verificado)
+                            values (?, ?, ?)
+                            """, domain, clinicId, !reclaimed);
+                } else if (!reclaimed) {
+                    // Same clinic and never released: the claim is verified at once, as
+                    // it has always been.
+                    jdbc.update(
+                            "update dominios_clinica set verificado = true where id_dominio = ?",
+                            current.get(0));
+                }
+                // A reclaimed claim keeps the verification it already has: a pending one
+                // stays pending until the platform verifies it and a verified one is not
+                // revoked by an ordinary save.
+            });
+        } catch (DuplicateKeyException duplicate) {
+            // Another clinic won the race for the same domain: the partial unique index
+            // admits one current claim per domain.
+            throw new ConflictException(
+                    "CLINIC_DOMAIN_TAKEN", "Ese dominio ya está registrado por otra clínica.");
+        }
+    }
+
+    /**
+     * Locks the registry of one clinic and then one of its domains, always in that order.
+     *
+     * <p>The clinic comes first because an ordinary save rewrites the sibling claims of the
+     * whole clinic, so two saves of different domains of one clinic would otherwise unverify
+     * each other's rows. The domain comes second because the decision below reads the history
+     * of that domain, whichever clinic holds it. Taking them in a fixed order keeps a claim and
+     * a release of the same clinic+domain from waiting for each other in a cycle.
+     */
+    private void lockRegistry(long clinicId, String domain) {
+        jdbc.queryForList(CLINIC_REGISTRY_LOCK, Long.toString(clinicId));
+        lockDomain(domain);
+    }
+
+    /** Holds the per-domain platform lock for the rest of the current transaction. */
+    private void lockDomain(String domain) {
+        jdbc.queryForList(DOMAIN_LOCK, domain);
+    }
+
+    /** Whether the domain has a released claim before, from any clinic. */
+    private boolean releasedBefore(String domain) {
+        Boolean released = jdbc.queryForObject("""
+                select exists (select 1 from dominios_clinica
+                                where lower(dominio) = lower(?) and liberado_en is not null)
+                """, Boolean.class, domain);
+        return Boolean.TRUE.equals(released);
+    }
+
+    @Override
+    public boolean releaseDomain(long clinicId, String domain, long releasedBy) {
+        Boolean released = transactions.execute(
+                status -> releaseClaim(clinicId, domain, releasedBy));
+        return Boolean.TRUE.equals(released);
+    }
+
+    private boolean releaseClaim(long clinicId, String domain, long releasedBy) {
+        // The same registry pair as the claim path, also when the clinic holds nothing to
+        // release: a release of this clinic's registry never interleaves with its claims.
+        lockRegistry(clinicId, domain);
+        int released = jdbc.update("""
+                update dominios_clinica
+                   set liberado_en = now(), liberado_por = ?, verificado = false
+                 where id_clinica = ? and lower(dominio) = lower(?) and liberado_en is null
+                """, releasedBy, clinicId, domain);
+        return released > 0;
     }
 
     @Override

@@ -21,9 +21,14 @@ public interface PlatformClinicRepository {
 
     boolean existsBySlug(String slug);
 
+    /** The current verified domain of the clinic; a released claim never counts. */
     Optional<String> findVerifiedDomain(long clinicId);
 
-    /** Owner of a domain, verified or not; empty when no clinic registered it. */
+    /**
+     * Current owner of a domain, verified or not. Empty when no clinic holds it now,
+     * which includes a domain whose claim was released: its history stays, but it no
+     * longer blocks a new claim.
+     */
     Optional<Long> findDomainOwner(String domain);
 
     boolean phoneNumberIdInUse(String phoneNumberId, long exceptClinicId);
@@ -33,8 +38,20 @@ public interface PlatformClinicRepository {
 
     void setActive(long clinicId, boolean active);
 
-    /** Marks the previous domains unverified and registers the new one. */
+    /**
+     * Marks the previous domains unverified and claims the new one. A domain that was
+     * released before is claimed unverified: it needs a fresh verification before it
+     * serves traffic again. Throws {@code CLINIC_DOMAIN_TAKEN} when another clinic's
+     * current claim wins the race.
+     */
     void setCustomDomain(long clinicId, String domain);
+
+    /**
+     * Releases the claim the clinic holds today, keeping the row as history. Returns
+     * false when the clinic no longer holds the domain, so a stale release changes
+     * nothing.
+     */
+    boolean releaseDomain(long clinicId, String domain, long releasedBy);
 
     void saveCredentials(long clinicId, WhatsAppCredentials credentials, Long createdBy);
 

@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.clinics.infrastructure.web;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ListPlatformClinicsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ReleaseClinicDomainUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdatePlatformClinicUseCase;
 import co.edu.unipamplona.villadent.shared.security.CurrentUser;
@@ -26,6 +27,7 @@ public class PlatformClinicController {
     private final ListPlatformClinicsUseCase listClinics;
     private final ProvisionClinicUseCase provisionClinic;
     private final UpdatePlatformClinicUseCase updateClinic;
+    private final ReleaseClinicDomainUseCase releaseClinicDomain;
     private final SaveClinicWhatsAppCredentialsUseCase saveCredentials;
     private final ClinicWebMapper mapper;
     private final CurrentUser currentUser;
@@ -34,12 +36,14 @@ public class PlatformClinicController {
             ListPlatformClinicsUseCase listClinics,
             ProvisionClinicUseCase provisionClinic,
             UpdatePlatformClinicUseCase updateClinic,
+            ReleaseClinicDomainUseCase releaseClinicDomain,
             SaveClinicWhatsAppCredentialsUseCase saveCredentials,
             ClinicWebMapper mapper,
             CurrentUser currentUser) {
         this.listClinics = listClinics;
         this.provisionClinic = provisionClinic;
         this.updateClinic = updateClinic;
+        this.releaseClinicDomain = releaseClinicDomain;
         this.saveCredentials = saveCredentials;
         this.mapper = mapper;
         this.currentUser = currentUser;
@@ -61,6 +65,17 @@ public class PlatformClinicController {
     public PlatformClinicResponse update(
             @PathVariable long id, @Valid @RequestBody UpdatePlatformClinicRequest request) {
         return mapper.toPlatformResponse(updateClinic.update(id, mapper.toUpdateCommand(request)));
+    }
+
+    /**
+     * S3: releasing a custom domain keeps its history and leaves the domain free for
+     * another clinic, which must verify it again before it serves traffic.
+     */
+    @PostMapping("/{id}/domains/{domain}/release")
+    public PlatformClinicResponse releaseDomain(
+            @PathVariable long id, @PathVariable String domain) {
+        return mapper.toPlatformResponse(
+                releaseClinicDomain.release(id, domain, currentUser.userId()));
     }
 
     @PutMapping("/{id}/whatsapp")

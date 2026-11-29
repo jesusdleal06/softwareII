@@ -16,6 +16,7 @@ public interface ClinicaJpaRepository extends JpaRepository<ClinicaJpaEntity, Lo
               JOIN dominios_clinica d ON d.id_clinica = c.id_clinica
              WHERE d.dominio = :domain
                AND d.verificado = TRUE
+               AND d.liberado_en IS NULL
                AND c.activa = TRUE
             """, nativeQuery = true)
     Optional<ClinicaJpaEntity> findByVerifiedDomain(@Param("domain") String domain);
@@ -25,10 +26,16 @@ public interface ClinicaJpaRepository extends JpaRepository<ClinicaJpaEntity, Lo
               FROM dominios_clinica d
               JOIN clinicas c ON c.id_clinica = d.id_clinica
              WHERE d.verificado = TRUE
+               AND d.liberado_en IS NULL
                AND c.activa = TRUE
             """, nativeQuery = true)
     List<String> findVerifiedDomains();
 
+    /**
+     * Whether the host is a known clinic domain, released or not. A released host must
+     * not fall through to the default clinic: it stays known and unanswered until a
+     * clinic claims and verifies it again.
+     */
     @Query(value = "SELECT EXISTS (SELECT 1 FROM dominios_clinica WHERE dominio = :domain)", nativeQuery = true)
     boolean domainExists(@Param("domain") String domain);
 
@@ -38,6 +45,7 @@ public interface ClinicaJpaRepository extends JpaRepository<ClinicaJpaEntity, Lo
               JOIN clinicas c ON c.id_clinica = d.id_clinica
              WHERE d.id_clinica = :clinicId
                AND d.verificado = TRUE
+               AND d.liberado_en IS NULL
                AND c.activa = TRUE
              ORDER BY d.dominio
              LIMIT 1

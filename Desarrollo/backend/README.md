@@ -251,6 +251,7 @@ El frontend debe enviar `X-Clinic-Slug` en todas las peticiones (o entrar por el
 | `GET` | `/api/v1/platform/clinics` | `PLATAFORMA` | Lista de clínicas (`id`, `slug`, `name`, `shortName`, `timeZone`, `countryCode`, `active`, `customDomain`). |
 | `POST` | `/api/v1/platform/clinics` | `PLATAFORMA` | `201`; crea la clínica, su configuración, su horario por defecto y el primer auxiliar en una sola transacción. `409 CLINIC_SLUG_TAKEN` si el `slug` ya existe. Un rol de clínica recibe `403`; sin sesión, `401`. |
 | `PATCH` | `/api/v1/platform/clinics/{id}` | `PLATAFORMA` | Acepta exactamente uno de `{active}` o `{customDomain}`. No hay borrado físico. |
+| `POST` | `/api/v1/platform/clinics/{id}/domains/{domain}/release` | `PLATAFORMA` | Libera explícitamente el dominio y conserva su historial. Consulta el [ciclo de liberación y reasignación](docs/clinic-domain-release.md). |
 | `PUT` | `/api/v1/platform/clinics/{id}/whatsapp` | `PLATAFORMA` | `{phoneNumberId, businessNumber, token, reminderTemplate, verificationTemplate?, templateLanguage}`; cifra el token, invalida la caché de la clínica y **nunca** devuelve el token. |
 
 ---

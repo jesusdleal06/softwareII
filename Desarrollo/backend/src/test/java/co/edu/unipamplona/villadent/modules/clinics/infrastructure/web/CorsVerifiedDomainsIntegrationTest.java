@@ -42,7 +42,7 @@ class CorsVerifiedDomainsIntegrationTest {
         db.update("""
                 insert into dominios_clinica (dominio, id_clinica, verificado)
                 values (?, ?, true)
-                on conflict (dominio) do update
+                on conflict ((lower(dominio))) where liberado_en is null do update
                     set id_clinica = excluded.id_clinica, verificado = true
                 """, domain, clinicId);
 
