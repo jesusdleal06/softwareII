@@ -32,7 +32,11 @@ public class TenancyConfiguration {
             @Value("${app.tenancy.default-slug:villadent}") String defaultClinicSlug,
             @Value("${app.platform.reserved-hosts:}") String reservedHosts) {
         return new TenantResolutionFilter(
-                findClinicBySlug, platformDomain, platformAdminDomain, defaultClinicSlug, reservedHosts);
+                findClinicBySlug,
+                platformDomain,
+                platformAdminDomain,
+                defaultClinicSlug,
+                ReservedHosts.resolve(reservedHosts));
     }
 
     @Bean

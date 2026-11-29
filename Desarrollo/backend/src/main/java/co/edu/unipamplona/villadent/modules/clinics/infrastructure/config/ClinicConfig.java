@@ -26,6 +26,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.Platfor
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.AesGcmCredentialCipher;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.UnconfiguredCredentialCipher;
+import co.edu.unipamplona.villadent.shared.tenancy.ReservedHosts;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -84,7 +85,7 @@ public class ClinicConfig {
             @Value("${app.platform.admin-domain:}") String platformAdminDomain,
             @Value("${app.platform.reserved-hosts:}") String reservedHosts) {
         return new UpdatePlatformClinicService(
-                clinics, platformDomain, platformAdminDomain, reservedHosts);
+                clinics, platformDomain, platformAdminDomain, ReservedHosts.resolve(reservedHosts));
     }
 
     @Bean

@@ -8,7 +8,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -45,6 +44,7 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
      * {@code X-Clinic-Slug}; the fallback exists only until that deploy lands.
      */
     private final String defaultClinicSlug;
+    /** Already normalized reserved hosts; {@link ReservedHosts#resolve(String)} supplies the default. */
     private final List<String> reservedHosts;
 
     public TenantResolutionFilter(
@@ -52,27 +52,12 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             String platformDomain,
             String platformAdminDomain,
             String defaultClinicSlug,
-            String reservedHosts) {
+            List<String> reservedHosts) {
         this.findClinicBySlug = findClinicBySlug;
         this.platformDomain = platformDomain;
         this.platformAdminDomain = platformAdminDomain;
         this.defaultClinicSlug = normalizeSlug(defaultClinicSlug);
-        this.reservedHosts = Arrays.stream(reservedHosts == null ? new String[0] : reservedHosts.split(","))
-                .map(TenantResolutionFilter::normalizeHostValue)
-                .filter(host -> host != null)
-                .toList();
-    }
-
-    private static String normalizeHostValue(String host) {
-        if (host == null) {
-            return null;
-        }
-        String normalized = host.trim().toLowerCase(Locale.ROOT);
-        int portSeparator = normalized.indexOf(':');
-        if (portSeparator >= 0) {
-            normalized = normalized.substring(0, portSeparator);
-        }
-        return normalized.isEmpty() ? null : normalized;
+        this.reservedHosts = reservedHosts == null ? List.of() : List.copyOf(reservedHosts);
     }
 
     private static String normalizeSlug(String slug) {

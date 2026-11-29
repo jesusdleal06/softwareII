@@ -7,7 +7,6 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdateP
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.PlatformClinicRepository;
 import co.edu.unipamplona.villadent.shared.error.ConflictException;
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -25,14 +24,11 @@ public class UpdatePlatformClinicService implements UpdatePlatformClinicUseCase 
             PlatformClinicRepository clinics,
             String platformDomain,
             String platformAdminDomain,
-            String reservedHosts) {
+            List<String> reservedHosts) {
         this.clinics = clinics;
         this.platformDomain = normalizeConfiguredHost(platformDomain);
         this.platformAdminDomain = normalizeConfiguredHost(platformAdminDomain);
-        this.reservedHosts = Arrays.stream(reservedHosts == null ? new String[0] : reservedHosts.split(","))
-                .map(this::normalizeConfiguredHost)
-                .filter(host -> host != null)
-                .toList();
+        this.reservedHosts = reservedHosts == null ? List.of() : List.copyOf(reservedHosts);
     }
 
     @Override
