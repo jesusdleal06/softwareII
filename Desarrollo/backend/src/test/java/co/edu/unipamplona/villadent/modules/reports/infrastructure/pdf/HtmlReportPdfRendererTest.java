@@ -11,6 +11,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicBranding;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSlug;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetPublicClinicProfileUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.reports.domain.model.Report;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import com.sun.net.httpserver.HttpServer;
@@ -23,6 +24,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import org.apache.pdfbox.Loader;
@@ -46,6 +48,7 @@ class HtmlReportPdfRendererTest {
     private static final String CLINIC_NAME = "Clínica Odontológica del Norte";
     private static final String DENTIST_NAME = "Dra. Laura Peña";
     private static final String NEUTRAL_LOGO = "report/agendapro-logo.png";
+    private static final String PLATFORM_DOMAIN = "agendapro.co";
     private static final String DATA_PREFIX = "data:image/png;base64,";
     private static final ZoneId BOGOTA = ZoneId.of("America/Bogota");
     private static final LocalDate FROM = LocalDate.of(2026, 1, 1);
@@ -98,15 +101,45 @@ class HtmlReportPdfRendererTest {
     }
 
     @Test
-    @DisplayName("A logo the PDF cannot load falls back to the packaged neutral mark")
-    void fallsBackToTheNeutralMarkWhenTheLogoIsNotAbsolute() throws Exception {
-        var profile = profile(CLINIC_NAME, "/brand/villadent-logo.png");
-        var renderer = renderer(profile);
+    @DisplayName("CP-RF14-14: a site-relative logo resolves against the clinic's own verified domain")
+    void resolvesARelativeLogoAgainstTheClinicVerifiedDomain() throws Exception {
+        var clinicA = profile(7L, "clinica-a", "Clínica A", "/brand/clinica-a-logo.png");
+        var renderer = renderer(clinicA, "citas.clinica-a.test");
 
-        String html = html(renderer, profile);
+        String html = html(renderer, clinicA);
 
-        assertThat(html).contains(CLINIC_NAME).doesNotContain("Villadent");
-        assertThat(decodedLogo(html)).isEqualTo(neutralMark());
+        assertThat(html)
+                .contains("Clínica A")
+                .contains("src=\"https://citas.clinica-a.test/brand/clinica-a-logo.png\"");
+    }
+
+    @Test
+    @DisplayName("CP-RF14-14: clinic B's relative logo resolves to clinic B's host, never clinic A's")
+    void resolvesARelativeLogoAgainstTheClinicOwnHost() throws Exception {
+        var clinicB = profile(9L, "clinica-b", "Clínica B", "/brand/clinica-b-logo.png");
+        // Clinic B has no verified domain, so its host comes from the platform domain.
+        var renderer = renderer(clinicB, null);
+
+        String html = html(renderer, clinicB);
+
+        assertThat(html)
+                .contains("Clínica B")
+                .contains("src=\"https://clinica-b.agendapro.co/brand/clinica-b-logo.png\"")
+                .doesNotContain("clinica-a.test");
+    }
+
+    @Test
+    @DisplayName("P7: a logo that is neither an absolute URL nor a site-relative path still gets the neutral mark")
+    void fallsBackToTheNeutralMarkWhenTheLogoIsNotUsable() throws Exception {
+        for (String logoUrl : List.of("//cdn.example.com/logo.png", "logo.png", "/\\cdn.example.com/logo.png")) {
+            var profile = profile(CLINIC_NAME, logoUrl);
+            var renderer = renderer(profile);
+
+            String html = html(renderer, profile);
+
+            assertThat(html).as(logoUrl).contains(CLINIC_NAME).doesNotContain("Villadent");
+            assertThat(decodedLogo(html)).as(logoUrl).isEqualTo(neutralMark());
+        }
     }
 
     @Test
@@ -137,14 +170,26 @@ class HtmlReportPdfRendererTest {
 
     private static HtmlReportPdfRenderer renderer(GetPublicClinicProfileUseCase.PublicClinicProfile profile)
             throws IOException {
+        return renderer(profile, null);
+    }
+
+    private static HtmlReportPdfRenderer renderer(
+            GetPublicClinicProfileUseCase.PublicClinicProfile profile, String primaryDomain) throws IOException {
         var clinics = mock(GetPublicClinicProfileUseCase.class);
         when(clinics.getById(profile.clinic().id())).thenReturn(profile);
-        return new HtmlReportPdfRenderer(templates(), clinics);
+        var domains = mock(ClinicRepository.class);
+        when(domains.findPrimaryDomain(profile.clinic().id())).thenReturn(Optional.ofNullable(primaryDomain));
+        return new HtmlReportPdfRenderer(templates(), clinics, domains, PLATFORM_DOMAIN);
     }
 
     private static GetPublicClinicProfileUseCase.PublicClinicProfile profile(String name, String logoUrl) {
+        return profile(9L, "clinica-b", name, logoUrl);
+    }
+
+    private static GetPublicClinicProfileUseCase.PublicClinicProfile profile(
+            long id, String slug, String name, String logoUrl) {
         return new GetPublicClinicProfileUseCase.PublicClinicProfile(
-                new Clinic(9L, new ClinicSlug("clinica-b"), name, name, null, null, null,
+                new Clinic(id, new ClinicSlug(slug), name, name, null, null, null,
                         "America/Bogota", "57", true),
                 ClinicSchedule.platformDefault(),
                 new ClinicBranding(logoUrl, null, null, null),

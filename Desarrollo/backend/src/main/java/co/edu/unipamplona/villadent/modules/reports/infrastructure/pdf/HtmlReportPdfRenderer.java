@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.reports.infrastructure.pdf;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetPublicClinicProfileUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetPublicClinicProfileUseCase.PublicClinicProfile;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.reports.domain.model.Report;
 import co.edu.unipamplona.villadent.modules.reports.domain.ports.drivens.ReportPdfRenderer;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
@@ -12,6 +13,8 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.Locale;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.context.Context;
@@ -35,12 +38,19 @@ public class HtmlReportPdfRenderer implements ReportPdfRenderer {
             DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm z", COLOMBIA);
     private final SpringTemplateEngine templates;
     private final GetPublicClinicProfileUseCase clinics;
+    private final ClinicRepository clinicDomains;
+    private final String platformDomain;
     private final String neutralLogo;
 
-    public HtmlReportPdfRenderer(SpringTemplateEngine templates, GetPublicClinicProfileUseCase clinics)
-            throws IOException {
+    public HtmlReportPdfRenderer(
+            SpringTemplateEngine templates,
+            GetPublicClinicProfileUseCase clinics,
+            ClinicRepository clinicDomains,
+            @Value("${app.platform.domain:}") String platformDomain) throws IOException {
         this.templates = templates;
         this.clinics = clinics;
+        this.clinicDomains = clinicDomains;
+        this.platformDomain = platformDomain.trim();
         this.neutralLogo = dataUri(NEUTRAL_LOGO);
     }
 
@@ -73,13 +83,41 @@ public class HtmlReportPdfRenderer implements ReportPdfRenderer {
     }
 
     /**
-     * The clinic logo (Cloudinary) when it is an absolute URL the PDF engine can fetch, and
-     * the packaged neutral mark otherwise: a report never carries another clinic's brand,
-     * and a relative path the engine cannot resolve would leave the header without a logo.
+     * The clinic logo (Cloudinary, or a path of the clinic site) when the PDF engine can load
+     * it, and the packaged neutral mark when the clinic sets nothing usable: a report never
+     * carries another clinic's brand, and a relative path the engine cannot resolve would
+     * leave the header without a logo.
      */
     private String logoUrl(PublicClinicProfile clinic) {
         String logoUrl = clinic == null || clinic.branding() == null ? null : clinic.branding().logoUrl();
+        if (isSiteRelative(logoUrl)) {
+            // A site path belongs to the clinic site, so it resolves against that clinic's
+            // own host and never against a single host shared by every clinic.
+            return clinicHost(clinic)
+                    .map(host -> "https://" + host + logoUrl)
+                    .orElse(neutralLogo);
+        }
         return isAbsolute(logoUrl) ? logoUrl : neutralLogo;
+    }
+
+    /**
+     * Host of the owning clinic, by the same rule as {@code ClinicManageLinkBaseProvider}:
+     * its primary verified domain, otherwise {@code {slug}.{app.platform.domain}}.
+     */
+    private Optional<String> clinicHost(PublicClinicProfile clinic) {
+        long clinicId = clinic.clinic().id();
+        return clinicDomains.findPrimaryDomain(clinicId)
+                .or(() -> platformDomain.isEmpty()
+                        ? Optional.empty()
+                        : Optional.of(clinic.clinic().slug().value() + "." + platformDomain));
+    }
+
+    /** A path of the clinic site: a single leading slash, the shape the settings validation stores. */
+    private static boolean isSiteRelative(String logoUrl) {
+        return logoUrl != null
+                && logoUrl.startsWith("/")
+                && !logoUrl.startsWith("//")
+                && !logoUrl.startsWith("/\\");
     }
 
     private static boolean isAbsolute(String logoUrl) {
