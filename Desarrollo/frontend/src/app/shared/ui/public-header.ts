@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { LucideLockKeyhole } from '@lucide/angular';
 import { ClinicConfigService } from '../../core/clinic/clinic-config.service';
-import { whatsappLink } from '../../core/config/clinic';
+import { scheduleLines, whatsappLink } from '../../core/config/clinic';
 import { Logo } from './logo';
 import { ThemeToggle } from './theme-toggle';
 
@@ -73,8 +73,9 @@ export class PublicHeader {}
         <div>
           <p class="font-semibold text-foreground">Horarios de atención</p>
           <ul class="mt-3 flex flex-col gap-2">
-            <li>Lunes a viernes: 8:00 AM - 12:00 PM y 2:00 PM - 6:00 PM</li>
-            <li>Domingo: 8:00 AM - 1:00 PM</li>
+            @for (line of openingHours(); track line) {
+              <li>{{ line }}</li>
+            }
           </ul>
         </div>
       </div>
@@ -85,6 +86,8 @@ export class PublicFooter {
   /** Contact data of the clinic this host serves (S1), never a hardcoded one. */
   protected readonly clinic = inject(ClinicConfigService).clinic;
   protected readonly whatsappNumber = computed(() => this.clinic()?.whatsapp ?? '');
+  /** Opening hours of this clinic as the loaded schedule prints them (S2), never a bundled list. */
+  protected readonly openingHours = computed(() => scheduleLines(this.clinic()));
   /** No number, no link: the footer never points `wa.me` at nothing while loading. */
   protected readonly whatsappUrl = computed(() => {
     const whatsapp = this.whatsappNumber();

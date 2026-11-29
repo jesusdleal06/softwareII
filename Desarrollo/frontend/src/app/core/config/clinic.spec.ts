@@ -1,5 +1,5 @@
 import { ClinicConfig } from '../clinic/clinic-config.service';
-import { toShift, whatsappLink, shiftsForDay, shiftsForDate } from './clinic';
+import { toShift, whatsappLink, shiftsForDay, shiftsForDate, scheduleLines } from './clinic';
 import { VILLADENT } from '../../shared/testing/clinic-config.fixture';
 
 // Wednesday 2026-10-14, the project's fixture instant.
@@ -50,5 +50,57 @@ describe('clinic schedule helpers', () => {
 
   it('builds the wa.me link from the digits of the WhatsApp number only', () => {
     expect(whatsappLink('+57 314 4223133')).toBe('https://wa.me/573144223133');
+  });
+});
+
+describe('clinic schedule display lines', () => {
+  it('formats the windows of a single open day', () => {
+    const saturdayOnly: ClinicConfig = {
+      ...VILLADENT,
+      schedule: [{ dayOfWeek: 6, shifts: [{ name: 'Mañana', start: '08:00', end: '12:00' }] }],
+    };
+    expect(scheduleLines(saturdayOnly)).toEqual(['Sábado: 8:00 AM - 12:00 PM']);
+  });
+
+  it('groups consecutive weekdays that share the same windows into one range', () => {
+    expect(scheduleLines(VILLADENT)).toEqual([
+      'Lunes a viernes: 8:00 AM - 12:00 PM y 2:00 PM - 6:00 PM',
+      'Domingo: 8:00 AM - 1:00 PM',
+    ]);
+  });
+
+  it('joins the several windows of one day with «y»', () => {
+    const mondayOnly: ClinicConfig = {
+      ...VILLADENT,
+      schedule: [
+        {
+          dayOfWeek: 1,
+          shifts: [
+            { name: 'Mañana', start: '08:00', end: '12:00' },
+            { name: 'Tarde', start: '14:00', end: '18:00' },
+          ],
+        },
+      ],
+    };
+    expect(scheduleLines(mondayOnly)).toEqual(['Lunes: 8:00 AM - 12:00 PM y 2:00 PM - 6:00 PM']);
+  });
+
+  it('names two consecutive open days with «y» instead of a range', () => {
+    const weekend: ClinicConfig = {
+      ...VILLADENT,
+      schedule: [
+        { dayOfWeek: 6, shifts: [{ name: 'Mañana', start: '08:00', end: '13:00' }] },
+        { dayOfWeek: 7, shifts: [{ name: 'Mañana', start: '08:00', end: '13:00' }] },
+      ],
+    };
+    expect(scheduleLines(weekend)).toEqual(['Sábado y domingo: 8:00 AM - 1:00 PM']);
+  });
+
+  it('offers no line for a closed day, an empty schedule or a clinic not loaded yet', () => {
+    // Villadent's Saturday arrives with no windows, so it is left out of its two lines.
+    expect(scheduleLines(VILLADENT)).toHaveLength(2);
+    expect(scheduleLines(VILLADENT).join('\n')).not.toContain('Sábado');
+    expect(scheduleLines({ ...VILLADENT, schedule: [] })).toEqual([]);
+    expect(scheduleLines(null)).toEqual([]);
   });
 });

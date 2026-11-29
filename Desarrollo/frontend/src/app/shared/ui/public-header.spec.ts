@@ -15,6 +15,11 @@ const DENTAL_B: ClinicConfig = {
   shortName: 'Dental B',
   address: 'Calle 5 #1-2, Cúcuta, Norte de Santander, Colombia',
   whatsapp: '+57 300 1112233',
+  // Its own opening hours: Monday to Saturday, one continuous morning.
+  schedule: [1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
+    dayOfWeek,
+    shifts: [{ name: 'Mañana', start: '07:00', end: '13:00' }],
+  })),
 };
 
 describe('PublicFooter', () => {
@@ -48,6 +53,15 @@ describe('PublicFooter', () => {
     expect(footer.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('https://wa.me/573001112233');
     expect(text(footer)).not.toContain('Villadent');
     expect(text(footer)).not.toContain('573144223133');
+  });
+
+  it('renders the opening hours of whichever clinic the host loaded, not a fixed list', () => {
+    const footer = render(DENTAL_B);
+    expect(text(footer)).toContain('Lunes a sábado: 7:00 AM - 1:00 PM');
+    // Nothing of Villadent's schedule survives: no weekday split, no Sunday.
+    expect(text(footer)).not.toContain('Lunes a viernes');
+    expect(text(footer)).not.toContain('8:00 AM - 12:00 PM');
+    expect(text(footer)).not.toContain('Domingo: 8:00 AM - 1:00 PM');
   });
 
   it('keeps the WhatsApp link computed from the loaded clinic instead of an exported constant', () => {

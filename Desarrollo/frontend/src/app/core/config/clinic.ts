@@ -1,10 +1,13 @@
 import type { ClinicConfig, ClinicShift } from '../clinic/clinic-config.service';
 import { Shift } from '../models';
 import { fromDateKey } from '../domain/dates';
-import { toMinutes } from '../domain/time';
+import { formatTime, toMinutes } from '../domain/time';
 
 /** Sunday's `dayOfWeek` in the API contract: 1 = Monday … 7 = Sunday. */
 const SUNDAY = 7;
+
+/** Weekday names of the API contract, in its order; only the first word of a line is capped. */
+const DAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
 /**
  * The API sends the windows as `HH:mm` text; the UI maths works in minutes from
@@ -34,4 +37,50 @@ export function shiftsForDate(clinic: ClinicConfig | null, dateKey: string): rea
 /** `wa.me` link of a clinic WhatsApp number: the digits only, no punctuation. */
 export function whatsappLink(whatsapp: string): string {
   return 'https://wa.me/' + whatsapp.replace(/\D/g, '');
+}
+
+/** The windows of one day as `8:00 AM - 12:00 PM y 2:00 PM - 6:00 PM`. */
+function windowsText(shifts: readonly ClinicShift[]): string {
+  return shifts.map((shift) => `${formatTime(shift.start)} - ${formatTime(shift.end)}`).join(' y ');
+}
+
+/** `Lunes`, `Lunes y martes`, `Lunes a viernes`: one line label per group of days. */
+function daysText(days: readonly number[]): string {
+  const names = days.map((dayOfWeek) => DAY_NAMES[dayOfWeek - 1]);
+  let label = names[0];
+  if (names.length === 2) label = `${names[0]} y ${names[1]}`;
+  if (names.length > 2) label = `${names[0]} a ${names[names.length - 1]}`;
+  // Spanish capitalises the first word of the label only: «Lunes a viernes», «Sábado y domingo».
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/** Every `dayOfWeek` the range from `start` to `end` covers, both included. */
+function dayRange(start: number, end: number): number[] {
+  return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+}
+
+/**
+ * Opening hours as the footer prints them: `Lunes a viernes: 8:00 AM - 12:00 PM y
+ * 2:00 PM - 6:00 PM`. Consecutive days with the same windows become one range, days
+ * without windows are left out, and nothing at all is printed while the clinic has
+ * not loaded. Read from the loaded schedule, never from a bundled one (S2); it is
+ * display only, since availability is still the API's call (S3).
+ */
+export function scheduleLines(clinic: ClinicConfig | null): readonly string[] {
+  const groups: { start: number; end: number; text: string }[] = [];
+  for (let dayOfWeek = 1; dayOfWeek <= SUNDAY; dayOfWeek += 1) {
+    const shifts = clinic?.schedule.find((entry) => entry.dayOfWeek === dayOfWeek)?.shifts ?? [];
+    if (shifts.length === 0) continue;
+
+    const text = windowsText(shifts);
+    const last = groups[groups.length - 1];
+    // A day continues the previous group only when it is the very next day, same windows.
+    if (last && last.end === dayOfWeek - 1 && last.text === text) {
+      last.end = dayOfWeek;
+    } else {
+      groups.push({ start: dayOfWeek, end: dayOfWeek, text });
+    }
+  }
+
+  return groups.map((group) => `${daysText(dayRange(group.start, group.end))}: ${group.text}`);
 }
