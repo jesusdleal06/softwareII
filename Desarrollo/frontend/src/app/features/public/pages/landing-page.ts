@@ -6,10 +6,8 @@ import {
   addDays,
   formatTimeFromMinutes,
   isWorkingDay,
-  longDayName,
   shortDayName,
   toDateKey,
-  workWeek,
 } from '../../../core/domain';
 import { ClinicConfig, ClinicConfigService } from '../../../core/clinic/clinic-config.service';
 import { shiftsForDate, whatsappLink } from '../../../core/config/clinic';
@@ -55,10 +53,9 @@ function openingWindows(clinic: ClinicConfig | null, dateKey: string): string[] 
   );
 }
 
-/** `Miércoles`: the long Spanish day name, capitalised like the footer's day labels. */
-function dayLabel(date: Date): string {
-  const name = longDayName(date);
-  return name.charAt(0).toUpperCase() + name.slice(1);
+/** The label the panel prints for a day: `Hoy` for today, else its short name (`Mié`). */
+function dayLabel(date: Date, todayKey: string): string {
+  return toDateKey(date) === todayKey ? 'Hoy' : shortDayName(date);
 }
 
 @Component({
@@ -112,7 +109,7 @@ function dayLabel(date: Date): string {
           >
             <div class="flex items-center gap-2">
               <svg lucideCalendarCheck class="size-4 shrink-0 text-primary" aria-hidden="true"></svg>
-              <h2 id="proximos-horarios" class="card-title">{{ panelTitle() }}</h2>
+              <h2 id="proximos-horarios" class="card-title">Próximos horarios</h2>
             </div>
 
             <ng-template #dayList let-days>
@@ -138,23 +135,13 @@ function dayLabel(date: Date): string {
               <p role="status" class="text-sm leading-relaxed text-muted-foreground">
                 Buscando los próximos horarios…
               </p>
-            } @else if (availability().length > 0) {
+            } @else if (panelDays().length > 0) {
+              <!-- One card for both states: free slots from the API, or the clinic's own
+                   schedule when it has no bookable day yet. -->
               <ng-container
                 [ngTemplateOutlet]="dayList"
-                [ngTemplateOutletContext]="{ $implicit: availability() }"
+                [ngTemplateOutletContext]="{ $implicit: panelDays() }"
               />
-              <a appBigButton variant="secondary" size="md" [full]="true" routerLink="/agendar">
-                Ver todos los horarios
-              </a>
-            } @else if (showsOpeningHours()) {
-              <!-- No bookable day, but the clinic does open: its hours are the honest card. -->
-              <ng-container
-                [ngTemplateOutlet]="dayList"
-                [ngTemplateOutletContext]="{ $implicit: openingHours() }"
-              />
-              @if (whatsappUrl()) {
-                <p class="text-base"><ng-container [ngTemplateOutlet]="whatsappLink" /></p>
-              }
               <a appBigButton variant="secondary" size="md" [full]="true" routerLink="/agendar">
                 Ver todos los horarios
               </a>
@@ -299,32 +286,32 @@ export class LandingPage implements OnInit {
   protected readonly availability = signal<AvailabilityDay[]>([]);
   protected readonly availabilityStatus = signal<'loading' | 'loaded' | 'error'>('loading');
   /**
-   * Opening hours of the loaded clinic, one row per open day of the current week, read
-   * from the schedule it delivered (S2). Display only: which slots exist is still the
-   * API's call (S3). Empty while the clinic has not loaded or opens no day at all.
+   * Days of the clinic's own schedule: the next open days from today, inside the same
+   * look-ahead and with the same labels the slot branch uses, read from the schedule the
+   * configuration delivered (S2). Display only: which slots exist is still the API's call
+   * (S3). Empty while the clinic has not loaded or opens no day in the horizon.
    */
-  protected readonly openingHours = computed<AvailabilityDay[]>(() => {
+  private readonly scheduleDays = computed<AvailabilityDay[]>(() => {
     const clinic = this.clinicConfig.clinic();
-    return workWeek(this.store.now())
-      .map((date): AvailabilityDay => {
-        const key = toDateKey(date);
-        return { key, label: dayLabel(date), windows: openingWindows(clinic, key) };
-      })
-      .filter((day) => day.windows.length > 0);
+    const now = this.store.now();
+    const today = toDateKey(now);
+    const days: AvailabilityDay[] = [];
+    for (let offset = 0; offset < PANEL_LOOKAHEAD_DAYS && days.length < PANEL_DAYS; offset++) {
+      const date = addDays(now, offset);
+      const key = toDateKey(date);
+      if (!isWorkingDay(clinic, key)) continue;
+      days.push({ key, label: dayLabel(date, today), windows: openingWindows(clinic, key) });
+    }
+    return days;
   });
   /**
-   * The card advertises the opening hours instead of free slots: the API had no bookable
-   * day and the clinic does have a schedule (a just-created clinic has no dentists yet).
+   * What the card lists, in one shape for both states: the free slots the API found, or —
+   * when it found none but the clinic does open — the windows of its next open days.
    */
-  protected readonly showsOpeningHours = computed(
-    () =>
-      this.availabilityStatus() === 'loaded' &&
-      this.availability().length === 0 &&
-      this.openingHours().length > 0,
-  );
-  /** Heading of the card, honest about what it lists: hours or slots. */
-  protected readonly panelTitle = computed(() =>
-    this.showsOpeningHours() ? 'Horarios de atención' : 'Próximos horarios',
+  protected readonly panelDays = computed<AvailabilityDay[]>(() =>
+    this.availabilityStatus() === 'loaded' && this.availability().length === 0
+      ? this.scheduleDays()
+      : this.availability(),
   );
   protected readonly selectedDentist = signal<Dentist | null>(null);
   private dentistTrigger: HTMLButtonElement | null = null;
@@ -379,7 +366,7 @@ export class LandingPage implements OnInit {
         if (!hasFreeTime) continue;
         days.push({
           key,
-          label: key === today ? 'Hoy' : shortDayName(date),
+          label: dayLabel(date, today),
           windows: openingWindows(this.clinicConfig.clinic(), key),
         });
       }

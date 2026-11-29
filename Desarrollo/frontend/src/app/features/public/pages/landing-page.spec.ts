@@ -228,6 +228,20 @@ describe('LandingPage', () => {
     });
   }
 
+  /**
+   * What the card prints, in order: the owner's correction is that a clinic with no
+   * bookable slots gets the SAME card, so this is compared between both states.
+   */
+  function panelSignature(panel: HTMLElement) {
+    return {
+      headings: [...panel.querySelectorAll('h2')].map((heading) => text(heading)),
+      days: panelDays(panel),
+      pills: [...panel.querySelectorAll('li span.rounded-md')].map((pill) => pill.className),
+      button: text(panel.querySelector('a[href="/agendar"]')!),
+      whatsappLink: panel.querySelector('a[target="_blank"]') !== null,
+    };
+  }
+
   it('advertises each upcoming day with its opening windows instead of single slots', async () => {
     await render();
     const panel = hero().querySelector('aside') as HTMLElement;
@@ -247,29 +261,55 @@ describe('LandingPage', () => {
     const panel = el.querySelector('aside') as HTMLElement;
     expect(text(panel)).toContain('Próximos horarios');
     expect(text(panel)).toContain('No hay cupos en los próximos días');
+    // There is nothing to list, so the card keeps only its copy and its one heading.
+    expect(panel.querySelector('ul')).toBeNull();
+    expect(panel.querySelectorAll('h2').length).toBe(1);
   });
 
   /**
    * A clinic that was just created has no dentists and no procedures, so the API has no
-   * free time to offer; the card must advertise the opening hours it does have instead
-   * of claiming there are no slots (S2: the schedule is display only).
+   * free time to offer; the card then takes the windows of the next days it is open from
+   * its own schedule (S2: the schedule is display only). The owner's correction: it must
+   * be the SAME card — same title, same short labels, same pills, same button, and no
+   * WhatsApp line — not a second presentation.
    */
-  it('advertises the clinic opening hours when the agenda has no free slots', async () => {
+  it('lists the next open days in the same slot card when the agenda has no free slots', async () => {
     await render({ availability: [] });
     const panel = hero().querySelector('aside') as HTMLElement;
-    expect(text(panel)).toContain('Horarios de atención');
+    expect(text(panel)).toContain('Próximos horarios');
+    expect(text(panel)).not.toContain('Horarios de atención');
     expect(text(panel)).not.toContain('No hay cupos');
-    // One row per open day, Monday first, each with its windows; closed days are left out.
+    // Same short labels, order and horizon as the slot branch: today first, three days.
     expect(panelDays(panel)).toEqual([
-      { label: 'Lunes', windows: WEEKDAY_WINDOWS },
-      { label: 'Martes', windows: WEEKDAY_WINDOWS },
-      { label: 'Miércoles', windows: WEEKDAY_WINDOWS },
-      { label: 'Jueves', windows: WEEKDAY_WINDOWS },
-      { label: 'Viernes', windows: WEEKDAY_WINDOWS },
-      { label: 'Domingo', windows: SUNDAY_WINDOWS },
+      { label: 'Hoy', windows: WEEKDAY_WINDOWS },
+      { label: 'Jue', windows: WEEKDAY_WINDOWS },
+      { label: 'Vie', windows: WEEKDAY_WINDOWS },
     ]);
-    expect(text(panel)).not.toContain('Sábado');
+    expect(text(panel)).not.toMatch(/Lunes|Martes|Miércoles|Jueves|Viernes|Sábado|Domingo/);
     expect(text(panel.querySelector('a[href="/agendar"]')!)).toBe('Ver todos los horarios');
+    // The WhatsApp line belongs to the failure fallback, never inside this card.
+    expect(panel.querySelector('a[target="_blank"]')).toBeNull();
+    expect(text(panel)).not.toContain('WhatsApp');
+  });
+
+  /**
+   * The owner's correction in one assertion: a clinic with slots and a clinic without them
+   * render the same card; only where the windows come from changes.
+   */
+  it('draws the same card with or without bookable slots, only the windows source changes', async () => {
+    await render({ availability: [] });
+    const withoutSlots = panelSignature(hero().querySelector('aside') as HTMLElement);
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    await render();
+    const withSlots = panelSignature(hero().querySelector('aside') as HTMLElement);
+
+    expect(withoutSlots).toEqual(withSlots);
+    expect(withoutSlots.headings).toEqual(['Próximos horarios']);
+    expect(withoutSlots.days[0].label).toBe('Hoy');
+    expect(withoutSlots.pills.length).toBe(WEEKDAY_WINDOWS.length * 3);
+    expect(withoutSlots.button).toBe('Ver todos los horarios');
+    expect(withoutSlots.whatsappLink).toBe(false);
   });
 
   /**
@@ -287,11 +327,12 @@ describe('LandingPage', () => {
     expect(text(panel)).not.toContain('WhatsApp');
   });
 
-  it('renders the opening hours with no WhatsApp link when the clinic has no number', async () => {
+  it('draws the schedule card with no WhatsApp link when the clinic has no number', async () => {
     const NO_NUMBER: ClinicConfig = { ...VILLADENT, phone: '', whatsapp: '' };
     await render({ availability: [], clinic: NO_NUMBER });
     const panel = hero().querySelector('aside') as HTMLElement;
-    expect(text(panel)).toContain('Horarios de atención');
+    expect(text(panel)).toContain('Próximos horarios');
+    expect(panelDays(panel).map((day) => day.label)).toEqual(['Hoy', 'Jue', 'Vie']);
     expect(panel.querySelector('a[target="_blank"]')).toBeNull();
     expect(text(panel)).not.toContain('WhatsApp');
     expect(text(panel.querySelector('a[href="/agendar"]')!)).toBe('Ver todos los horarios');
@@ -323,19 +364,28 @@ describe('LandingPage', () => {
       expect(text(panel.querySelector('a[href="/agendar"]')!)).toBe('Ver todos los horarios');
     },
   );
-  it.each([{ availability: [] }, { catalogFailure: true }])(
-    'links to WhatsApp from the availability fallback and footer: %j',
-    async (options) => {
-      await render(options);
-      const waUrl = whatsappLink(VILLADENT.whatsapp);
-      for (const selector of ['aside', 'footer']) {
-        const link = el.querySelector(`${selector} a[href="${waUrl}"]`);
-        expect(link?.getAttribute('target')).toBe('_blank');
-        expect(link?.getAttribute('rel')).toBe('noopener');
-        if (selector === 'aside') expect(text(link!)).toBe('Escríbenos por WhatsApp');
-      }
-    },
-  );
+  /**
+   * The WhatsApp line stays where it is honest: the failure fallback (the load broke) and
+   * the footer. The schedule card above never carries it, so the link is not in the card
+   * while the clinic has windows to list.
+   */
+  it('links to WhatsApp from the availability error fallback and the footer', async () => {
+    await render({ catalogFailure: true });
+    const waUrl = whatsappLink(VILLADENT.whatsapp);
+    for (const selector of ['aside', 'footer']) {
+      const link = el.querySelector(`${selector} a[href="${waUrl}"]`);
+      expect(link?.getAttribute('target')).toBe('_blank');
+      expect(link?.getAttribute('rel')).toBe('noopener');
+      if (selector === 'aside') expect(text(link!)).toBe('Escríbenos por WhatsApp');
+    }
+  });
+
+  it('keeps the footer WhatsApp link while the card lists the schedule instead', async () => {
+    await render({ availability: [] });
+    const waUrl = whatsappLink(VILLADENT.whatsapp);
+    expect(el.querySelector(`aside a[href="${waUrl}"]`)).toBeNull();
+    expect(el.querySelector(`footer a[href="${waUrl}"]`)).not.toBeNull();
+  });
   it('omits the team section when no dentists are available', async () => {
     await render({ dentists: [] });
     expect(el.querySelector('[aria-labelledby="equipo"]')).toBeNull();
