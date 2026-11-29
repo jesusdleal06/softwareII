@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ClinicConfig } from '../../core/clinic/clinic-config.service';
+import { Dentist } from '../../core/models';
 import { createFakeStore, FakeStore, provideFakeStore } from '../testing/fake-store';
 import { getByText, settle, text } from '../testing/dom';
-import { provideFakeClinicConfig } from '../testing/clinic-config.fixture';
+import { provideFakeClinicConfig, VILLADENT } from '../testing/clinic-config.fixture';
 import { SlotPicker, SlotSelection } from './slot-picker';
 
 // Wednesday 2026-10-14 09:10. On Thursday 15 Dra. Villamizar (d1) is busy 09:00–09:45.
@@ -9,6 +11,20 @@ const NOW = new Date(2026, 9, 14, 9, 10);
 const THURSDAY = '2026-10-15';
 const SATURDAY = '2026-10-17';
 const SUNDAY = '2026-10-18';
+const NEXT_MONDAY = '2026-10-19';
+
+/** Villadent's schedule with only the given weekdays closed; 1 = Monday … 7 = Sunday. */
+function clinicClosedOn(...closedDays: number[]): ClinicConfig {
+  return {
+    ...VILLADENT,
+    schedule: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({
+      dayOfWeek,
+      shifts: closedDays.includes(dayOfWeek)
+        ? []
+        : [{ name: 'Mañana', start: '08:00', end: '12:00' }],
+    })),
+  };
+}
 
 describe('SlotPicker', () => {
   let fixture: ComponentFixture<SlotPicker>;
@@ -25,6 +41,14 @@ describe('SlotPicker', () => {
     });
     TestBed.configureTestingModule({ providers: [provideFakeStore(store), provideFakeClinicConfig()] });
   });
+
+  /** Reloads the module double with another clinic: its schedule owns the closed days. */
+  function withClinic(config: ClinicConfig): void {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideFakeStore(store), provideFakeClinicConfig(config)],
+    });
+  }
 
   async function render(value: SlotSelection, extra: Record<string, unknown> = {}): Promise<HTMLElement> {
     fixture = TestBed.createComponent(SlotPicker);
@@ -129,8 +153,24 @@ describe('SlotPicker', () => {
     store.availability.mockResolvedValue(['08:00', '08:30']);
     const el = await render({ dentistId: 'd1', procedureId: 'p1', date: SATURDAY, time: '' });
     expect(hours(el)).toEqual([]);
-    expect(text(el)).toContain('La clínica no abre los sábados.');
+    expect(text(el)).toContain('La clínica no abre los sábados. Elige otro día.');
     expect(store.availability).not.toHaveBeenCalled();
+  });
+
+  // The closed-day sentence named Saturday whatever day the clinic closes.
+  it('names the weekday the clinic is actually closed on', async () => {
+    withClinic(clinicClosedOn(1)); // Monday closed, every other day open.
+    const el = await render({ dentistId: 'd1', procedureId: 'p1', date: NEXT_MONDAY, time: '' });
+    expect(text(el)).toContain('La clínica no abre los lunes. Elige otro día.');
+    expect(text(el)).not.toContain('La clínica no abre los sábados');
+    expect(hours(el)).toEqual([]);
+  });
+
+  it('names Sunday on a clinic that closes on Sunday', async () => {
+    withClinic(clinicClosedOn(7));
+    const el = await render({ dentistId: 'd1', procedureId: 'p1', date: SUNDAY, time: '' });
+    expect(text(el)).toContain('La clínica no abre los domingos. Elige otro día.');
+    expect(text(el)).not.toContain('La clínica no abre los sábados');
   });
 
   it('navigates to the next week', async () => {
@@ -280,6 +320,35 @@ describe('SlotPicker', () => {
 
     const laura = getByText<HTMLButtonElement>(el, '[aria-label="Odontólogo"] button', 'Dra. Laura Villamizar');
     expect(text(laura)).toContain('Ortodoncia · Estética dental');
+  });
+
+  // The card repeated «Ortodoncia» when the description was the specialty itself.
+  it('prints the description only when it says more than the specialty', async () => {
+    const dentists: Dentist[] = [
+      {
+        id: 'd1',
+        name: 'Dra. Laura Villamizar',
+        specialty: 'Ortodoncia',
+        description: 'Ortodoncia',
+        initials: 'LV',
+        photoUrl: null,
+      },
+      {
+        id: 'd2',
+        name: 'Dr. Andrés Peña',
+        specialty: 'Ortodoncia',
+        description: 'Brackets y alineadores.',
+        initials: 'AP',
+        photoUrl: null,
+      },
+    ];
+    const el = await render({ dentistId: '', procedureId: '', date: '', time: '' }, { dentists });
+    const laura = getByText<HTMLButtonElement>(el, '[aria-label="Odontólogo"] button', 'Dra. Laura Villamizar');
+    // One readable «Ortodoncia»: the specialty, not the specialty plus the same description.
+    expect(text(laura).split('Ortodoncia')).toHaveLength(2);
+    const andres = getByText<HTMLButtonElement>(el, '[aria-label="Odontólogo"] button', 'Dr. Andrés Peña');
+    expect(text(andres)).toContain('Ortodoncia');
+    expect(text(andres)).toContain('Brackets y alineadores.');
   });
 
   it('CP-RF11-09: keeps the existing dentist selection behavior', async () => {

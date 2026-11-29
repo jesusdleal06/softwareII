@@ -12,6 +12,7 @@ import {
   toMinutes,
 } from '../../../core/domain';
 import { Appointment, Dentist } from '../../../core/models';
+import { closedDayWord } from '../../../shared/booking/slot-picker';
 import { mediaQuery } from '../../../shared/browser/media-query';
 import { cn } from '../../../shared/ui/class-names';
 
@@ -118,7 +119,7 @@ interface Block {
           >
             <svg lucideCalendarX class="size-5"></svg>
           </span>
-          <p class="text-sm font-semibold">La clínica no abre los sábados</p>
+          <p class="text-sm font-semibold">La clínica no abre los {{ closedDayName() }}</p>
           <p class="text-xs text-muted-foreground">Elige otro día para ver la agenda.</p>
         </div>
       } @else if (appointments().length === 0) {
@@ -135,7 +136,7 @@ interface Block {
       } @else {
         @if (closed()) {
           <p class="border-b border-border bg-muted/60 px-3 py-2 text-sm font-medium text-muted-foreground">
-            La clínica no abre los sábados: solo se muestran las citas ya agendadas.
+            La clínica no abre los {{ closedDayName() }}: solo se muestran las citas ya agendadas.
           </p>
         }
         <div class="grid" [style.grid-template-columns]="gridColumns()">
@@ -265,6 +266,9 @@ export class DayAgenda {
 
   /** A day without windows in the schedule does not open. */
   protected readonly closed = computed(() => this.windows().length === 0);
+
+  /** Weekday of the day on display, as the closed-day sentence names it. */
+  protected readonly closedDayName = computed(() => closedDayWord(this.dateKey()));
 
   /**
    * Hour axis bounds. A closed day keeps the former 08:00-18:00 span so appointments

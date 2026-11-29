@@ -1,15 +1,30 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DENTISTS, PROCEDURES } from '../../../shared/testing/fake-store';
 import { STATUS_STYLES } from '../../../core/data/status-styles';
+import { ClinicConfig } from '../../../core/clinic/clinic-config.service';
 import { Appointment, Dentist, Procedure } from '../../../core/models';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { text } from '../../../shared/testing/dom';
-import { provideFakeClinicConfig } from '../../../shared/testing/clinic-config.fixture';
+import { provideFakeClinicConfig, VILLADENT } from '../../../shared/testing/clinic-config.fixture';
 import { DayAgenda } from './day-agenda';
 
 const DAY = '2026-10-14';
 const SATURDAY = '2026-10-17';
 const SUNDAY = '2026-10-18';
+const MONDAY = '2026-10-19';
+
+/** Villadent's schedule with only the given weekdays closed; 1 = Monday … 7 = Sunday. */
+function clinicClosedOn(...closedDays: number[]): ClinicConfig {
+  return {
+    ...VILLADENT,
+    schedule: [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({
+      dayOfWeek,
+      shifts: closedDays.includes(dayOfWeek)
+        ? []
+        : [{ name: 'Mañana', start: '08:00', end: '12:00' }],
+    })),
+  };
+}
 
 /** A 15-minute procedure, the shortest slot: its block is the smallest touch target. */
 const SHORT_PROCEDURE: Procedure = { id: 'test-short', name: 'Revisión', durationMinutes: 15 };
@@ -65,6 +80,12 @@ describe('DayAgenda', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideFakeClinicConfig()] });
   });
+
+  /** Reloads the module double with another clinic: its schedule owns the closed days. */
+  function withClinic(config: ClinicConfig): void {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideFakeClinicConfig(config)] });
+  }
 
   function render(
     now = new Date(2026, 9, 14, 9, 10),
@@ -331,5 +352,24 @@ describe('DayAgenda', () => {
     expect(block('Rosa Jaimes')).not.toBeNull();
     expect(block('Rosa Jaimes').style.top).toBe('306px');
     expect(text(el)).toContain('La clínica no abre los sábados');
+  });
+
+  // The banner named Saturday whatever day the clinic closes.
+  it('names the weekday the clinic is actually closed on', () => {
+    withClinic(clinicClosedOn(1)); // Monday closed.
+    render(undefined, { dateKey: MONDAY, appointments: [], dentists: [DENTISTS[0]] });
+    expect(text(frame())).toContain('La clínica no abre los lunes');
+    expect(text(frame())).not.toContain('sábados');
+    expect(text(frame())).not.toContain('No hay citas para este día');
+  });
+
+  it('names Sunday on a clinic that closes on Sunday', () => {
+    withClinic(clinicClosedOn(7));
+    const legacy = makeAppointment({ id: 'su1', dentistId: 'd1', time: '12:30', patientName: 'Ana Beltrán' });
+    render(undefined, { dateKey: SUNDAY, appointments: [legacy] });
+    expect(text(el)).toContain(
+      'La clínica no abre los domingos: solo se muestran las citas ya agendadas.',
+    );
+    expect(block('Ana Beltrán')).not.toBeNull();
   });
 });

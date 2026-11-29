@@ -9,6 +9,7 @@ import {
   isMorning,
   isPastDate,
   isWorkingDay,
+  longDayName,
   mondayOf,
   monthName,
   shortDayName,
@@ -25,6 +26,16 @@ export interface SlotSelection {
   procedureId: string;
   date: string;
   time: string;
+}
+
+/**
+ * Weekday the closed-day copy names: «sábados», «domingos», «lunes». Plural, because the
+ * clinic closes on that weekday every week, not only on the day on screen. The staff
+ * agenda prints the same sentence, so the rule lives here once.
+ */
+export function closedDayWord(dateKey: string): string {
+  const name = longDayName(fromDateKey(dateKey));
+  return name.endsWith('s') ? name : `${name}s`;
 }
 
 const CARD_FOCUS =
@@ -120,7 +131,7 @@ const EMPTY_HINT =
                     {{ d.academicTitles?.join(' · ') }}
                   </span>
                 }
-                @if (d.description) {
+                @if (d.description && d.description !== d.specialty) {
                   <span class="text-xs text-pretty text-muted-foreground">{{ d.description }}</span>
                 }
               </span>
@@ -250,7 +261,7 @@ const EMPTY_HINT =
           Selecciona el odontólogo, el procedimiento y el día para ver los horarios disponibles.
         </p>
       } @else if (closedDay()) {
-        <p [class]="emptyHint">La clínica no abre los sábados. Elige otro día.</p>
+        <p [class]="emptyHint">La clínica no abre los {{ closedDayName() }}. Elige otro día.</p>
       } @else if (loadingSlots()) {
         <p role="status" [class]="emptyHint">Buscando horarios disponibles…</p>
       } @else if (slotsError()) {
@@ -382,6 +393,12 @@ export class SlotPicker implements OnInit {
   protected readonly closedDay = computed(() => {
     const date = this.value().date;
     return !!date && !this.isOpen(date);
+  });
+
+  /** Weekday of the chosen day, as the closed-day sentence names it. */
+  protected readonly closedDayName = computed(() => {
+    const date = this.value().date;
+    return date ? closedDayWord(date) : '';
   });
 
   protected readonly isCurrentWeek = computed(
