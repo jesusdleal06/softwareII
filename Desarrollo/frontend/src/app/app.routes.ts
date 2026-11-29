@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { CLINIC_NOT_FOUND_PATH, clinicAvailabilityGuard } from './core/clinic/clinic-availability.guard';
+import { PLATFORM_ROUTES } from './features/platform/platform.routes';
 import { PUBLIC_ROUTES } from './features/public/public.routes';
 import { STAFF_ROUTES } from './features/staff/staff.routes';
 
@@ -12,6 +13,9 @@ export const routes: Routes = [
     children: [
       ...PUBLIC_ROUTES,
       ...STAFF_ROUTES,
+      // S8: the platform screens are outside the staff shell but inside this one, so a
+      // host that names no clinic can never render them.
+      ...PLATFORM_ROUTES,
       {
         path: CLINIC_NOT_FOUND_PATH,
         title: 'Clínica no encontrada',

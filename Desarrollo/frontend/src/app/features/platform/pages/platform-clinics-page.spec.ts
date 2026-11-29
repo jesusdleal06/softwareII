@@ -1,0 +1,327 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
+import { ApiError } from '../../../core/api/api-error';
+import { ClinicApi } from '../../../core/api/clinic-api';
+import {
+  ClinicWhatsAppDto,
+  ClinicWhatsAppPayload,
+  CreateClinicPayload,
+  PlatformClinicDto,
+} from '../../../core/api/api.types';
+import { clickButton, settle, text, typeInto } from '../../../shared/testing/dom';
+import { PlatformClinicsPage } from './platform-clinics-page';
+
+const VILLADENT: PlatformClinicDto = {
+  id: 1,
+  slug: 'villadent',
+  name: 'Centro Odontológico Villadent',
+  shortName: 'Villadent',
+  timeZone: 'America/Bogota',
+  countryCode: '57',
+  active: true,
+  customDomain: null,
+};
+
+const DEMO: PlatformClinicDto = {
+  id: 7,
+  slug: 'demo-dos',
+  name: 'Clínica Demo Dos',
+  shortName: 'Demo Dos',
+  timeZone: 'America/Bogota',
+  countryCode: '57',
+  active: false,
+  customDomain: 'clinica-demo.com',
+};
+
+/** Double of `ClinicApi` for the five platform endpoints (PlatformClinicController). */
+class FakeClinicApi {
+  clinics: PlatformClinicDto[] = [VILLADENT, DEMO];
+  readonly platformClinics = vi.fn(async (): Promise<PlatformClinicDto[]> => this.clinics);
+  readonly createClinic = vi.fn(async (payload: CreateClinicPayload): Promise<PlatformClinicDto> => {
+    const created: PlatformClinicDto = {
+      id: 9,
+      slug: payload.slug,
+      name: payload.name,
+      shortName: payload.shortName,
+      timeZone: payload.timeZone,
+      countryCode: payload.countryCode,
+      active: true,
+      customDomain: null,
+    };
+    this.clinics = [...this.clinics, created];
+    return created;
+  });
+  readonly setClinicActive = vi.fn(
+    async (id: number, active: boolean): Promise<PlatformClinicDto> => {
+      const updated = { ...this.find(id), active };
+      this.replace(updated);
+      return updated;
+    },
+  );
+  readonly setClinicDomain = vi.fn(
+    async (id: number, customDomain: string): Promise<PlatformClinicDto> => {
+      const updated = { ...this.find(id), customDomain };
+      this.replace(updated);
+      return updated;
+    },
+  );
+  readonly saveClinicWhatsApp = vi.fn(
+    async (id: number, payload: ClinicWhatsAppPayload): Promise<ClinicWhatsAppDto> => ({
+      clinicId: id,
+      phoneNumberId: payload.phoneNumberId,
+      businessNumber: payload.businessNumber,
+      reminderTemplate: payload.reminderTemplate,
+      verificationTemplate: payload.verificationTemplate ?? null,
+      templateLanguage: payload.templateLanguage ?? 'es',
+      active: true,
+    }),
+  );
+
+  private find(id: number): PlatformClinicDto {
+    const clinic = this.clinics.find((entry) => entry.id === id);
+    if (!clinic) throw new Error(`No clinic ${id}`);
+    return clinic;
+  }
+
+  private replace(clinic: PlatformClinicDto): void {
+    this.clinics = this.clinics.map((entry) => (entry.id === clinic.id ? clinic : entry));
+  }
+}
+
+describe('PlatformClinicsPage', () => {
+  let api: FakeClinicApi;
+
+  beforeEach(() => {
+    api = new FakeClinicApi();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: ClinicApi, useValue: api }] });
+  });
+
+  async function open(): Promise<ComponentFixture<PlatformClinicsPage>> {
+    const fixture = TestBed.createComponent(PlatformClinicsPage);
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  function el(fixture: ComponentFixture<PlatformClinicsPage>): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function byId<T extends HTMLElement>(fixture: ComponentFixture<PlatformClinicsPage>, id: string): T {
+    const element = el(fixture).querySelector<T>(`#${id}`);
+    if (!element) throw new Error(`No element #${id}`);
+    return element;
+  }
+
+  function row(fixture: ComponentFixture<PlatformClinicsPage>, slug: string): HTMLElement {
+    const items = Array.from(el(fixture).querySelectorAll<HTMLElement>('[data-clinica]'));
+    const item = items.find((entry) => entry.getAttribute('data-clinica') === slug);
+    if (!item) throw new Error(`No row for ${slug}`);
+    return item;
+  }
+
+  it('lists every clinic with its slug, its name and whether it is active', async () => {
+    const fixture = await open();
+
+    expect(text(el(fixture))).toContain('Clínicas de la plataforma');
+    expect(text(row(fixture, 'villadent'))).toContain('Centro Odontológico Villadent');
+    expect(text(row(fixture, 'villadent'))).toContain('villadent');
+    expect(text(row(fixture, 'villadent'))).toContain('Activa');
+    expect(text(row(fixture, 'demo-dos'))).toContain('Clínica Demo Dos');
+    expect(text(row(fixture, 'demo-dos'))).toContain('Inactiva');
+  });
+
+  it('shows the custom domain of a clinic and says when it has none', async () => {
+    const fixture = await open();
+
+    expect(text(row(fixture, 'demo-dos'))).toContain('clinica-demo.com');
+    expect(text(row(fixture, 'villadent'))).toContain('Sin dominio propio');
+  });
+
+  it('deactivates a clinic and shows its new state', async () => {
+    const fixture = await open();
+    byId<HTMLButtonElement>(fixture, 'activacion-1').click();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.setClinicActive).toHaveBeenCalledWith(1, false);
+    expect(text(row(fixture, 'villadent'))).toContain('Inactiva');
+  });
+
+  it('activates a clinic and shows its new state', async () => {
+    const fixture = await open();
+    byId<HTMLButtonElement>(fixture, 'activacion-7').click();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.setClinicActive).toHaveBeenCalledWith(7, true);
+    expect(text(row(fixture, 'demo-dos'))).toContain('Activa');
+  });
+
+  it('saves the custom domain of a clinic', async () => {
+    const fixture = await open();
+    byId<HTMLButtonElement>(fixture, 'dominio-accion-1').click();
+    fixture.detectChanges();
+    typeInto(byId<HTMLInputElement>(fixture, 'dominio-1'), '  www.villadent.co  ');
+    fixture.detectChanges();
+    clickButton(row(fixture, 'villadent'), 'Guardar dominio');
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.setClinicDomain).toHaveBeenCalledWith(1, 'www.villadent.co');
+    expect(text(row(fixture, 'villadent'))).toContain('www.villadent.co');
+  });
+
+  it('keeps the stored domain and shows the message when another clinic owns the domain', async () => {
+    const fixture = await open();
+    api.setClinicDomain.mockRejectedValueOnce(
+      new ApiError(409, 'CLINIC_DOMAIN_TAKEN', 'Ese dominio ya está registrado por otra clínica.'),
+    );
+    byId<HTMLButtonElement>(fixture, 'dominio-accion-7').click();
+    fixture.detectChanges();
+    typeInto(byId<HTMLInputElement>(fixture, 'dominio-7'), 'www.villadent.co');
+    fixture.detectChanges();
+    clickButton(row(fixture, 'demo-dos'), 'Guardar dominio');
+    await settle();
+    fixture.detectChanges();
+
+    expect(text(el(fixture))).toContain('Ese dominio ya está registrado por otra clínica.');
+    expect(text(row(fixture, 'demo-dos'))).toContain('clinica-demo.com');
+  });
+
+  it('creates a clinic with its first auxiliary, closes the form and lists the new clinic', async () => {
+    const fixture = await open();
+    clickButton(el(fixture), 'Nueva clínica');
+    fixture.detectChanges();
+
+    const values: Record<string, string> = {
+      'nueva-slug': 'demo-tres',
+      'nueva-nombre': 'Clínica Demo Tres',
+      'nueva-nombre-corto': 'Demo Tres',
+      'nueva-zona-horaria': 'America/Bogota',
+      'nueva-codigo-pais': '57',
+      'nueva-prefijo': 'D3',
+      'nueva-auxiliar-nombre': 'Auxiliar Demo Tres',
+      'nueva-auxiliar-correo': 'auxiliar@demo-tres.co',
+      'nueva-auxiliar-clave': 'clave-segura',
+    };
+    for (const [id, value] of Object.entries(values)) typeInto(byId<HTMLInputElement>(fixture, id), value);
+    fixture.detectChanges();
+    clickButton(el(fixture), 'Crear clínica');
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.createClinic).toHaveBeenCalledWith({
+      slug: 'demo-tres',
+      name: 'Clínica Demo Tres',
+      shortName: 'Demo Tres',
+      timeZone: 'America/Bogota',
+      countryCode: '57',
+      appointmentPrefix: 'D3',
+      firstAssistant: {
+        name: 'Auxiliar Demo Tres',
+        email: 'auxiliar@demo-tres.co',
+        password: 'clave-segura',
+      },
+    });
+    expect(el(fixture).querySelector('#nueva-slug')).toBeNull();
+    expect(text(row(fixture, 'demo-tres'))).toContain('Clínica Demo Tres');
+    expect(text(el(fixture))).toContain('Creamos la clínica Clínica Demo Tres.');
+  });
+
+  it('keeps the form open and shows the message when the slug is already taken', async () => {
+    const fixture = await open();
+    api.createClinic.mockRejectedValueOnce(
+      new ApiError(409, 'CLINIC_SLUG_TAKEN', 'Ya existe una clínica con ese identificador.'),
+    );
+    clickButton(el(fixture), 'Nueva clínica');
+    fixture.detectChanges();
+
+    const values: Record<string, string> = {
+      'nueva-slug': 'villadent',
+      'nueva-nombre': 'Otra Villadent',
+      'nueva-nombre-corto': 'Otra',
+      'nueva-zona-horaria': 'America/Bogota',
+      'nueva-codigo-pais': '57',
+      'nueva-prefijo': 'OV',
+      'nueva-auxiliar-nombre': 'Auxiliar Otra',
+      'nueva-auxiliar-correo': 'auxiliar@otra.co',
+      'nueva-auxiliar-clave': 'clave-segura',
+    };
+    for (const [id, value] of Object.entries(values)) typeInto(byId<HTMLInputElement>(fixture, id), value);
+    fixture.detectChanges();
+    clickButton(el(fixture), 'Crear clínica');
+    await settle();
+    fixture.detectChanges();
+
+    expect(text(el(fixture))).toContain('Ya existe una clínica con ese identificador.');
+    expect(el(fixture).querySelector('#nueva-slug')).not.toBeNull();
+  });
+
+  // S8: the token never comes back from the API and the screen never renders it again.
+  it('saves the WhatsApp credentials without ever rendering the token again', async () => {
+    const fixture = await open();
+    byId<HTMLButtonElement>(fixture, 'whatsapp-accion-7').click();
+    fixture.detectChanges();
+
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-numero-id'), '1234567890');
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-negocio'), '573001112233');
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-token'), 'EAAB-secreto');
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-plantilla'), 'recordatorio_cita');
+    fixture.detectChanges();
+    clickButton(el(fixture), 'Guardar credenciales');
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.saveClinicWhatsApp).toHaveBeenCalledWith(7, {
+      phoneNumberId: '1234567890',
+      businessNumber: '573001112233',
+      token: 'EAAB-secreto',
+      reminderTemplate: 'recordatorio_cita',
+      verificationTemplate: null,
+      templateLanguage: 'es',
+    });
+    expect(text(el(fixture))).toContain('El token no se vuelve a mostrar.');
+    expect(text(el(fixture))).toContain('573001112233');
+    expect(text(el(fixture))).toContain('recordatorio_cita');
+    // The form is closed, so not even an input value keeps the secret on screen.
+    expect(el(fixture).querySelector('#whatsapp-token')).toBeNull();
+    expect(el(fixture).innerHTML).not.toContain('EAAB-secreto');
+  });
+
+  it('reopens the WhatsApp form empty, asking for the token again', async () => {
+    const fixture = await open();
+    byId<HTMLButtonElement>(fixture, 'whatsapp-accion-7').click();
+    fixture.detectChanges();
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-numero-id'), '1234567890');
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-negocio'), '573001112233');
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-token'), 'EAAB-secreto');
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-plantilla'), 'recordatorio_cita');
+    fixture.detectChanges();
+    clickButton(el(fixture), 'Guardar credenciales');
+    await settle();
+    fixture.detectChanges();
+
+    byId<HTMLButtonElement>(fixture, 'whatsapp-accion-7').click();
+    fixture.detectChanges();
+
+    expect(byId<HTMLInputElement>(fixture, 'whatsapp-token').value).toBe('');
+    expect(text(el(fixture))).toContain(
+      'El token no se vuelve a mostrar después de guardar: si necesitas cambiarlo, escribe uno nuevo.',
+    );
+  });
+
+  it('shows a load failure with a way to try again', async () => {
+    api.platformClinics.mockRejectedValueOnce(new ApiError(500, null, 'Falla'));
+    const fixture = await open();
+
+    expect(text(el(fixture))).toContain('No pudimos cargar las clínicas. Intenta de nuevo.');
+    clickButton(el(fixture), 'Reintentar');
+    await settle();
+    fixture.detectChanges();
+
+    expect(text(row(fixture, 'villadent'))).toContain('Centro Odontológico Villadent');
+  });
+});

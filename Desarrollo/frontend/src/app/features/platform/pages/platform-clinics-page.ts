@@ -1,0 +1,322 @@
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ApiError } from '../../../core/api/api-error';
+import { ClinicApi } from '../../../core/api/clinic-api';
+import {
+  ClinicWhatsAppDto,
+  ClinicWhatsAppPayload,
+  CreateClinicPayload,
+  PlatformClinicDto,
+} from '../../../core/api/api.types';
+import { AlertMessage } from '../../../shared/ui/alert-message';
+import { BigButton } from '../../../shared/ui/big-button';
+import { TextField } from '../../../shared/ui/field';
+import { ClinicCreateForm } from '../components/clinic-create-form';
+import { ClinicWhatsAppForm } from '../components/clinic-whatsapp-form';
+
+const LOAD_ERROR = 'No pudimos cargar las clínicas. Intenta de nuevo.';
+const DOMAIN_SAVED = 'Guardamos el dominio propio de la clínica.';
+
+/**
+ * Platform administration of the clinics (S8): the list, the creation of a clinic with
+ * its first auxiliary, activating and deactivating, the custom domain and the WhatsApp
+ * credentials.
+ *
+ * The page never keeps a WhatsApp token: the form is the only place it is typed, it is
+ * sent once and the answer of the backend (`ClinicWhatsAppResponse`) has no token field,
+ * so the approval summary below can only show the number and the templates.
+ */
+@Component({
+  selector: 'app-platform-clinics-page',
+  imports: [ClinicCreateForm, ClinicWhatsAppForm, TextField, BigButton, AlertMessage],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'flex flex-col gap-6' },
+  template: `
+    <div class="page-header flex flex-col gap-2">
+      <h1 class="page-title">Clínicas de la plataforma</h1>
+      <p class="page-subtitle text-pretty">
+        Cada clínica tiene su propio sitio, su horario y su cuenta de WhatsApp.
+      </p>
+    </div>
+
+    @if (loading()) {
+      <p role="status" aria-live="polite" class="text-sm text-muted-foreground">
+        Cargando las clínicas…
+      </p>
+    } @else if (loadError(); as message) {
+      <div class="card flex flex-col gap-4">
+        <p appAlertMessage>{{ message }}</p>
+        <div>
+          <button type="button" appBigButton size="md" (click)="load()">Reintentar</button>
+        </div>
+      </div>
+    } @else {
+      @if (notice(); as message) {
+        <p role="status" class="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-foreground">
+          {{ message }}
+        </p>
+      }
+
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="button" appBigButton size="md" id="nueva-clinica" (click)="toggleCreate()">
+          Nueva clínica
+        </button>
+      </div>
+
+      @if (creating()) {
+        <app-clinic-create-form
+          [saving]="saving()"
+          [submitError]="createError()"
+          (submitForm)="create($event)"
+        />
+      }
+
+      <ul class="flex flex-col gap-4">
+        @for (clinic of clinics(); track clinic.id) {
+          <li class="card flex flex-col gap-4" [attr.data-clinica]="clinic.slug">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="flex flex-col gap-1">
+                <p class="text-base font-semibold text-foreground">{{ clinic.name }}</p>
+                <p class="text-sm text-muted-foreground">
+                  {{ clinic.slug }} · {{ clinic.active ? 'Activa' : 'Inactiva' }} ·
+                  {{ clinic.customDomain ?? 'Sin dominio propio' }}
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  appBigButton
+                  size="md"
+                  [id]="'activacion-' + clinic.id"
+                  (click)="setActive(clinic)"
+                >
+                  {{ clinic.active ? 'Desactivar' : 'Activar' }}
+                </button>
+                <button
+                  type="button"
+                  appBigButton
+                  size="md"
+                  variant="secondary"
+                  [id]="'dominio-accion-' + clinic.id"
+                  (click)="openDomain(clinic)"
+                >
+                  Dominio propio
+                </button>
+                <button
+                  type="button"
+                  appBigButton
+                  size="md"
+                  variant="secondary"
+                  [id]="'whatsapp-accion-' + clinic.id"
+                  (click)="openWhatsApp(clinic)"
+                >
+                  Credenciales de WhatsApp
+                </button>
+              </div>
+            </div>
+
+            @if (actionError(); as message) {
+              <p appAlertMessage>{{ message }}</p>
+            }
+
+            @if (domainFor() === clinic.id) {
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <app-text-field
+                  [fieldId]="'dominio-' + clinic.id"
+                  label="Dominio propio"
+                  placeholder="www.miclinica.com"
+                  hint="Solo el nombre del dominio, sin https ni rutas."
+                  autocomplete="off"
+                  inputClass="sm:w-80"
+                  [value]="domainDraft()"
+                  (valueChange)="domainDraft.set($event)"
+                />
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" appBigButton size="md" (click)="saveDomain(clinic)">
+                    Guardar dominio
+                  </button>
+                  <button
+                    type="button"
+                    appBigButton
+                    size="md"
+                    variant="ghost"
+                    (click)="closeDomain()"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            }
+
+            @if (whatsAppFor() === clinic.id) {
+              <app-clinic-whatsapp-form
+                [clinicName]="clinic.name"
+                [saving]="saving()"
+                [submitError]="whatsAppError()"
+                (submitForm)="saveWhatsApp(clinic, $event)"
+              />
+            } @else if (credentialsOf(clinic.id); as saved) {
+              <p class="text-sm text-muted-foreground text-pretty">{{ credentialsLine(saved) }}</p>
+            }
+          </li>
+        }
+      </ul>
+    }
+  `,
+})
+export class PlatformClinicsPage implements OnInit {
+  private readonly api = inject(ClinicApi);
+
+  protected readonly clinics = signal<PlatformClinicDto[]>([]);
+  protected readonly loading = signal(true);
+  protected readonly loadError = signal<string | null>(null);
+  /** Set while the create form is open. */
+  protected readonly creating = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly createError = signal<string | null>(null);
+  protected readonly actionError = signal<string | null>(null);
+  protected readonly notice = signal<string | null>(null);
+  /** Clinic whose custom-domain input is open, and what is typed in it. */
+  protected readonly domainFor = signal<number | null>(null);
+  protected readonly domainDraft = signal('');
+  /** Clinic whose WhatsApp form is open, with the error of its last save, if any. */
+  protected readonly whatsAppFor = signal<number | null>(null);
+  protected readonly whatsAppError = signal<string | null>(null);
+  /** Credentials as the backend answered them: the token is not part of them. */
+  private readonly credentials = signal<ReadonlyMap<number, ClinicWhatsAppDto>>(new Map());
+
+  async ngOnInit(): Promise<void> {
+    await this.load();
+  }
+
+  protected async load(): Promise<void> {
+    this.loading.set(true);
+    this.loadError.set(null);
+    try {
+      this.clinics.set(await this.api.platformClinics());
+    } catch {
+      this.loadError.set(LOAD_ERROR);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected toggleCreate(): void {
+    this.createError.set(null);
+    this.notice.set(null);
+    this.creating.update((open) => !open);
+  }
+
+  protected async create(payload: CreateClinicPayload): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.createError.set(null);
+    this.notice.set(null);
+    try {
+      const created = await this.api.createClinic(payload);
+      this.clinics.update((clinics) => [...clinics, created]);
+      this.creating.set(false);
+      this.notice.set(`Creamos la clínica ${created.name}.`);
+    } catch (caught) {
+      this.createError.set(this.messageOf(caught));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected async setActive(clinic: PlatformClinicDto): Promise<void> {
+    await this.change(clinic, () => this.api.setClinicActive(clinic.id, !clinic.active));
+  }
+
+  protected openDomain(clinic: PlatformClinicDto): void {
+    this.actionError.set(null);
+    this.notice.set(null);
+    this.domainFor.set(clinic.id);
+    this.domainDraft.set(clinic.customDomain ?? '');
+  }
+
+  protected closeDomain(): void {
+    this.domainFor.set(null);
+    this.domainDraft.set('');
+  }
+
+  protected async saveDomain(clinic: PlatformClinicDto): Promise<void> {
+    if (this.saving()) return;
+    const domain = this.domainDraft().trim();
+    const changed = await this.change(clinic, () => this.api.setClinicDomain(clinic.id, domain));
+    if (changed) {
+      this.closeDomain();
+      this.notice.set(DOMAIN_SAVED);
+    }
+  }
+
+  protected openWhatsApp(clinic: PlatformClinicDto): void {
+    this.actionError.set(null);
+    this.notice.set(null);
+    this.whatsAppError.set(null);
+    this.whatsAppFor.set(clinic.id);
+  }
+
+  protected async saveWhatsApp(
+    clinic: PlatformClinicDto,
+    payload: ClinicWhatsAppPayload,
+  ): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.whatsAppError.set(null);
+    this.notice.set(null);
+    try {
+      const saved = await this.api.saveClinicWhatsApp(clinic.id, payload);
+      this.credentials.update((credentials) => new Map(credentials).set(clinic.id, saved));
+      // The form is unmounted with the credentials it held, including the typed token.
+      this.whatsAppFor.set(null);
+      this.notice.set(
+        `Guardamos las credenciales de WhatsApp de ${clinic.name}. El token no se vuelve a mostrar.`,
+      );
+    } catch (caught) {
+      this.whatsAppError.set(this.messageOf(caught));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected credentialsOf(id: number): ClinicWhatsAppDto | null {
+    return this.credentials().get(id) ?? null;
+  }
+
+  /** What the platform may read back: never the token, only how the account is set up. */
+  protected credentialsLine(saved: ClinicWhatsAppDto): string {
+    return (
+      `WhatsApp: ${saved.businessNumber} · número ${saved.phoneNumberId} · ` +
+      `plantilla ${saved.reminderTemplate} (${saved.templateLanguage}). ` +
+      'El token no se vuelve a mostrar.'
+    );
+  }
+
+  /** Applies one change of a clinic and keeps the row in step with the answer. */
+  private async change(
+    clinic: PlatformClinicDto,
+    call: () => Promise<PlatformClinicDto>,
+  ): Promise<boolean> {
+    if (this.saving()) return false;
+    this.saving.set(true);
+    this.actionError.set(null);
+    this.notice.set(null);
+    try {
+      const updated = await call();
+      this.clinics.update((clinics) => clinics.map((entry) => (entry.id === updated.id ? updated : entry)));
+      return true;
+    } catch (caught) {
+      this.actionError.set(this.messageOf(caught));
+      return false;
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** The backend words every rejection; a failure without one gets a plain sentence. */
+  private messageOf(caught: unknown): string {
+    return caught instanceof ApiError && caught.message
+      ? caught.message
+      : 'No pudimos guardar el cambio. Intenta de nuevo.';
+  }
+}

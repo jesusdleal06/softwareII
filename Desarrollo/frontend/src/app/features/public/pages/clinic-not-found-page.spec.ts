@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../../app.routes';
 import { CLINIC_NOT_FOUND_PATH } from '../../../core/clinic/clinic-availability.guard';
 import { ClinicConfigService } from '../../../core/clinic/clinic-config.service';
+import { ROUTE_ROLES_KEY } from '../../../core/guards/staff-access';
 import { settle, text } from '../../../shared/testing/dom';
 import { ClinicNotFoundPage } from './clinic-not-found-page';
 
@@ -57,7 +58,7 @@ describe('ClinicNotFoundPage', () => {
     expect(text(harness.routeNativeElement as HTMLElement)).toContain('Clínica no encontrada.');
   });
 
-  it('keeps the public and staff routes under one guarded shell, with the catch-all last', () => {
+  it('keeps the public, staff and platform routes under one guarded shell, with the catch-all last', () => {
     const shell = routes[0];
     const paths = (shell.children ?? []).map((route) => route.path);
     expect(paths).toEqual(
@@ -67,6 +68,7 @@ describe('ClinicNotFoundPage', () => {
         'cita/:token',
         'ingreso',
         'panel',
+        'plataforma',
         CLINIC_NOT_FOUND_PATH,
       ]),
     );
@@ -76,5 +78,19 @@ describe('ClinicNotFoundPage', () => {
     const panel = (shell.children ?? []).find((route) => route.path === 'panel');
     expect(panel?.canActivate).toHaveLength(1);
     expect(panel?.children?.length).toBeGreaterThan(0);
+  });
+
+  // S8: the platform screens live outside the staff shell because that shell lists the
+  // sections of one clinic, and the role check is a guard, not a hidden menu entry.
+  it('keeps the platform screen outside the staff shell and behind the platform role', () => {
+    const shell = routes[0];
+    const platform = (shell.children ?? []).find((route) => route.path === 'plataforma');
+
+    expect(shell.children?.some((route) => route.path === 'panel')).toBe(true);
+    expect(platform).toBeDefined();
+    expect(platform?.title).toBe('Plataforma · AgendaPro');
+    expect(platform?.canActivate).toHaveLength(2);
+    expect(platform?.data?.[ROUTE_ROLES_KEY]).toEqual(['Plataforma']);
+    expect(platform?.children).toBeUndefined();
   });
 });
