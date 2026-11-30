@@ -127,3 +127,49 @@ Tú produces el cambio; **B registra la fila de control** para no escribir dos p
 - **7** — contraste con la paleta ampliada (uno por token).
 - **15** — solape con la hora elegida: 60 minutos, 08:00 elegida, 08:30 no ofrecida.
 - **12** — desbordamiento horizontal por vista.
+
+---
+
+## 12. Estado al pausar (29/11/2026)
+
+**Rama:** `feat/mejoras-a-experiencia`, sobre `main`. Árbol limpio; lo único sin seguimiento es `Desarrollo/defectos.txt`, que es del equipo.
+
+### Cerradas y confirmadas
+
+| Tarea | Commit | Verificación |
+|---|---|---|
+| A8 — logo en el pie | `394459a` | 13 pruebas del pie + 13 de `markup.spec.ts` |
+| A10 — íconos del menú | `89fd40f` | 12 pruebas, ambas barras |
+| A5 + A15 — procedimiento destacado y solape de horas | `726de96` | 72 pruebas en tres archivos + 4 casos E2E contra la pila |
+| A3 — selector de color | `7143a8a` | 10 pruebas del formulario |
+
+E2E ejecutados contra la pila real: `CP-RF01-01`, `CP-RF01-02`, `CP-RF07-01`, `CP-RF07-02`, todos en verde.
+
+### En curso al pausar
+
+**A2 — pestañas.** Se detuvo el traspaso y sus dos archivos se devolvieron al estado de `7143a8a`, así que no queda trabajo a medias.
+
+**Al retomar, empieza por la prueba, no por el código:** «cambiar de pestaña no pierde lo editado». Es la que decide si el refactor es seguro. Y la segunda condición sigue en pie: un error de validación en una pestaña oculta no puede quedar invisible.
+
+### Pendientes
+
+- **A12** — convertir la auditoría responsive en prueba, extendiendo `CP-RNF01-02` a cada vista.
+- **A11** — auditoría de Procedimientos y Personal con las skills de diseño disponibles y axe, dejando constancia de cuáles se usaron.
+- **Cierre de 6, 18 y 19** — solo registro: tipografía, modal del doctor y responsividad de las tarjetas ya están hechas.
+
+### Bloqueadas por la spec B
+
+- **A1** (subida del logo) espera el endpoint multipart.
+- **A7** (colores corporativos) espera las columnas y su API.
+
+### Huecos de verificación que quedan abiertos
+
+1. **El selector de color no se probó arrastrando en un navegador real**: jsdom normaliza los valores de color. Merece una comprobación manual o un caso E2E.
+2. **La suite E2E completa no se reejecutó** desde el cruce con el PR #31; sí los casos de disponibilidad y agendamiento que estas tareas tocaban.
+
+### Decisiones tomadas que no conviene reabrir sin razón
+
+- El **campo hexadecimal** sigue siendo la fuente de verdad del color, porque la base también valida `#RRGGBB` (A3).
+- El **filtro de solape** vive en `overlapsRange`, exportado, y `availableSlots` lo usa: una sola implementación, no dos (A15).
+- **Íconos**: jeringa para Procedimientos y grupo de personas para Personal, distintos de los cinco existentes (A10).
+- Las **rutas de este documento se verificaron** contra el árbol; si alguna falta, el contrato es el comportamiento y el número de línea. Tres traspasos se detuvieron por rutas mías equivocadas, y fue lo correcto.
