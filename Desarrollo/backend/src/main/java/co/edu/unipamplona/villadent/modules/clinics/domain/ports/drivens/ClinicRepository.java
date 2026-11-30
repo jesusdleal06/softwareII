@@ -43,6 +43,13 @@ public interface ClinicRepository {
     /** Replaces the public profile, the schedule and the reminder times of the clinic. */
     void saveSettings(Long clinicId, ClinicSettings settings);
 
+    /**
+     * Writes only the logo of the clinic. Deliberately narrow: {@link #saveSettings}
+     * replaces every column of the configuration, so a partial settings object
+     * would erase the schedule, the reminder times and the privacy policy.
+     */
+    void saveLogoUrl(Long clinicId, String logoUrl);
+
     /** Inserts or replaces the WhatsApp credentials of the clinic. */
     void saveWhatsAppCredentials(Long clinicId, WhatsAppCredentials credentials);
 }

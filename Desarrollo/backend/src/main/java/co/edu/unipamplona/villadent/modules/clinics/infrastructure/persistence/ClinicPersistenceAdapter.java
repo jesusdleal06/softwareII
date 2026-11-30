@@ -12,6 +12,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicR
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import co.edu.unipamplona.villadent.modules.clinics.domain.error.ClinicNotFoundException;
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
 import org.springframework.stereotype.Repository;
 
@@ -157,6 +158,15 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
             }
         }
         schedules.saveAll(current);
+    }
+
+    @Override
+    public void saveLogoUrl(Long clinicId, String logoUrl) {
+        // One column only: the schedule, the reminder times, the privacy policy and
+        // the dark logo are not part of this statement.
+        if (configurations.updateLogoUrl(clinicId, logoUrl) == 0) {
+            throw new ClinicNotFoundException();
+        }
     }
 
     @Override
