@@ -6,6 +6,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.TimeWindow
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAvailabilityUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicScheduleUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
@@ -17,6 +18,8 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.LongSupplier;
 import org.springframework.transaction.annotation.Transactional;
 
 public class GetAvailabilityService implements GetAvailabilityUseCase {
@@ -27,6 +30,8 @@ public class GetAvailabilityService implements GetAvailabilityUseCase {
     private final AppointmentRepository appointments;
     private final Clock clock;
     private final ClinicZonePort zones;
+    private final GetClinicScheduleUseCase clinicSchedules;
+    private final LongSupplier clinicId;
 
     public GetAvailabilityService(
             FindDentistUseCase dentists,
@@ -34,13 +39,17 @@ public class GetAvailabilityService implements GetAvailabilityUseCase {
             FindProcedureUseCase procedures,
             AppointmentRepository appointments,
             Clock clock,
-            ClinicZonePort zones) {
+            ClinicZonePort zones,
+            GetClinicScheduleUseCase clinicSchedules,
+            LongSupplier clinicId) {
         this.dentists = dentists;
         this.schedules = schedules;
         this.procedures = procedures;
         this.appointments = appointments;
         this.clock = clock;
         this.zones = zones;
+        this.clinicSchedules = clinicSchedules;
+        this.clinicId = clinicId;
     }
 
     @Override
@@ -65,10 +74,16 @@ public class GetAvailabilityService implements GetAvailabilityUseCase {
         }
 
         int dayOfWeek = query.date().getDayOfWeek().getValue();
+        List<TimeWindow> clinicWindows = clinicSchedules.getSchedule(clinicId.getAsLong()).shiftsOf(dayOfWeek).stream()
+                .map(shift -> new TimeWindow(shift.start(), shift.end()))
+                .toList();
         List<TimeWindow> windows = schedules.listByDentist(dentist.id()).stream()
                 .filter(ScheduleResult::active)
                 .filter(schedule -> schedule.dayOfWeek() == dayOfWeek)
                 .map(schedule -> new TimeWindow(schedule.start(), schedule.end()))
+                .flatMap(dentistWindow -> clinicWindows.stream()
+                        .map(dentistWindow::overlap)
+                        .flatMap(Optional::stream))
                 .toList();
         List<Appointment> booked = appointments.findByDentistIdAndDate(dentist.id(), query.date());
         List<LocalTime> slots = AvailabilityCalculator.availableSlots(

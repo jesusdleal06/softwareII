@@ -21,6 +21,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.Ge
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAvailabilityUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicScheduleUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.FindPatientUseCase;
@@ -31,6 +32,7 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.GetRe
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageTokenGenerator;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ConsumeVerificationTokenUseCase;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -45,8 +47,11 @@ public class AppointmentConfig {
             FindProcedureUseCase procedures,
             AppointmentRepository appointments,
             Clock clock,
-            ClinicZonePort zones) {
-        return new GetAvailabilityService(dentists, schedules, procedures, appointments, clock, zones);
+            ClinicZonePort zones,
+            GetClinicScheduleUseCase clinicSchedules) {
+        return new GetAvailabilityService(
+                dentists, schedules, procedures, appointments, clock, zones,
+                clinicSchedules, TenantContext::requireClinicId);
     }
 
     @Bean
