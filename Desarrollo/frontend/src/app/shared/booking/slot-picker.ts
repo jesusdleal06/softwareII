@@ -13,6 +13,7 @@ import {
   mondayOf,
   monthName,
   shortDayName,
+  startsOverlap,
   toDateKey,
   workWeek,
 } from '../../core/domain';
@@ -422,7 +423,16 @@ export class SlotPicker implements OnInit {
   protected readonly slots = this.slotsState.asReadonly();
 
   protected readonly slotGroups = computed(() => {
-    const slots = this.slots();
+    const chosen = this.value().time;
+    const duration = this.procedure()?.durationMinutes;
+    // Once an hour is chosen, the starts that would collide with it stop being options
+    // (E8, CP-RF04-06). The chosen hour itself stays so the patient can still see it.
+    const slots =
+      chosen && duration
+        ? this.slots().filter(
+            (slot) => slot === chosen || !startsOverlap(slot, chosen, duration),
+          )
+        : this.slots();
     return [
       { title: 'Mañana', slots: slots.filter(isMorning) },
       { title: 'Tarde', slots: slots.filter((s) => !isMorning(s)) },

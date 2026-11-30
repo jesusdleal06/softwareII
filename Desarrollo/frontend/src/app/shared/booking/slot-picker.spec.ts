@@ -100,6 +100,15 @@ describe('SlotPicker', () => {
     expect(text(el)).toContain('Solo se muestran horarios donde caben los 30 minutos');
   });
 
+  it('CP-RF04-06: hides the starts that overlap the chosen hour', async () => {
+    const el = await render({ dentistId: 'd1', procedureId: 'p4', date: THURSDAY, time: '08:00' });
+    const shown = hours(el);
+    // Exodoncia lasts 60 minutes: 08:00–09:00 collides with the 08:30 start.
+    expect(shown).toContain('8:00 AM');
+    expect(shown).not.toContain('8:30 AM');
+    expect(shown).toContain('10:00 AM');
+  });
+
   it('uses the agenda of each dentist independently', async () => {
     const el = await render({ dentistId: 'd3', procedureId: 'p1', date: THURSDAY, time: '' });
     expect(hours(el)).toContain('9:00 AM');

@@ -4,6 +4,7 @@ import {
   isPastDate,
   isSlotAvailable,
   isWorkingDay,
+  startsOverlap,
 } from './availability';
 import { makeAppointment } from '../testing/appointment.fixture';
 import { VILLADENT } from '../../shared/testing/clinic-config.fixture';
@@ -149,6 +150,13 @@ describe('availability', () => {
     });
     expect(slots[0]).toBe('09:30');
     expect(slots).not.toContain('09:00');
+  });
+
+  it('CP-RF04-06: two starts overlap when their procedure intervals cross', () => {
+    expect(startsOverlap('08:30', '08:00', 60)).toBe(true);
+    expect(startsOverlap('09:00', '08:00', 60)).toBe(false);
+    expect(startsOverlap('07:30', '08:00', 30)).toBe(false);
+    expect(startsOverlap('08:15', '08:00', 30)).toBe(true);
   });
 
   it('checks a single slot', () => {
