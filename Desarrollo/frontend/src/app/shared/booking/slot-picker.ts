@@ -12,8 +12,11 @@ import {
   longDayName,
   mondayOf,
   monthName,
+  overlapsRange,
   shortDayName,
+  SLOT_INTERVAL_MINUTES,
   toDateKey,
+  toMinutes,
   workWeek,
 } from '../../core/domain';
 import { Dentist, Procedure } from '../../core/models';
@@ -186,8 +189,13 @@ const EMPTY_HINT =
               "
             >
               <span class="text-sm font-medium">{{ p.name }}</span>
-              <span class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
-                <svg lucideClock class="size-4" aria-hidden="true"></svg> {{ p.durationMinutes }} min
+              <span class="flex items-center gap-3">
+                <span class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+                  <svg lucideClock class="size-4" aria-hidden="true"></svg> {{ p.durationMinutes }} min
+                </span>
+                @if (active) {
+                  <svg lucideCheck class="size-6 shrink-0 text-primary" aria-hidden="true"></svg>
+                }
               </span>
             </button>
           }
@@ -414,8 +422,30 @@ export class SlotPicker implements OnInit {
 
   protected readonly slots = this.slotsState.asReadonly();
 
+  /** Window of the chosen hour on the day on screen, in minutes; null while none is chosen. */
+  private readonly chosenWindow = computed(() => {
+    const time = this.value().time;
+    if (!time) return null;
+    const duration = this.procedure()?.durationMinutes ?? SLOT_INTERVAL_MINUTES;
+    const start = toMinutes(time);
+    return { start, end: start + duration };
+  });
+
+  /**
+   * Whether the visitor can keep a start: the chosen hour stays on screen, every other start
+   * whose procedure would run into it goes. A 60-minute procedure chosen at 08:00 therefore
+   * stops offering 08:30, which the visitor could never hold (A15). The predicate is the one
+   * the availability domain already uses.
+   */
+  private isStillOffered(slot: string): boolean {
+    const chosen = this.chosenWindow();
+    if (!chosen || slot === this.value().time) return true;
+    const start = toMinutes(slot);
+    return !overlapsRange(start, start + (chosen.end - chosen.start), chosen.start, chosen.end);
+  }
+
   protected readonly slotGroups = computed(() => {
-    const slots = this.slots();
+    const slots = this.slots().filter((slot) => this.isStillOffered(slot));
     return [
       { title: 'Mañana', slots: slots.filter(isMorning) },
       { title: 'Tarde', slots: slots.filter((s) => !isMorning(s)) },

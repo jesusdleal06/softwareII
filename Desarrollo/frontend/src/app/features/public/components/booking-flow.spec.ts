@@ -181,6 +181,27 @@ describe('BookingFlow', () => {
     expect(text(el)).toContain('Guarda este código: VD-3000');
   });
 
+  // While typing the patient data the visitor still sees what they are booking, so the
+  // reminder belongs to step 2 instead of appearing only on the summary of step 3.
+  it('reminds the chosen dentist and procedure while the patient types their data', async () => {
+    create();
+    expect(el.querySelector('dl[aria-label="Tu elección"]')).toBeNull();
+
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    expect(el.querySelector('h1')?.textContent).toContain('Tus datos');
+
+    const reminder = el.querySelector('dl[aria-label="Tu elección"]');
+    expect(reminder).toBeTruthy();
+    expect(text(reminder!)).toContain('Dra. Laura Villamizar');
+    expect(text(reminder!)).toContain('Limpieza');
+
+    await fillPatient('Ana Pérez', '300 999 8877');
+    expect(el.querySelector('h1')?.textContent).toContain('Confirma tu cita');
+    expect(el.querySelector('dl[aria-label="Tu elección"]')).toBeNull();
+  });
+
   it('keeps the patient on step 2 while the data is invalid', async () => {
     create();
     await pickSlot();

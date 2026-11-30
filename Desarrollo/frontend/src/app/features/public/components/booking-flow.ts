@@ -172,6 +172,20 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
               </button>
             }
             @case (2) {
+              @let chosen = draft();
+              <dl
+                aria-label="Tu elección"
+                class="flex flex-col gap-1 rounded-xl border border-border bg-muted px-4 py-3 text-sm dark:bg-secondary"
+              >
+                <div class="flex flex-wrap items-baseline gap-x-2">
+                  <dt class="font-medium text-muted-foreground">Odontólogo</dt>
+                  <dd class="text-foreground">{{ chosen.dentistName }}</dd>
+                </div>
+                <div class="flex flex-wrap items-baseline gap-x-2">
+                  <dt class="font-medium text-muted-foreground">Procedimiento</dt>
+                  <dd class="text-foreground">{{ chosen.procedureName }}</dd>
+                </div>
+              </dl>
               <form class="card flex flex-col gap-6" novalidate (submit)="$event.preventDefault(); goToStep3()">
                 <app-patient-form
                   [data]="patient()"

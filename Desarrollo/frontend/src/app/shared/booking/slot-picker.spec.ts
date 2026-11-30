@@ -70,6 +70,13 @@ describe('SlotPicker', () => {
     return Array.from(el.querySelectorAll('[aria-label^="Horarios de la"] button')).map((b) => text(b));
   }
 
+  /** The primary-tinted mark a chosen card prints (the check), with its classes and glyph. */
+  function selectionMarks(card: HTMLElement): string[] {
+    return Array.from(card.querySelectorAll('svg[class*="text-primary"]')).map((svg) =>
+      svg.outerHTML.replace(/\s+/g, ' ').trim(),
+    );
+  }
+
   it('asks for the missing choices before showing hours', async () => {
     const el = await render({ dentistId: '', procedureId: '', date: '', time: '' });
     expect(text(el)).toContain(
@@ -355,6 +362,63 @@ describe('SlotPicker', () => {
     const el = await render({ dentistId: 'd1', procedureId: 'p1', date: THURSDAY, time: '10:00' });
     getByText<HTMLButtonElement>(el, '[aria-label="Odontólogo"] button', 'Dra. Camila Ortiz').click();
     expect(emitted).toEqual([{ dentistId: 'd3', procedureId: 'p1', date: THURSDAY, time: '' }]);
+  });
+
+  // The chosen dentist printed a check on top of the tint; the chosen procedure only got
+  // the tint, so the visitor could not tell the two «selected» states apart.
+  it('marks the chosen procedure with the same explicit check as the chosen dentist', async () => {
+    const el = await render({ dentistId: 'd1', procedureId: 'p1', date: '', time: '' });
+    const dentist = getByText<HTMLButtonElement>(el, '[aria-label="Odontólogo"] button', 'Dra. Laura Villamizar');
+    const procedure = getByText<HTMLButtonElement>(el, '[aria-label="Procedimiento"] button', 'Limpieza');
+    const other = getByText<HTMLButtonElement>(el, '[aria-label="Procedimiento"] button', 'Exodoncia');
+
+    expect(dentist.getAttribute('aria-checked')).toBe('true');
+    expect(procedure.getAttribute('aria-checked')).toBe('true');
+    expect(selectionMarks(dentist)).toHaveLength(1);
+    expect(selectionMarks(procedure)).toEqual(selectionMarks(dentist));
+    expect(selectionMarks(other)).toEqual([]);
+  });
+
+  // With a 60-minute procedure the list kept offering 08:30 after 08:00 was chosen, an
+  // hour the visitor cannot keep because the procedure already runs 08:00-09:00.
+  it('hides the starts that overlap the chosen hour and keeps the rest', async () => {
+    store.availability.mockResolvedValue(['08:00', '08:30', '09:00', '10:00', '11:00', '14:00']);
+    const el = await render({ dentistId: 'd1', procedureId: 'p4', date: THURSDAY, time: '08:00' });
+    const offered = hours(el);
+    expect(offered).not.toContain('8:30 AM');
+    expect(offered).toContain('9:00 AM');
+    expect(offered).toContain('10:00 AM');
+    // The chosen hour itself stays on screen, still checked.
+    expect(getByText<HTMLButtonElement>(el, '[aria-label="Horarios de la mañana"] button', '8:00 AM')
+      .getAttribute('aria-checked')).toBe('true');
+  });
+
+  // Nothing is hidden while no hour is chosen: the API's list is painted as it arrives.
+  it('keeps every slot offered while no hour is chosen', async () => {
+    store.availability.mockResolvedValue(['08:00', '08:30', '09:00', '10:00']);
+    const el = await render({ dentistId: 'd1', procedureId: 'p4', date: THURSDAY, time: '' });
+    expect(hours(el)).toEqual(['8:00 AM', '8:30 AM', '9:00 AM', '10:00 AM']);
+  });
+
+  // The filter follows the chosen hour only, so changing the day or the procedure drops both.
+  it('clears the hour when the day or the procedure changes so the overlap filter resets', async () => {
+    store.availability.mockResolvedValue(['08:00', '08:30', '09:00']);
+    const el = await render({ dentistId: 'd1', procedureId: 'p4', date: THURSDAY, time: '08:00' });
+    getByText<HTMLButtonElement>(el, '[aria-label="Día"] button', '16').click();
+    expect(emitted).toEqual([{ dentistId: 'd1', procedureId: 'p4', date: '2026-10-16', time: '' }]);
+
+    fixture.componentRef.setInput('value', emitted[0]);
+    fixture.detectChanges();
+    getByText<HTMLButtonElement>(el, '[aria-label="Procedimiento"] button', 'Limpieza').click();
+    expect(emitted[1]).toEqual({ dentistId: 'd1', procedureId: 'p1', date: '2026-10-16', time: '' });
+  });
+
+  // CP-RF01-02 keeps its wording: a dentist with no hours that day still says so.
+  it('CP-RF01-02: shows the no-availability message when the dentist has no schedule that day', async () => {
+    store.availability.mockResolvedValue([]);
+    const el = await render({ dentistId: 'd2', procedureId: 'p1', date: THURSDAY, time: '' });
+    expect(hours(el)).toEqual([]);
+    expect(text(el)).toContain('No hay horarios disponibles este día. Prueba con otro día.');
   });
 
   it('shows focus with a full-opacity 2px ring on picker controls', async () => {
