@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.appointments.infrastructure.demo;
 
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointment;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentOrigin;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentStatus;
@@ -31,12 +32,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 
 /**
- * Demo-only appointments, so the agenda and the reports are not empty. It repeats a
- * Monday-to-Sunday week (the clinic is closed on Saturdays) for the previous, the current
- * and the next week, relative to the day the backend starts.
+ * Demo-only appointments, so the agenda and the reports are not empty. It repeats the demo
+ * week for the previous, the current and the next week, relative to the day the backend
+ * starts.
  *
  * <ul>
  *   <li>It only runs on a database with no appointments at all, so it never mixes with real data.</li>
+ *   <li>A seed that falls on a day the clinic does not attend, or outside its shifts, is
+ *       skipped: the clinic's own schedule decides, not a fixed week.</li>
  *   <li>Past appointments are attended unless the week marks them as no-show or cancelled;
  *       from today on they keep the week's status (pending, confirmed, rescheduled, cancelled),
  *       except a no-show, which can only happen afterwards and becomes pending.</li>
@@ -114,12 +117,16 @@ public class DemoAppointmentSeeder implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         for (Clinic clinic : clinics.findAllActive()) {
-            TenantContext.runWith(clinic.id(),
-                    () -> transactions.executeWithoutResult(status -> seed()));
+            // The clinic's own schedule, never a hardcoded week: a clinic closed on a
+            // weekday must not receive appointments that day. It is read inside the
+            // tenant context, like DemoDataSeeder does, because the row level security
+            // policy returns no shift for a clinic the caller has not selected.
+            TenantContext.runWith(clinic.id(), () -> transactions.executeWithoutResult(
+                    status -> seed(clinics.findSchedule(clinic.id()))));
         }
     }
 
-    private void seed() {
+    private void seed(ClinicSchedule schedule) {
         if (appointments.count() > 0) {
             LOG.info("Demo appointments skipped: the database already has appointments");
             return;
@@ -131,9 +138,13 @@ public class DemoAppointmentSeeder implements ApplicationRunner {
             for (int i = 0; i < WEEK.size(); i++) {
                 Seed seed = WEEK.get(i);
                 LocalDate date = monday.plusWeeks(WEEKS[w]).plusDays(seed.dayOffset());
+                LocalTime start = LocalTime.parse(seed.time());
+                ProcedureResult procedure = procedure(seed.procedure());
+                if (!attends(schedule, date, start, procedure.durationMinutes())) {
+                    continue;
+                }
                 String phone = "%d555%04d".formatted(300 + 10 * w, i + 1);
                 PatientResult patient = patients.resolve(new ResolvePatientCommand(seed.patient(), phone));
-                ProcedureResult procedure = procedure(seed.procedure());
                 appointments.save(new Appointment(
                         null,
                         appointments.nextCode(),
@@ -141,7 +152,7 @@ public class DemoAppointmentSeeder implements ApplicationRunner {
                         dentist(seed.dentist()).id(),
                         procedure.id(),
                         date,
-                        LocalTime.parse(seed.time()),
+                        start,
                         procedure.durationMinutes(),
                         statusFor(seed, date, today),
                         AppointmentOrigin.WEB,
@@ -150,6 +161,16 @@ public class DemoAppointmentSeeder implements ApplicationRunner {
             }
         }
         LOG.info("Demo appointments ready: {}", created);
+    }
+
+    /**
+     * True only when the clinic is open that weekday and one of its shifts covers the whole
+     * appointment, so a closed day or an hour outside its shifts seeds nothing.
+     */
+    private static boolean attends(
+            ClinicSchedule schedule, LocalDate date, LocalTime start, int durationMinutes) {
+        return schedule.allows(
+                date.getDayOfWeek().getValue(), start, start.plusMinutes(durationMinutes));
     }
 
     private static AppointmentStatus statusFor(Seed seed, LocalDate date, LocalDate today) {
