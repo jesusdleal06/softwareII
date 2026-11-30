@@ -23,6 +23,9 @@ public class ConfiguracionClinicaJpaEntity {
     @Column(name = "color_primario", length = 7)
     private String primaryColor;
 
+    @Column(name = "color_acento", length = 7)
+    private String accentColor;
+
     @Column(name = "descripcion_sitio", length = 300)
     private String siteDescription;
 
@@ -65,6 +68,14 @@ public class ConfiguracionClinicaJpaEntity {
 
     public void setPrimaryColor(String primaryColor) {
         this.primaryColor = primaryColor;
+    }
+
+    public String getAccentColor() {
+        return accentColor;
+    }
+
+    public void setAccentColor(String accentColor) {
+        this.accentColor = accentColor;
     }
 
     public String getSiteDescription() {

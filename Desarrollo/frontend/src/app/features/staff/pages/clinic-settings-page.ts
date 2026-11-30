@@ -41,6 +41,8 @@ const SERVER_FIELD_ERRORS: Readonly<Record<string, ClinicSettingsField>> = {
   'El logo no puede superar 500 caracteres.': 'logoUrl',
   'El logo oscuro no puede superar 500 caracteres.': 'logoDarkUrl',
   'El color primario debe tener el formato #RRGGBB.': 'primaryColor',
+  'El color de acento no puede superar 7 caracteres.': 'accentColor',
+  'El color de acento debe tener el formato #RRGGBB.': 'accentColor',
   'La descripción del sitio no puede superar 300 caracteres.': 'siteDescription',
   'La política de privacidad no puede superar 20000 caracteres.': 'privacyPolicy',
 };
@@ -227,6 +229,7 @@ export class ClinicSettingsPage implements OnInit {
       logoUrl: null,
       logoDarkUrl: null,
       primaryColor: null,
+      accentColor: null,
       siteDescription: null,
     };
     const stored: ClinicSettingsDto = { ...settings, branding: { ...branding, logoUrl } };

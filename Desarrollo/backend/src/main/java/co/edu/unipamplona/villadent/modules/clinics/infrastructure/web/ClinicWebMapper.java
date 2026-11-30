@@ -107,7 +107,7 @@ public interface ClinicWebMapper {
         }
         return new UpdateClinicSettingsUseCase.BrandingCommand(
                 branding.logoUrl(), branding.logoDarkUrl(),
-                branding.primaryColor(), branding.siteDescription());
+                branding.primaryColor(), branding.accentColor(), branding.siteDescription());
     }
 
     default UpdateClinicSettingsUseCase.TimeCommand toTimeCommand(

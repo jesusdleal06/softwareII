@@ -216,8 +216,8 @@
    * block, `::selection`), so it is the ink's 6% tint over the card. Its own text
    * measures 14.50:1.
    */
-  --accent: oklch(0.928 0 0);
-  --accent-foreground: oklch(0.2046 0 0);
+  --accent: var(--clinic-accent, oklch(0.928 0 0));
+  --accent-foreground: var(--clinic-accent-foreground, oklch(0.2046 0 0));
   --destructive: oklch(0.53 0.2 25);
   --destructive-foreground: oklch(1 0 0);
   /*

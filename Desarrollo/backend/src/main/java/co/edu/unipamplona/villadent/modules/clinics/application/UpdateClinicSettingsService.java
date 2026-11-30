@@ -126,10 +126,16 @@ public class UpdateClinicSettingsService implements UpdateClinicSettingsUseCase 
         if (color != null && !color.matches(COLOR)) {
             throw invalid("El color primario debe tener el formato #RRGGBB.");
         }
+        String accent = optionalText(
+                branding.accentColor(), "El color de acento no puede superar 7 caracteres.", 7);
+        if (accent != null && !accent.matches(COLOR)) {
+            throw invalid("El color de acento debe tener el formato #RRGGBB.");
+        }
         return new ClinicBranding(
                 logoUrl(branding.logoUrl(), "El logo no puede superar 500 caracteres."),
                 logoUrl(branding.logoDarkUrl(), "El logo oscuro no puede superar 500 caracteres."),
                 color,
+                accent,
                 optionalText(branding.siteDescription(),
                         "La descripción del sitio no puede superar 300 caracteres.", 300));
     }

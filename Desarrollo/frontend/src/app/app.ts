@@ -2,7 +2,11 @@ import { DOCUMENT } from '@angular/common';
 import { Component, effect, inject } from '@angular/core';
 import { Meta } from '@angular/platform-browser';
 import { RouterOutlet } from '@angular/router';
-import { applyClinicPrimaryColor, NEUTRAL_DESCRIPTION } from './core/clinic/clinic-branding';
+import {
+  applyClinicAccentColor,
+  applyClinicPrimaryColor,
+  NEUTRAL_DESCRIPTION,
+} from './core/clinic/clinic-branding';
 import { ClinicConfigService } from './core/clinic/clinic-config.service';
 
 /**
@@ -35,6 +39,10 @@ export class App {
       applyClinicPrimaryColor(
         this.document.documentElement,
         clinic?.branding.primaryColor ?? null,
+      );
+      applyClinicAccentColor(
+        this.document.documentElement,
+        clinic?.branding.accentColor ?? null,
       );
       this.meta.updateTag({
         name: 'description',
