@@ -76,13 +76,15 @@ Si B tarda, **avanza con 2, 3, 5, 8, 10, 15 y 12**, que no dependen de nada.
 
 **Hecho.** `input[type="color"]` junto al campo, con el mismo valor en las dos direcciones: el selector escribe el hexadecimal que se envía y sigue al texto válido. Mientras el texto está vacío o a medio escribir el selector no pinta color propio ni lo escribe en el campo. El semáforo de contraste sigue siendo cosa de E4.
 
-### E4. Colores corporativos — PARCIAL, y la más delicada del bloque
+### E4. Colores corporativos — HECHO (2026-11-30)
 
 **Hoy.** **Un** color por clínica, aplicado como `--clinic-primary` (`app.ts:33-38`, `clinic-branding.ts:17,120-127`), consumido en `styles.css:197`. Dos reglas ya tomadas: el tema oscuro **ignora** el color de marca a propósito (`styles.css:357-360`), y un color que no supera contraste AA contra blanco **se descarta** (`clinic-branding.ts:99-108`).
 
 **Propuesta.** Consumir los tokens que entregue B (primario y acento, o los que se decidan) y **generalizar el filtro de contraste a pares**: hoy filtra un color, con dos hay que verificar la combinación.
 
 **Riesgo.** Es donde se puede romper la accesibilidad sin que ninguna prueba lo note. Cada token nuevo necesita su caso de contraste.
+
+**Hecho.** La clínica guarda dos tokens, primario y acento: el backend los expone como `primaryColor` y `accentColor` (migración `V19__clinic_accent_color.sql`, validación `#RRGGBB` con sus mensajes en español) y la pantalla de configuración los edita con selector nativo y hexadecimal. El frontend generaliza el filtro a **pares**: el acento se aplica solo cuando blanco o la tinta de la paleta alcanzan AA sobre él, y escribe el `--clinic-accent-foreground` que corresponde; si ninguno alcanza, se descarta y queda la paleta. El tema oscuro sigue ignorando la marca. La parte de esquema y API de la tarea 7 de B quedó cubierta en la misma entrega. Pruebas `CP-RNF02-03` (unitaria, de componente y de integración), caso en el plan (versión 1.5), fila 1.47 de control y contrato 6.0 actualizado.
 
 ### E5. Íconos en el navbar — HECHO (2026-11-30)
 
@@ -102,7 +104,7 @@ El procedimiento ya se tiñe (`slot-picker.ts:49,175-194`), pero **no lleva la m
 
 **Hecho.** La tarjeta del procedimiento elegido lleva la misma marca de verificación que la del odontólogo, decorativa porque `aria-checked` ya lo dice. El paso 2 abre con «Tu cita» y una línea con procedimiento, duración, odontólogo, fecha y hora, antes del formulario del paciente; el resumen completo sigue siendo del paso 3 y `appointment-summary.ts` no se tocó.
 
-### E8. Cupos acordes a la duración — PARCIAL, y es la de mayor riesgo
+### E8. Cupos acordes a la duración — HECHO (2026-11-30)
 
 **Hoy.** El backend **ya lo hace bien**: `AvailabilityCalculator.java:28-47` avanza mientras `inicio + duración <= fin del turno`, con intervalo de 30 minutos. El selector incluso lo explica al paciente (`slot-picker.ts:303-306`).
 
@@ -111,6 +113,8 @@ El procedimiento ya se tiñe (`slot-picker.ts:49,175-194`), pero **no lleva la m
 **Propuesta.** Al elegir hora, ocultar las que se solapan con la elegida en el mismo día. Reutiliza el cálculo que ya existe en `availability.ts:68-77` en lugar de duplicarlo.
 
 **Riesgo.** Toca el flujo que ya cubren `CP-RF04-01` a `CP-RF04-05`. Corre la suite completa de agendamiento antes de cerrar.
+
+**Hecho.** Al elegir una hora, `slot-picker` descarta los cupos que se solapan con ella usando la duración del procedimiento; el cálculo vive en `startsOverlap` (`availability.ts`) y la hora elegida se conserva. El backend no cambia. Pruebas `CP-RF04-06` (unitaria y de componente), caso en el plan (versión 1.4) y fila 1.46 de control, con la suite de agendamiento en verde.
 
 ### E9. Auditoría responsive por vista — HECHO (2026-11-30)
 
