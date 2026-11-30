@@ -141,13 +141,21 @@ Lo que **no** cambió, y conviene dejar sentado:
 - `shared/tenancy/TenantResolutionFilter.java` pasa a ser el **tercer archivo de carril compartido** intervenido, junto a `SecurityConfig` y `DemoDataSeeder`. El cambio es una constante y una cláusula en `shouldNotFilter`, con prueba de integración que lo cubre.
 - **El plan de pruebas no tiene caso para `/api/v1/public/platform`**: es un endpoint interno que sostiene RF14 y sus pruebas usan `DisplayName` descriptivo. Conviene que QA lo refleje en la sección 12.
 
+### El alta de citas valida contra la jornada (`CP-RF07-04`)
+
+El plan no tenía caso para rechazar una cita cuya hora quedara fuera de la jornada, así que se agregó `CP-RF07-04` (nivel `U, I`, versión 1.41) y, por separado, su código y su mensaje exactos (versión 1.42). La escritura valida ahora contra la misma disponibilidad efectiva que la lectura, extraída a `EffectiveAvailability`, así que el alta pública, la manual y las reprogramaciones no pueden volver a discrepar con lo que se ofrece. El rechazo responde `OUTSIDE_CLINIC_HOURS` con un aviso que nombra el día y la jornada real de la clínica; un horario realmente ocupado conserva `SLOT_TAKEN`.
+
+Quedan dos huecos que el plan todavía no cubre: la **reprogramación** a una hora fuera de jornada responde `SLOT_TAKEN`, y una cita en un **día que la clínica no abre** también, porque el mensaje nuevo necesita ventanas que nombrar.
+
 ### Verificación al cierre
 
 | Suite | Resultado |
 |---|---|
-| Backend (`./gradlew test`) | 487 pruebas, 0 fallos, 0 errores |
-| Extremo a extremo (`e2e/run.sh`) | 30 pasadas, 0 fallidas, 6 omitidas |
-| Extremo a extremo WebKit (`e2e/webkit.sh`) | 2 pasadas |
-| Frontend (Vitest) | 72 archivos, 697 pruebas, 0 fallos |
+| Backend (`./gradlew test`) | 495 pruebas, 0 fallos, 0 errores |
+| Extremo a extremo, casos de agendamiento (`CP-RF07-01/02`, `CP-RF08-01/03`) | 4 pasadas, después del último cambio |
+| Extremo a extremo completo (`e2e/run.sh`) | 30 pasadas, 0 fallidas, 6 omitidas (corrida previa al caso `CP-RF07-04`) |
+| Extremo a extremo WebKit (`e2e/webkit.sh`) | 2 pasadas (corrida previa al caso `CP-RF07-04`) |
+| Frontend (Vitest) | 72 archivos, 701 pruebas, 0 fallos |
+
 
 
