@@ -3,6 +3,7 @@
 **Alcance:** toda la interfaz del personal y del sitio público. Nada de backend salvo lo que aquí se dice.
 **Origen:** lista de 20 tareas del 29/11/2026, repartida con la spec B (`spec-mejoras-2-identidad-y-datos.md`).
 **Regla de convivencia:** este documento y el B tienen **listas de archivos disjuntas**. Lo único compartido son los contratos de la sección 2, y se cumplen en el orden que ahí se indica.
+**Rutas:** verificadas contra el árbol el 29/11/2026 con `find`. Si alguna no existe donde dice, el contrato es el **comportamiento y el número de línea** citados, no la ruta: detente y repórtalo antes de escribir fuera de la lista.
 
 ---
 
@@ -13,12 +14,12 @@ Desarrollo/frontend/src/app/features/staff/components/clinic-settings-form.ts   
 Desarrollo/frontend/src/app/features/staff/pages/clinic-settings-page.ts            (+ .spec)
 Desarrollo/frontend/src/app/shared/ui/public-header.ts                              (+ .spec)
 Desarrollo/frontend/src/app/features/staff/layout/staff-shell.ts                           (+ .spec)
-Desarrollo/frontend/src/app/features/public/components/slot-picker.ts               (+ .spec)
+Desarrollo/frontend/src/app/shared/booking/slot-picker.ts                            (+ .spec)
 Desarrollo/frontend/src/app/features/public/components/booking-flow.ts              (+ .spec)
 Desarrollo/frontend/src/app/features/public/components/dentist-detail-dialog.ts     (+ .spec)
 Desarrollo/frontend/src/app/features/public/pages/landing-page.ts                   (+ .spec)
 Desarrollo/frontend/src/app/core/clinic/clinic-branding.ts                          (+ .spec)
-Desarrollo/frontend/src/app/styles.css
+Desarrollo/frontend/src/styles.css
 Desarrollo/frontend/e2e/**
 ```
 

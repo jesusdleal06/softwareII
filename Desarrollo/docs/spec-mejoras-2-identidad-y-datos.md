@@ -3,6 +3,7 @@
 **Alcance:** backend completo, la administración de plataforma y el cliente de API. Nada de la interfaz del personal salvo lo que aquí se dice.
 **Origen:** lista de 20 tareas del 29/11/2026, repartida con la spec A (`spec-mejoras-1-experiencia.md`).
 **Regla de convivencia:** las listas de archivos de A y B son **disjuntas**. Los contratos de la sección 2 son lo único compartido y tienen orden.
+**Rutas:** verificadas contra el árbol el 29/11/2026 con `find`. Si alguna no existe donde dice, el contrato es el **comportamiento y el número de línea** citados, no la ruta: detente y repórtalo antes de escribir fuera de la lista.
 
 ---
 
@@ -23,7 +24,7 @@ Desarrollo/frontend/src/index.html
 Desarrollo/frontend/src/app/app.ts
 Desarrollo/frontend/src/app/features/platform/**
 Desarrollo/frontend/src/app/core/api/clinic-api.ts
-Desarrollo/frontend/src/app/core/models/api.types.ts
+Desarrollo/frontend/src/app/core/api/api.types.ts
 Documentacion/pruebas/**                                        (plan y tabla de control)
 ```
 
