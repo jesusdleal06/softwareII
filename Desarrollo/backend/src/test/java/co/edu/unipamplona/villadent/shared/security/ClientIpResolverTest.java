@@ -1,4 +1,4 @@
-package co.edu.unipamplona.villadent.modules.verification.infrastructure.web;
+package co.edu.unipamplona.villadent.shared.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

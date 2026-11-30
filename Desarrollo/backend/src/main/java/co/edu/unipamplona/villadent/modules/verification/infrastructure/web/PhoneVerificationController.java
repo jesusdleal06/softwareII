@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.verification.infrastructure.web;
 
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.RequestVerificationCodeUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.VerifyPhoneCodeUseCase;
+import co.edu.unipamplona.villadent.shared.security.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;

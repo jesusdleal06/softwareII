@@ -295,6 +295,9 @@ El número emisor, el token, la plantilla y el idioma del recordatorio salen de 
 | `app.manage-link-base` (`APP_MANAGE_LINK_BASE`) | Dirección pública de la página de la cita, terminada en `/cita/`. Solo se aplica **fuera de producción**: con el perfil `production` o `prod` activo se ignora y el enlace usa el host de la clínica (su dominio verificado o, si todavía no tiene, `https://<slug>.<app.platform.domain>/cita/`), de modo que el recordatorio de la clínica B no sale con el host de la clínica A. Debe ser la misma que el prefijo del botón de la plantilla |
 | `app.credentials-key` (`APP_CREDENTIALS_KEY`) | Clave con la que se cifran (AES-GCM) las credenciales de WhatsApp de cada clínica. No hay valor por defecto: sin ella la aplicación arranca, pero leer o guardar credenciales falla con un error que nombra esta variable. Cada entorno y el desarrollo local deben fijar su propia clave larga y aleatoria |
 | `app.reminders.scheduler.enabled` (`APP_REMINDERS_SCHEDULER_ENABLED`) | `false` apaga el sondeo (las pruebas de integración lo apagan) |
+| `app.rate-limit.enabled` (`APP_RATE_LIMIT_ENABLED`) | `true` (por defecto) aplica el freno a los públicos; `false` lo apaga por completo |
+| `app.rate-limit.appointments-per-hour` (`APP_RATE_LIMIT_APPOINTMENTS_PER_HOUR`) | Reservas por IP y por hora en `POST /api/v1/public/appointments`; por defecto `10` |
+| `app.rate-limit.availability-per-hour` (`APP_RATE_LIMIT_AVAILABILITY_PER_HOUR`) | Consultas por IP y por hora en `GET /api/v1/public/availability`; por defecto `120` |
 
 `APP_CREDENTIALS_KEY` también es obligatoria en local: agrégala al archivo `.env` de `Desarrollo/backend` (ignorado por git) con un valor largo y aleatorio, por ejemplo `APP_CREDENTIALS_KEY=$(openssl rand -base64 32)`. Cambiarla deja ilegibles las credenciales ya cifradas, así que conserva la misma mientras dure la base de datos local.
 
@@ -323,6 +326,14 @@ Límites y errores:
 | Token ausente, vencido, usado o de otro celular | `400` `PHONE_NOT_VERIFIED` «Verifica tu número de celular para confirmar la cita.»; no se crea la cita |
 
 La IP del cliente sale de `HttpServletRequest#getRemoteAddr()` por defecto. Cuando el backend corre detrás de un proxy (por ejemplo Vercel + Tailscale) esa dirección es la del proxy, así que se configura `APP_VERIFICATION_CLIENT_IP_HEADER=X-Forwarded-For`: el backend toma el primer valor de la lista separada por comas y, si la cabecera falta o viene vacía, vuelve a `getRemoteAddr()`. Como un cliente directo puede falsificar esa cabecera, el límite por IP es solo una defensa complementaria: **el límite duro es el de 3 códigos por celular**.
+
+### Freno a la automatización en los públicos
+
+Los dos puntos de entrada que un bot puede llamar sin cuenta tienen cupo por IP y por hora, en ventanas deslizantes: **10 reservas por hora** en `POST /api/v1/public/appointments` y **120 consultas por hora** en `GET /api/v1/public/availability`. Cada uno lleva su propio contador, así que agotar las reservas no bloquea la disponibilidad que un paciente real necesita, y ninguna otra ruta pública se ve afectada. La IP es la misma que usa la verificación del celular (`APP_VERIFICATION_CLIENT_IP_HEADER`).
+
+Al superar el cupo la respuesta es `429` con el mismo cuerpo `ProblemDetail` de la API (`code` y `title` `RATE_LIMITED`, mensaje «Demasiadas solicitudes. Espera un momento e intenta de nuevo.») y la cabecera `Retry-After` con los segundos que faltan para que la ventana suelte un hueco.
+
+El conteo vive **en memoria de cada instancia** y no en la base: la disponibilidad se consulta muy seguido y contarla en PostgreSQL costaría una escritura por cada visita al sitio público. Como el despliegue de la API es una sola instancia, el estado se comparte; con varias instancias cada una aplicaría su propio cupo (el límite efectivo se multiplica por el número de instancias) y un reinicio reinicia todas las ventanas. La tabla de contadores tiene un tope fijo de claves (las IP viejas se olvidan o se sueltan al llenarse), de modo que no crece con el número de direcciones vistas. Los tres valores salen de `APP_RATE_LIMIT_ENABLED`, `APP_RATE_LIMIT_APPOINTMENTS_PER_HOUR` y `APP_RATE_LIMIT_AVAILABILITY_PER_HOUR`. El perfil `e2e` sube ambos cupos a `1000` porque la suite agenda y consulta disponibilidad muchas veces desde una sola IP, igual que ya hace con `app.verification.max-codes-*`; el perfil `e2e` nunca se activa en producción.
 
 Los dos límites salen de configuración: `app.verification.max-codes-per-phone-per-hour` (por defecto `3`) y `app.verification.max-codes-per-ip-per-hour` (por defecto `10`). El perfil `e2e` los sube a `1000` porque la suite agenda muchas veces desde una sola IP; en producción se dejan los valores por defecto.
 
