@@ -140,9 +140,10 @@ export function createFakeStore(options: { now?: Date; session?: Session | null;
     managed: vi.fn(async (_token: string) => null as Appointment | null),
     confirmManaged: vi.fn(async () => makeAppointment()),
     cancelManaged: vi.fn(async () => makeAppointment({ status: 'Cancelada' })),
-    rescheduleManaged: vi.fn(async (_token: string, date: string, time: string) =>
-      makeAppointment({ date, time, status: 'Reprogramada' }),
-    ),
+    rescheduleManaged: vi.fn(async (_token: string, date: string, time: string): Promise<RescheduleAppointmentResult> => ({
+      ok: true as const,
+      appointment: makeAppointment({ date, time, status: 'Reprogramada' }),
+    })),
     report: vi.fn(async (_from: string, _to: string, _dentistId?: string): Promise<ReportDto> => ({
       from: '',
       to: '',

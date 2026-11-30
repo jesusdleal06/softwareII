@@ -243,8 +243,12 @@ export class AppStore {
       this.upsert(changed);
       return { ok: true, appointment: changed };
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'SLOT_TAKEN') {
-        return { ok: false, reason: 'conflicto' };
+      if (!(error instanceof ApiError)) throw error;
+      if (error.code === 'SLOT_TAKEN') return { ok: false, reason: 'conflicto' };
+      // The server names the weekday and the clinic's real windows in `detail`, so the
+      // panel can repeat it instead of guessing why the hour was rejected.
+      if (error.code === 'OUTSIDE_CLINIC_HOURS') {
+        return { ok: false, reason: 'fuera-de-horario', message: error.message };
       }
       throw error;
     }
@@ -281,8 +285,22 @@ export class AppStore {
     return mapManagedAppointment(await this.api.cancelManaged(token));
   }
 
-  async rescheduleManaged(token: string, date: string, time: string): Promise<Appointment> {
-    return mapManagedAppointment(await this.api.rescheduleManaged(token, date, time));
+  async rescheduleManaged(
+    token: string,
+    date: string,
+    time: string,
+  ): Promise<RescheduleAppointmentResult> {
+    try {
+      const changed = mapManagedAppointment(await this.api.rescheduleManaged(token, date, time));
+      return { ok: true, appointment: changed };
+    } catch (error) {
+      // Only the out-of-hours rejection needs its own wording; every other failure keeps
+      // the previous behaviour of the manage page, which shows the taken-slot sentence.
+      if (error instanceof ApiError && error.code === 'OUTSIDE_CLINIC_HOURS') {
+        return { ok: false, reason: 'fuera-de-horario', message: error.message };
+      }
+      throw error;
+    }
   }
 
   async report(from: string, to: string, dentistId?: string) {

@@ -300,12 +300,44 @@ describe('AppStore', () => {
     await expect(store.rescheduleAppointment('10', THURSDAY, '09:00')).resolves.toEqual({ ok: false, reason: 'conflicto' });
   });
 
+  // Outside the clinic hours is not a taken slot: the server names the weekday and the
+  // real windows, so the store carries that sentence instead of the conflict reason.
+  it('translates an out-of-hours rejection on a staff reschedule with the server message', async () => {
+    const { store, api } = setup();
+    await store.loadAgenda(THURSDAY, '1');
+    const detail = 'La clínica no atiende a esa hora: lunes 08:00-12:00 y 14:00-18:00.';
+    api.rescheduleStaff.mockRejectedValue(new ApiError(409, 'OUTSIDE_CLINIC_HOURS', detail));
+
+    await expect(store.rescheduleAppointment('10', THURSDAY, '07:00')).resolves.toEqual({
+      ok: false,
+      reason: 'fuera-de-horario',
+      message: detail,
+    });
+    // Nothing moved: the rejected hour never reaches the stored agenda.
+    expect(store.appointments()[0]).toMatchObject({ date: THURSDAY, time: '10:00', status: 'Pendiente' });
+  });
+
+  it('translates an out-of-hours rejection on a managed reschedule with the server message', async () => {
+    const { store, api } = setup();
+    const detail = 'La clínica no atiende a esa hora: lunes 08:00-12:00 y 14:00-18:00.';
+    api.rescheduleManaged.mockRejectedValue(new ApiError(409, 'OUTSIDE_CLINIC_HOURS', detail));
+
+    await expect(store.rescheduleManaged('token-1', THURSDAY, '07:00')).resolves.toEqual({
+      ok: false,
+      reason: 'fuera-de-horario',
+      message: detail,
+    });
+  });
+
   it('manages a public appointment by opaque token', async () => {
     const { store } = setup();
     await expect(store.managed('token-1')).resolves.toMatchObject({ id: '10', code: 'VD-1057' });
     await expect(store.confirmManaged('token-1')).resolves.toMatchObject({ status: 'Confirmada' });
     await expect(store.cancelManaged('token-1')).resolves.toMatchObject({ status: 'Cancelada' });
-    await expect(store.rescheduleManaged('token-1', THURSDAY, '10:30')).resolves.toMatchObject({ time: '10:30' });
+    await expect(store.rescheduleManaged('token-1', THURSDAY, '10:30')).resolves.toMatchObject({
+      ok: true,
+      appointment: { time: '10:30', status: 'Reprogramada' },
+    });
   });
 
   it('returns null when the management token is unknown', async () => {

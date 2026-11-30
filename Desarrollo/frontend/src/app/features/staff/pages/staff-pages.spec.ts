@@ -133,6 +133,30 @@ describe('staff pages', () => {
     return dialog;
   }
 
+  /** Opens the detail of `c9` from the agenda, reschedules it and confirms the new slot. */
+  async function rescheduleFromAgenda(el: HTMLElement): Promise<HTMLElement> {
+    (el.querySelector('button[aria-label^="Rosa Elvira Jaimes,"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    clickButton(el, 'Reprogramar');
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    const dialog = el.querySelector('dialog') as HTMLElement;
+    getByText(dialog, '[aria-label="Día"] button', '15').click();
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    getByText(dialog, '[aria-label="Horarios de la mañana"] button', '10:00 AM').click();
+    harness.detectChanges();
+    clickButton(dialog, 'Confirmar nuevo horario');
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    return dialog;
+  }
+
   it('renders the login page with the public header and footer', async () => {
     const el = await open('/ingreso');
     expect(text(el)).toContain('Ingreso del personal');
@@ -305,6 +329,21 @@ describe('staff pages', () => {
     expect(Array.from(dialog.querySelectorAll('form > [role="alert"]')).map((a) => text(a))).toEqual([
       'Este horario acaba de ser ocupado, elige otro.',
     ]);
+  });
+
+  // The same contract on the agenda: outside the opening hours the panel repeats the
+  // server's sentence instead of the taken-slot text or the generic failure.
+  it('shows the server out-of-hours message when rescheduling from the agenda', async () => {
+    const el = await open('/panel/agenda', ASSISTANT_SESSION);
+    const outOfHours = 'La clínica no atiende a esa hora: lunes 08:00-12:00 y 14:00-18:00.';
+    store.rescheduleAppointment.mockResolvedValue({ ok: false, reason: 'fuera-de-horario', message: outOfHours });
+
+    const dialog = await rescheduleFromAgenda(el);
+
+    const alerts = Array.from(dialog.querySelectorAll('[role="alert"]')).map((a) => text(a));
+    expect(alerts).toContain(outOfHours);
+    expect(text(dialog)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(dialog)).not.toContain('No pudimos reprogramar la cita');
   });
 
   it('guides the dentist to change dates without suggesting appointment creation', async () => {

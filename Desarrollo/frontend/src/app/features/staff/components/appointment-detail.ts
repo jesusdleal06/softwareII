@@ -192,7 +192,8 @@ export class AppointmentDetail {
         this.showMessage(`Cita reprogramada para el ${formatDate(date)} a las ${formatTime(time)}.`);
         this.mode.set('detail');
       } else {
-        this.notice.set(CONFLICT_MESSAGE);
+        // Outside the clinic hours the server names the weekday and the real windows.
+        this.notice.set(result.reason === 'fuera-de-horario' ? result.message : CONFLICT_MESSAGE);
         this.selection.update((s) => ({ ...s, time: '' }));
         scrollModalToTop();
       }

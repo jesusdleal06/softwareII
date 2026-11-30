@@ -348,9 +348,16 @@ export class AppointmentActions implements OnInit {
     const { date, time } = this.selection();
     this.saving.set(true);
     try {
-      this.appointment.set(await this.store.rescheduleManaged(this.token(), date, time));
-      this.view.set('rescheduled');
-    } catch (error) {
+      const result = await this.store.rescheduleManaged(this.token(), date, time);
+      if (result.ok) {
+        this.appointment.set(result.appointment);
+        this.view.set('rescheduled');
+      } else {
+        // Outside the clinic hours the server names the weekday and the real windows.
+        this.notice.set(result.reason === 'fuera-de-horario' ? result.message : CONFLICT_MESSAGE);
+        this.selection.update((s) => ({ ...s, time: '' }));
+      }
+    } catch {
       this.notice.set(CONFLICT_MESSAGE);
       this.selection.update((s) => ({ ...s, time: '' }));
     } finally {
