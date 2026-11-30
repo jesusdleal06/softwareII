@@ -226,6 +226,28 @@ describe('BookingFlow', () => {
     );
   });
 
+  // Outside the clinic hours the server names the weekday and the real windows, so the
+  // flow must repeat that message instead of the taken-slot or the connection wording.
+  it('returns to step 1 with the server out-of-hours message when the clinic is closed', async () => {
+    const outOfHours = 'La clínica no atiende a esa hora: lunes 08:00-12:00 y 14:00-18:00.';
+    store.createAppointment.mockResolvedValue({ ok: false, reason: 'fuera-de-horario', message: outOfHours });
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+
+    await sendCode();
+    clickButton(el, 'Confirmar cita');
+    await refresh();
+
+    expect(el.querySelector('h1')?.textContent).toContain('Elige tu horario');
+    const alerts = Array.from(el.querySelectorAll('[role="alert"]')).map((a) => text(a));
+    expect(alerts).toContain(outOfHours);
+    expect(text(el)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(el)).not.toContain('Revisa tu conexión');
+  });
+
   it('announces its step changes in a live region of its own', async () => {
     create();
     expect(el.querySelector('[role="status"]')?.textContent).toContain('Elige tu horario');

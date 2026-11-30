@@ -36,6 +36,8 @@ export type NewAppointmentInput = Pick<
 export type CreateAppointmentResult =
   | { ok: true; appointment: Appointment }
   | { ok: false; reason: 'conflicto' }
+  /** Outside the clinic opening hours: `message` is the server's own explanation. */
+  | { ok: false; reason: 'fuera-de-horario'; message: string }
   | { ok: false; reason: 'cita-activa'; activeAppointment?: Appointment };
 
 export type RescheduleAppointmentResult =

@@ -224,6 +224,11 @@ export class AppStore {
         return { ok: false, reason: 'cita-activa' };
       }
       if (error.code === 'SLOT_TAKEN') return { ok: false, reason: 'conflicto' };
+      // The server names the weekday and the clinic's real windows in `detail`, so the
+      // caller can repeat it instead of guessing why the hour was rejected.
+      if (error.code === 'OUTSIDE_CLINIC_HOURS') {
+        return { ok: false, reason: 'fuera-de-horario', message: error.message };
+      }
       throw error;
     }
   }

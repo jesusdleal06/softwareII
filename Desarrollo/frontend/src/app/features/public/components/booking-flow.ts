@@ -441,6 +441,12 @@ export class BookingFlow implements OnInit, OnDestroy {
         this.view.set('success');
       } else if (result.reason === 'cita-activa') {
         this.view.set('blocked');
+      } else if (result.reason === 'fuera-de-horario') {
+        // The server already names the weekday and the clinic's real windows in the
+        // rejection, so the visitor reads the reason instead of a taken-slot claim.
+        this.notice.set(result.message);
+        this.selection.update((s) => ({ ...s, time: '' }));
+        this.view.set(1);
       } else {
         this.notice.set(CONFLICT_MESSAGE);
         this.selection.update((s) => ({ ...s, time: '' }));

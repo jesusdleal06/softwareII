@@ -257,6 +257,21 @@ describe('AppStore', () => {
     await expect(store.createAppointment(booking)).resolves.toEqual({ ok: false, reason: 'conflicto' });
   });
 
+  // Outside the clinic hours the server names the weekday and the real windows, so the
+  // store hands that message back instead of the taken-slot reason or a rethrow.
+  it('translates an out-of-hours rejection with the server message', async () => {
+    const { store, api } = setup();
+    await store.ensureCatalogs();
+    const detail = 'La clínica no atiende a esa hora: lunes 08:00-12:00 y 14:00-18:00.';
+    api.bookStaff.mockRejectedValue(new ApiError(409, 'OUTSIDE_CLINIC_HOURS', detail));
+
+    await expect(store.createAppointment({ ...booking, origin: 'Manual' })).resolves.toEqual({
+      ok: false,
+      reason: 'fuera-de-horario',
+      message: detail,
+    });
+  });
+
   it('loads availability slots from the API', async () => {
     const { store, api } = setup();
     await expect(store.availability('1', '1', THURSDAY)).resolves.toEqual(['10:00', '10:30']);
