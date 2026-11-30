@@ -231,6 +231,36 @@ class StaffAgendaIntegrationTest {
     }
 
     @Test
+    @DisplayName("CP-RF07-04: rejects a manual 19:00 booking when the clinic closes at 18:00")
+    void rejectsAManualBookingOutsideTheClinicHours() throws Exception {
+        LocalDate date = nextWorkingDay();
+        Dentist dentist = dentist("Dra. Laura Villamizar", null);
+        clinicHours(dentist, date);
+        // A row left over from before the clinic closed at 18:00: the read path ignores it.
+        schedules.save(Schedule.restore(
+                null, dentist.id(), date.getDayOfWeek().getValue(),
+                LocalTime.of(19, 0), LocalTime.of(20, 0), true));
+        Procedure cleaning = procedure("Limpieza", 30);
+        String token = tokenFor(Role.AUXILIAR);
+
+        mockMvc.perform(post("/api/v1/appointments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingJson("Carlos Pérez", uniquePhone(), dentist, cleaning,
+                                date, LocalTime.of(19, 0))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OUTSIDE_CLINIC_HOURS"))
+                .andExpect(jsonPath("$.detail").value(
+                        ClinicScheduleFixture.outsideClinicHoursMessage(date)));
+
+        assertThat(appointments.findByDentistIdAndDate(dentist.id(), date)).isEmpty();
+        mockMvc.perform(get("/api/v1/public/availability?dentistId=%d&date=%s&procedureId=%d"
+                        .formatted(dentist.id(), date, cleaning.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots", not(hasItem("19:00"))));
+    }
+
+    @Test
     @DisplayName("CP-RF08-01: a manual appointment is stored with MANUAL origin")
     void manualAppointmentIsStoredWithManualOrigin() throws Exception {
         LocalDate date = nextWorkingDay();

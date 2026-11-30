@@ -2,25 +2,24 @@ package co.edu.unipamplona.villadent.modules.appointments.application;
 
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.ActiveAppointmentExistsException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.DentistDoesNotPerformProcedureException;
+import co.edu.unipamplona.villadent.modules.appointments.domain.error.OutsideClinicHoursException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.SlotTakenException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointment;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentOrigin;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AvailabilityCalculator;
-import co.edu.unipamplona.villadent.modules.appointments.domain.model.TimeWindow;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.AppointmentResult;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
-import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
-import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ScheduleResult;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.PatientResult;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.ResolvePatientUseCase;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivers.FindProcedureUseCase;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivers.ProcedureResult;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ConsumeVerificationTokenUseCase;
+import co.edu.unipamplona.villadent.shared.error.DomainException;
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -31,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class BookAppointmentService implements BookAppointmentUseCase {
 
     private final FindDentistUseCase dentists;
-    private final ListSchedulesUseCase schedules;
     private final FindProcedureUseCase procedures;
     private final ResolvePatientUseCase patients;
     private final AppointmentRepository appointments;
@@ -39,19 +37,19 @@ public class BookAppointmentService implements BookAppointmentUseCase {
     private final ConsumeVerificationTokenUseCase verificationTokens;
     private final Clock clock;
     private final ClinicZonePort zones;
+    private final EffectiveAvailability availability;
 
     public BookAppointmentService(
             FindDentistUseCase dentists,
-            ListSchedulesUseCase schedules,
             FindProcedureUseCase procedures,
             ResolvePatientUseCase patients,
             AppointmentRepository appointments,
             ScheduleReminderUseCase scheduleReminder,
             ConsumeVerificationTokenUseCase verificationTokens,
             Clock clock,
-            ClinicZonePort zones) {
+            ClinicZonePort zones,
+            EffectiveAvailability availability) {
         this.dentists = dentists;
-        this.schedules = schedules;
         this.procedures = procedures;
         this.patients = patients;
         this.appointments = appointments;
@@ -59,6 +57,7 @@ public class BookAppointmentService implements BookAppointmentUseCase {
         this.verificationTokens = verificationTokens;
         this.clock = clock;
         this.zones = zones;
+        this.availability = availability;
     }
 
     @Override
@@ -77,10 +76,11 @@ public class BookAppointmentService implements BookAppointmentUseCase {
 
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), zones.zone());
         List<Appointment> booked = appointments.findByDentistIdAndDate(dentist.id(), command.date());
+        EffectiveAvailability.DayAvailability day = availability.dayFor(dentist.id(), command.date());
         List<LocalTime> slots = AvailabilityCalculator.availableSlots(
-                command.date(), now, procedure.durationMinutes(), windows(dentist.id(), command.date()), booked);
+                command.date(), now, procedure.durationMinutes(), day.windows(), booked);
         if (!slots.contains(command.time())) {
-            throw new SlotTakenException(conflictMessage(command.origin()));
+            throw rejection(day, command);
         }
 
         PatientResult patient = patients.resolve(
@@ -107,13 +107,16 @@ public class BookAppointmentService implements BookAppointmentUseCase {
         return toResult(saved, patient, dentist, procedure);
     }
 
-    private List<TimeWindow> windows(Long dentistId, java.time.LocalDate date) {
-        int dayOfWeek = date.getDayOfWeek().getValue();
-        return schedules.listByDentist(dentistId).stream()
-                .filter(ScheduleResult::active)
-                .filter(schedule -> schedule.dayOfWeek() == dayOfWeek)
-                .map(schedule -> new TimeWindow(schedule.start(), schedule.end()))
-                .toList();
+    /**
+     * A time the clinic does not attend is not a taken slot: it answers its own code and
+     * names the clinic's real windows. Everything else keeps the conflict message.
+     */
+    private static DomainException rejection(
+            EffectiveAvailability.DayAvailability day, BookAppointmentCommand command) {
+        if (day.clinicClosedAt(command.time())) {
+            return new OutsideClinicHoursException(day.outsideClinicHoursMessage());
+        }
+        return new SlotTakenException(conflictMessage(command.origin()));
     }
 
     private static String conflictMessage(AppointmentOrigin origin) {

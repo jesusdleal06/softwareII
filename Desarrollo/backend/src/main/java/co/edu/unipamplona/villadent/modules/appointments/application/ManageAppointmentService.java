@@ -3,15 +3,12 @@ package co.edu.unipamplona.villadent.modules.appointments.application;
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.SlotTakenException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointment;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AvailabilityCalculator;
-import co.edu.unipamplona.villadent.modules.appointments.domain.model.TimeWindow;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.ManageAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.ManagedAppointmentResult;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
-import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
-import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ScheduleResult;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.FindPatientUseCase;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.PatientResult;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivers.FindProcedureUseCase;
@@ -33,34 +30,34 @@ public class ManageAppointmentService implements ManageAppointmentUseCase {
     private final FindPatientUseCase patients;
     private final FindDentistUseCase dentists;
     private final FindProcedureUseCase procedures;
-    private final ListSchedulesUseCase schedules;
     private final ScheduleReminderUseCase scheduleReminder;
     private final CancelReminderUseCase cancelReminder;
     private final ManageTokenGenerator tokenGenerator;
     private final Clock clock;
     private final ClinicZonePort zones;
+    private final EffectiveAvailability availability;
 
     public ManageAppointmentService(
             AppointmentRepository appointments,
             FindPatientUseCase patients,
             FindDentistUseCase dentists,
             FindProcedureUseCase procedures,
-            ListSchedulesUseCase schedules,
             ScheduleReminderUseCase scheduleReminder,
             CancelReminderUseCase cancelReminder,
             ManageTokenGenerator tokenGenerator,
             Clock clock,
-            ClinicZonePort zones) {
+            ClinicZonePort zones,
+            EffectiveAvailability availability) {
         this.appointments = appointments;
         this.patients = patients;
         this.dentists = dentists;
         this.procedures = procedures;
-        this.schedules = schedules;
         this.scheduleReminder = scheduleReminder;
         this.cancelReminder = cancelReminder;
         this.tokenGenerator = tokenGenerator;
         this.clock = clock;
         this.zones = zones;
+        this.availability = availability;
     }
 
     @Override
@@ -99,7 +96,7 @@ public class ManageAppointmentService implements ManageAppointmentUseCase {
                 date,
                 now,
                 appointment.durationMinutes(),
-                windows(appointment.dentistId(), date),
+                availability.windowsFor(appointment.dentistId(), date),
                 booked);
         if (!slots.contains(time)) {
             throw new SlotTakenException(Appointment.PUBLIC_CONFLICT);
@@ -123,15 +120,6 @@ public class ManageAppointmentService implements ManageAppointmentUseCase {
         return appointments.findByTokenHash(tokenGenerator.hash(rawToken))
                 .filter(appointment -> appointment.canBeManaged(now))
                 .orElseThrow(() -> new NotFoundException("No se encontró la cita."));
-    }
-
-    private List<TimeWindow> windows(Long dentistId, LocalDate date) {
-        int dayOfWeek = date.getDayOfWeek().getValue();
-        return schedules.listByDentist(dentistId).stream()
-                .filter(ScheduleResult::active)
-                .filter(schedule -> schedule.dayOfWeek() == dayOfWeek)
-                .map(schedule -> new TimeWindow(schedule.start(), schedule.end()))
-                .toList();
     }
 
     private ManagedAppointmentResult toResult(Appointment appointment) {

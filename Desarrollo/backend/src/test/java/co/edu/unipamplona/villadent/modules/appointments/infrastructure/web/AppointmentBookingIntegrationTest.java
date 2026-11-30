@@ -309,6 +309,33 @@ class AppointmentBookingIntegrationTest {
     }
 
     @Test
+    @DisplayName("CP-RF07-04: rejects a public 19:00 booking when the clinic closes at 18:00")
+    void rejectsAPublicBookingOutsideTheClinicHours() throws Exception {
+        LocalDate date = nextWorkingDay();
+        Dentist dentist = dentist("Dra. Laura Villamizar");
+        clinicHours(dentist, date);
+        // A row left over from before the clinic closed at 18:00: the read path ignores it.
+        schedules.save(Schedule.restore(
+                null, dentist.id(), date.getDayOfWeek().getValue(),
+                LocalTime.of(19, 0), LocalTime.of(20, 0), true));
+        Procedure cleaning = procedure("Limpieza", 30);
+
+        mockMvc.perform(post("/api/v1/public/appointments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(publicBookingJson("Ana María Rueda", uniquePhone(), dentist, cleaning,
+                                date, LocalTime.of(19, 0))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OUTSIDE_CLINIC_HOURS"))
+                .andExpect(jsonPath("$.detail").value(
+                        ClinicScheduleFixture.outsideClinicHoursMessage(date)));
+
+        assertThat(appointments.findByDentistIdAndDate(dentist.id(), date)).isEmpty();
+        mockMvc.perform(get(availabilityUrl(dentist, date, cleaning)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots", not(hasItem("19:00"))));
+    }
+
+    @Test
     @DisplayName("CP-RF01-03: cancelling frees the slot")
     void cancellingFreesTheSlot() throws Exception {
         LocalDate date = nextWorkingDay();

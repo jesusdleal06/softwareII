@@ -18,4 +18,9 @@ public record TimeWindow(LocalTime start, LocalTime end) {
         LocalTime to = end.isBefore(other.end) ? end : other.end;
         return to.isAfter(from) ? Optional.of(new TimeWindow(from, to)) : Optional.empty();
     }
+
+    /** Whether {@code time} falls inside this window; the end is exclusive. */
+    public boolean contains(LocalTime time) {
+        return !time.isBefore(start) && time.isBefore(end);
+    }
 }

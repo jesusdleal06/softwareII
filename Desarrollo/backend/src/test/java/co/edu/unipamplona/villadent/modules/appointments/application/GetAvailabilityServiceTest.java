@@ -49,7 +49,8 @@ class GetAvailabilityServiceTest {
     private final ClinicZonePort zones = () -> ZoneId.of("America/Bogota");
 
     private final GetAvailabilityService service = new GetAvailabilityService(
-            dentists, schedules, procedures, appointments, CLOCK, zones, clinicSchedules, () -> CLINIC_ID);
+            dentists, procedures, appointments, CLOCK, zones,
+            new EffectiveAvailability(schedules, clinicSchedules, () -> CLINIC_ID));
 
     @Test
     void excludesTheSlotOfAnOccupyingAppointment() {
