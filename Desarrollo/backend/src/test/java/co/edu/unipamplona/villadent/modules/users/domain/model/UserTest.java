@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import co.edu.unipamplona.villadent.modules.users.domain.error.InvalidUserDataException;
+import java.time.Instant;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class UserTest {
@@ -36,5 +38,52 @@ class UserTest {
 
         assertThat(inactive.isActive()).isFalse();
         assertThat(inactive.passwordHash()).isEqualTo("hash");
+    }
+
+    @Test
+    @DisplayName("A pending account has no verified moment and cannot sign in yet")
+    void aPendingAccountIsNotVerified() {
+        User pending = User.createPending("Ana", "ana@villadent.co", "hash", Role.AUXILIAR, 1L);
+
+        assertThat(pending.isEmailVerified()).isFalse();
+        assertThat(pending.emailVerifiedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("An account verified by design states its moment explicitly")
+    void anExemptAccountIsVerifiedAtTheGivenMoment() {
+        Instant moment = Instant.parse("2026-11-30T15:00:00Z");
+
+        User verified = User.createVerified("Ana", "ana@villadent.co", "hash", Role.AUXILIAR, 1L, moment);
+
+        assertThat(verified.isEmailVerified()).isTrue();
+        assertThat(verified.emailVerifiedAt()).isEqualTo(moment);
+    }
+
+    @Test
+    @DisplayName("Confirming the address keeps the rest of the account untouched")
+    void markEmailVerifiedOnlyAddsTheMoment() {
+        Instant moment = Instant.parse("2026-11-30T15:00:00Z");
+        User pending = new User(5L, "Ana", "ana@villadent.co", "hash", Role.ODONTOLOGO, true, 1L, null);
+
+        User verified = pending.markEmailVerified(moment);
+
+        assertThat(verified.isEmailVerified()).isTrue();
+        assertThat(verified.emailVerifiedAt()).isEqualTo(moment);
+        assertThat(verified.id()).isEqualTo(5L);
+        assertThat(verified.role()).isEqualTo(Role.ODONTOLOGO);
+        assertThat(verified.clinicId()).isEqualTo(1L);
+        assertThat(pending.isEmailVerified()).as("the original stays pending").isFalse();
+    }
+
+    @Test
+    @DisplayName("Deactivating, editing the identity and changing the factory keep the verification state")
+    void theVerificationStateSurvivesTheOtherChanges() {
+        Instant moment = Instant.parse("2026-11-30T15:00:00Z");
+        User verified = User.createVerified("Ana", "ana@villadent.co", "hash", Role.AUXILIAR, 1L, moment);
+
+        assertThat(verified.changeActive(false).emailVerifiedAt()).isEqualTo(moment);
+        assertThat(verified.changeIdentity("Ana Ruiz", "ana.ruiz@villadent.co").emailVerifiedAt())
+                .isEqualTo(moment);
     }
 }

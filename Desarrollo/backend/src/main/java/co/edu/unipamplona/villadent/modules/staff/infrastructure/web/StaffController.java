@@ -5,6 +5,7 @@ import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.ListStaff
 import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.RegisterStaffUseCase;
 import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.SetStaffActiveUseCase;
 import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.UpdateStaffUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ResendEmailVerificationUseCase;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -29,15 +30,18 @@ public class StaffController {
     private final RegisterStaffUseCase registerStaff;
     private final UpdateStaffUseCase updateStaff;
     private final SetStaffActiveUseCase setStaffActive;
+    private final ResendEmailVerificationUseCase resendEmailVerification;
     private final StaffWebMapper mapper;
 
     public StaffController(ListStaffUseCase listStaff, RegisterStaffUseCase registerStaff,
                            UpdateStaffUseCase updateStaff, SetStaffActiveUseCase setStaffActive,
+                           ResendEmailVerificationUseCase resendEmailVerification,
                            StaffWebMapper mapper, CurrentUser currentUser) {
         this.listStaff = listStaff;
         this.registerStaff = registerStaff;
         this.updateStaff = updateStaff;
         this.setStaffActive = setStaffActive;
+        this.resendEmailVerification = resendEmailVerification;
         this.mapper = mapper;
         this.currentUser = currentUser;
     }
@@ -66,6 +70,16 @@ public class StaffController {
     @PatchMapping("/{id}/desactivar")
     public StaffResponse deactivate(@PathVariable Long id) {
         return mapper.toResponse(setStaffActive.setActive(currentUser.userId(), id, false));
+    }
+
+    /**
+     * Sends the confirmation link again. The account is looked up inside the clinic of the
+     * session, so another clinic's account answers 404 and an already verified one 409.
+     */
+    @PostMapping("/{id}/verify-email")
+    public ResendEmailVerificationResponse resendEmailVerification(@PathVariable Long id) {
+        return mapper.toResponse(
+                resendEmailVerification.resend(id, currentUser.userId()));
     }
 
 }

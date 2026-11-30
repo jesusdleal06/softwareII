@@ -181,7 +181,8 @@ public class SecurityConfig {
                     // Security re-checks that dispatch, so blocking it would turn every error
                     // on a public path into a 401. The original request was already authorized.
                     .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                    .requestMatchers("/api/v1/public/**", "/api/v1/auth/login", "/actuator/health").permitAll()
+                    .requestMatchers("/api/v1/public/**", "/api/v1/auth/login", "/api/v1/auth/verify-email",
+                            "/actuator/health").permitAll()
                     .requestMatchers("/api/v1/platform/**").hasRole("PLATAFORMA")
                     .requestMatchers("/api/v1/clinic/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/reports/**").hasRole("AUXILIAR")

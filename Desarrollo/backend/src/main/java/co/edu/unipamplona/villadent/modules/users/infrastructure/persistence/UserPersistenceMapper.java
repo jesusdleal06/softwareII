@@ -15,6 +15,7 @@ public interface UserPersistenceMapper {
     @Mapping(target = "email", expression = "java(user.email())")
     @Mapping(target = "passwordHash", expression = "java(user.passwordHash())")
     @Mapping(target = "active", expression = "java(user.isActive())")
+    @Mapping(target = "emailVerifiedAt", expression = "java(user.emailVerifiedAt())")
     @Mapping(target = "roleId", source = "roleId")
     @Mapping(target = "clinicId", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
@@ -29,6 +30,7 @@ public interface UserPersistenceMapper {
                 entity.getPasswordHash(),
                 role,
                 entity.isActive(),
-                entity.getClinicId());
+                entity.getClinicId(),
+                entity.getEmailVerifiedAt());
     }
 }

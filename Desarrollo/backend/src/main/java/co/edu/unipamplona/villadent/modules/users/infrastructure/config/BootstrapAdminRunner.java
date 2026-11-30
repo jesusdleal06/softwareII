@@ -5,6 +5,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
+import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -23,16 +24,19 @@ public class BootstrapAdminRunner implements ApplicationRunner {
     private final UserRepository users;
     private final PasswordHasher passwordHasher;
     private final TransactionOperations transactions;
+    private final Clock clock;
 
     public BootstrapAdminRunner(
             BootstrapAdminSettings settings,
             UserRepository users,
             PasswordHasher passwordHasher,
-            TransactionOperations transactions) {
+            TransactionOperations transactions,
+            Clock clock) {
         this.settings = settings;
         this.users = users;
         this.passwordHasher = passwordHasher;
         this.transactions = transactions;
+        this.clock = clock;
     }
 
     @Override
@@ -64,12 +68,15 @@ public class BootstrapAdminRunner implements ApplicationRunner {
             log.warn("Bootstrap admin skipped: a user with that email already exists; its password was not changed.");
             return;
         }
-        User admin = User.create(
+        // Exempt from the email verification rule: the bootstrap account is the only way
+        // into an empty installation, so it is born verified with the moment stated here.
+        User admin = User.createVerified(
                 settings.name(),
                 settings.email(),
                 passwordHasher.hash(settings.password()),
                 Role.AUXILIAR,
-                DEFAULT_CLINIC_ID);
+                DEFAULT_CLINIC_ID,
+                clock.instant());
         users.save(admin);
         log.info("Bootstrap admin created for {}.", admin.email());
     }
@@ -89,11 +96,15 @@ public class BootstrapAdminRunner implements ApplicationRunner {
             return;
         }
         String name = isBlank(settings.platformName()) ? "Administrador de plataforma" : settings.platformName();
-        User admin = User.create(
+        // A platform account belongs to no clinic, so there is no mailbox that could verify
+        // it: it is born verified, like the clinic bootstrap account above.
+        User admin = User.createVerified(
                 name,
                 settings.platformEmail(),
                 passwordHasher.hash(settings.platformPassword()),
-                Role.PLATAFORMA);
+                Role.PLATAFORMA,
+                null,
+                clock.instant());
         users.save(admin);
         log.info("Platform admin created for {}.", admin.email());
     }

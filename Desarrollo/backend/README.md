@@ -106,6 +106,7 @@ Después hay que definir las variables de entorno del despliegue:
 | `APP_PLATFORM_ADMIN_DOMAIN` | `app.platform.admin-domain` | Host donde entra el administrador de plataforma (por defecto `admin.{dominio}`). |
 | `APP_PLATFORM_RESERVED_HOSTS` | `app.platform.reserved-hosts` | Hosts reservados, separados por comas, que nunca pueden registrarse como dominio personalizado de una clínica ni se resuelven como dominio propio de una clínica. Si la variable queda vacía o sin definir se conserva el valor por defecto, el proxy de producción `rpi-edge-node.taile6a422.ts.net`: una variable vacía **no** desactiva los hosts reservados (CP-RF14-19). |
 | `APP_DEFAULT_CLINIC_SLUG` | `app.tenancy.default-slug` | Clínica que resuelve una petición pública sin `X-Clinic-Slug` y con un `Host` desconocido (reescritura de Vercel, `api:8080` en e2e). **Debe quedar vacío antes de que una segunda clínica entre en producción**: si no, esas peticiones seguirían cayendo en Villadent. |
+| `APP_EMAIL_VERIFICATION_URL` | `app.email.verification-url` | Página del frontend que confirma el correo del personal; el backend le agrega `?token=...`. Por defecto `http://localhost:4200/verificar-correo`. En producción es la dirección pública de la clínica o del frontend compartido. |
 | `APP_MANAGE_LINK_BASE` | `app.manage-link-base` | Solo para desarrollo y e2e: fuerza la base del enlace de gestión hacia el frontend local. Con el perfil `production` o `prod` activo se **ignora**: el enlace usa siempre el host de la clínica (su dominio verificado o `{slug}.{dominio de plataforma}`), para que el recordatorio de una clínica nunca apunte al host de otra. |
 | `DB_URL` / `DB_USER` / `DB_PASSWORD` | `spring.datasource.*` | Pool de la aplicación (`agendapro_app`), con RLS. |
 | `PLATFORM_DB_URL` / `PLATFORM_DB_USER` / `PLATFORM_DB_PASSWORD` | `spring.datasource.platform.*` | Pool de plataforma (`agendapro_platform`, `BYPASSRLS`): provisión de clínicas, login de plataforma y las consultas que no pueden filtrarse por clínica. |
@@ -225,6 +226,8 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 | Método | Ruta | Acceso |
 | --- | --- | --- |
 | `POST` | `/api/v1/auth/login` | Público |
+| `POST` | `/api/v1/auth/verify-email` | Público; confirma el correo del personal con el token del enlace |
+| `POST` | `/api/v1/staff/{id}/verify-email` | `AUXILIAR`; reenvía el enlace de verificación de un usuario de su clínica |
 | `GET` | `/api/v1/public/dentists` | Público, solo activos |
 | `GET` | `/api/v1/public/procedures` | Público, solo activos |
 | `GET` | `/api/v1/public/availability?dentistId=&date=&procedureId=` | Público; devuelve solo franjas libres |
@@ -305,6 +308,30 @@ El número emisor, el token, la plantilla y el idioma del recordatorio salen de 
 
 - **Cuerpo, 5 variables en este orden:** `{{1}}` nombre del paciente, `{{2}}` fecha (`26/10/2026`), `{{3}}` hora (`2:30 PM`), `{{4}}` odontólogo, `{{5}}` procedimiento. Son los mismos formatos de la vista previa del mensaje en la aplicación.
 - **Un botón de enlace dinámico:** en la plantilla se define la parte fija, por ejemplo `https://<dominio-del-frontend>/cita/{{1}}`, y el backend envía solo el código del enlace como `{{1}}`. El prefijo tiene que ser una dirección pública: con `localhost` el celular del paciente no puede abrir el enlace.
+
+### Verificación del correo del personal
+
+Las cuentas del personal son las únicas que inician sesión, así que su correo se confirma antes de permitir el ingreso: mientras el enlace no se abra, la cuenta no entra. El estado vive en la cuenta, en `usuarios.correo_verificado_en` (migración `V22__email_verification.sql`): la fecha y hora en que se demostró el correo, o `NULL` mientras siga pendiente.
+
+La regla que evita dejar a alguien fuera del sistema: **la verificación se exige solo si la clínica puede enviar el correo**, es decir, solo si tiene un buzón activo en `credenciales_correo`.
+
+| Situación de la clínica | Cuenta nueva | Qué pasa |
+| --- | --- | --- |
+| Con buzón activo | Nace **pendiente** (`correo_verificado_en` en `NULL`) | Se envía el enlace al crearla. `POST /api/v1/auth/login` responde `403` `EMAIL_NOT_VERIFIED` «Debes verificar tu correo antes de ingresar.» |
+| Sin buzón activo | Nace **ya verificada** | No se envía nada y el login funciona desde el primer momento |
+
+Esa decisión se toma en un solo punto (`EmailVerificationPolicy`, que le pregunta al puerto `ClinicMailbox`), y el login y el reenvío consultan **solo el estado de la cuenta**, nunca el buzón: retirar el buzón después no desbloquea una cuenta pendiente ni bloquea una verificada. Nacen verificadas, con el valor puesto explícitamente en su fábrica, las cuentas del arranque (`BootstrapAdminRunner`, incluido el administrador de plataforma) y el primer auxiliar del alta de una clínica (`ProvisionClinicService`).
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/verify-email` | Público | `{token}`; responde `200 {email, verified: true}`, deja la cuenta verificada y desde entonces el login funciona. `400` `INVALID_EMAIL_VERIFICATION_TOKEN` «El enlace de verificación venció o ya se usó. Solicita uno nuevo.» si el token caducó, ya se usó o no existe; `400` `VALIDATION_ERROR` «El enlace de verificación es obligatorio.» si falta. |
+| `POST` | `/api/v1/staff/{id}/verify-email` | `AUXILIAR` | `{id}` de un usuario de **su propia** clínica; reenvía el enlace y responde `200 {email, sent: true}`. `404` `NOT_FOUND` si la cuenta no es de su clínica; `409` `EMAIL_ALREADY_VERIFIED` «El correo de este usuario ya está verificado.» |
+
+El enlace sale por el buzón SMTP de la clínica de la cuenta (`SmtpEmailClient`), con asunto «Verifica tu correo» y cuerpo en español:
+
+- **Caducidad de 24 horas y un solo uso.** El token son 32 bytes aleatorios en base64url y en `tokens_verificacion_correo` solo se guarda su hash SHA-256. La confirmación lo consume con una actualización condicional (`where usado_en is null and expira_en > now()`), así que dos peticiones simultáneas con el mismo enlace verifican una sola vez.
+- **El enlace** apunta a la página de confirmación del frontend, `APP_EMAIL_VERIFICATION_URL`, con el token en la query (`?token=...`).
+- **Si el envío falla**, la cuenta queda pendiente y el error se propaga: el correo sale *después* del commit de la cuenta, así que un buzón que rechaza el mensaje no borra lo que la clínica acaba de crear. La respuesta es `502` `EMAIL_DELIVERY_FAILED` «No se pudo enviar el correo. Intenta de nuevo.» y el reenvío de un `AUXILIAR` vuelve a intentarlo.
 
 ### Verificación del celular por WhatsApp
 
