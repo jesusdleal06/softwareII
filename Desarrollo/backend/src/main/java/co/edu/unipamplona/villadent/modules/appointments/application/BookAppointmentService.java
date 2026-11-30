@@ -2,8 +2,6 @@ package co.edu.unipamplona.villadent.modules.appointments.application;
 
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.ActiveAppointmentExistsException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.DentistDoesNotPerformProcedureException;
-import co.edu.unipamplona.villadent.modules.appointments.domain.error.OutsideClinicHoursException;
-import co.edu.unipamplona.villadent.modules.appointments.domain.error.SlotTakenException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointment;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentOrigin;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AvailabilityCalculator;
@@ -19,7 +17,6 @@ import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivers.Find
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivers.ProcedureResult;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ConsumeVerificationTokenUseCase;
-import co.edu.unipamplona.villadent.shared.error.DomainException;
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -80,7 +77,7 @@ public class BookAppointmentService implements BookAppointmentUseCase {
         List<LocalTime> slots = AvailabilityCalculator.availableSlots(
                 command.date(), now, procedure.durationMinutes(), day.windows(), booked);
         if (!slots.contains(command.time())) {
-            throw rejection(day, command);
+            throw day.rejection(command.time(), conflictMessage(command.origin()));
         }
 
         PatientResult patient = patients.resolve(
@@ -108,17 +105,9 @@ public class BookAppointmentService implements BookAppointmentUseCase {
     }
 
     /**
-     * A time the clinic does not attend is not a taken slot: it answers its own code and
-     * names the clinic's real windows. Everything else keeps the conflict message.
+     * The manual flow keeps its own conflict message; the clinic-hours wording is the same
+     * for every origin.
      */
-    private static DomainException rejection(
-            EffectiveAvailability.DayAvailability day, BookAppointmentCommand command) {
-        if (day.clinicClosedAt(command.time())) {
-            return new OutsideClinicHoursException(day.outsideClinicHoursMessage());
-        }
-        return new SlotTakenException(conflictMessage(command.origin()));
-    }
-
     private static String conflictMessage(AppointmentOrigin origin) {
         return origin == AppointmentOrigin.MANUAL
                 ? Appointment.STAFF_CONFLICT

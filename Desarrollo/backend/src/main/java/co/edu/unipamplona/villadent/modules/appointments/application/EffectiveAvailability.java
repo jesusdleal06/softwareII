@@ -1,9 +1,12 @@
 package co.edu.unipamplona.villadent.modules.appointments.application;
 
+import co.edu.unipamplona.villadent.modules.appointments.domain.error.OutsideClinicHoursException;
+import co.edu.unipamplona.villadent.modules.appointments.domain.error.SlotTakenException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.TimeWindow;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicScheduleUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ScheduleResult;
+import co.edu.unipamplona.villadent.shared.error.DomainException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -80,6 +83,19 @@ public class EffectiveAvailability {
         public boolean clinicClosedAt(LocalTime time) {
             return !clinicWindows.isEmpty()
                     && clinicWindows.stream().noneMatch(window -> window.contains(time));
+        }
+
+        /**
+         * The rejection of a time that cannot be booked that weekday: the clinic-hours code
+         * naming the real windows when the clinic is closed at that time, and the given
+         * conflict detail otherwise. Creation and both reschedule paths share this decision,
+         * so they answer the same code with the same wording.
+         */
+        public DomainException rejection(LocalTime time, String conflictDetail) {
+            if (clinicClosedAt(time)) {
+                return new OutsideClinicHoursException(outsideClinicHoursMessage());
+            }
+            return new SlotTakenException(conflictDetail);
         }
 
         /**

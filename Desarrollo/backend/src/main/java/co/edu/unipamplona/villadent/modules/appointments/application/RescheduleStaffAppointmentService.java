@@ -1,7 +1,6 @@
 package co.edu.unipamplona.villadent.modules.appointments.application;
 
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.AppointmentNotManageableException;
-import co.edu.unipamplona.villadent.modules.appointments.domain.error.SlotTakenException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointment;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AvailabilityCalculator;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.AppointmentResult;
@@ -59,14 +58,15 @@ public class RescheduleStaffAppointmentService implements RescheduleStaffAppoint
                 .stream()
                 .filter(other -> !other.id().equals(appointment.id()))
                 .toList();
+        EffectiveAvailability.DayAvailability day = availability.dayFor(appointment.dentistId(), date);
         List<LocalTime> slots = AvailabilityCalculator.availableSlots(
                 date,
                 now,
                 appointment.durationMinutes(),
-                availability.windowsFor(appointment.dentistId(), date),
+                day.windows(),
                 booked);
         if (!slots.contains(time)) {
-            throw new SlotTakenException(appointment.conflictMessage());
+            throw day.rejection(time, appointment.conflictMessage());
         }
         Appointment saved = appointments.save(appointment.reschedule(date, time));
         scheduleReminder.schedule(saved.id());

@@ -500,6 +500,46 @@ class StaffAgendaIntegrationTest {
     }
 
     @Test
+    @DisplayName("CP-RF06-07: the staff agenda rejects a 19:00 reschedule as OUTSIDE_CLINIC_HOURS")
+    void rescheduleOutsideTheClinicHoursFromTheStaffAgendaIsRejected() throws Exception {
+        LocalDate date = nextWorkingDay();
+        Dentist dentist = dentist("Dra. Camila Ortiz", null);
+        clinicHours(dentist, date);
+        // The plan's precondition: the clinic closes at 18:00 and the dentist still keeps a
+        // registered 19:00-20:00 window from before the clinic narrowed its hours.
+        schedules.save(Schedule.restore(
+                null, dentist.id(), date.getDayOfWeek().getValue(),
+                LocalTime.of(19, 0), LocalTime.of(20, 0), true));
+        Procedure cleaning = procedure("Limpieza", 30);
+        String token = tokenFor(Role.AUXILIAR);
+        MvcResult created = bookManual(
+                token, dentist, cleaning, date, LocalTime.of(9, 0), "Ana María Rueda", uniquePhone());
+        Long id = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.id")).longValue();
+
+        mockMvc.perform(patch("/api/v1/appointments/{id}/reschedule", id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"date":"%s","time":"19:00"}
+                                """.formatted(date)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OUTSIDE_CLINIC_HOURS"))
+                .andExpect(jsonPath("$.detail").value(
+                        ClinicScheduleFixture.outsideClinicHoursMessage(date)));
+
+        Appointment original = appointments.findById(id).orElseThrow();
+        assertThat(original.date()).isEqualTo(date);
+        assertThat(original.time()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(original.status().name()).isEqualTo("PENDIENTE");
+        // No slot changed: the original one is still occupied and 19:00 is still not offered.
+        mockMvc.perform(get("/api/v1/public/availability?dentistId=%d&date=%s&procedureId=%d"
+                        .formatted(dentist.id(), date, cleaning.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots", not(hasItem("09:00"))))
+                .andExpect(jsonPath("$.slots", not(hasItem("19:00"))));
+    }
+
+    @Test
     @DisplayName("staff status: a dentist changes only their own appointments")
     void dentistChangesOnlyTheirOwnStatus() throws Exception {
         LocalDate date = nextWorkingDay();
