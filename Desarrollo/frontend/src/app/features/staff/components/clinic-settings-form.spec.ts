@@ -6,6 +6,7 @@ import {
   ClinicSettingsForm,
   ClinicSettingsFormValue,
   clinicSettingsToForm,
+  formToClinicSettingsPayload,
 } from './clinic-settings-form';
 
 /** The settings endpoint as the backend answers it (S8), Monday to Friday plus Sunday. */
@@ -31,6 +32,7 @@ const SETTINGS: ClinicSettingsDto = {
     logoUrl: 'https://res.cloudinary.com/agendapro/villadent.png',
     logoDarkUrl: null,
     primaryColor: '#0f766e',
+    accentColor: null,
     siteDescription: 'Odontología familiar en Villa del Rosario.',
   },
   privacyPolicy: 'Tus datos se usan solo para gestionar la cita.',
@@ -206,6 +208,23 @@ describe('ClinicSettingsForm', () => {
       expect(swatch.value).not.toBe(primaryColor);
       expect(emitted).toHaveLength(0);
     }
+  });
+
+  it('CP-RNF02-03: sends the accent colour with the branding', () => {
+    const form = { ...clinicSettingsToForm(SETTINGS), accentColor: '#ABCDEF' };
+    const payload = formToClinicSettingsPayload(form, SETTINGS);
+    expect(payload.branding?.accentColor).toBe('#ABCDEF');
+  });
+
+  it('CP-RNF02-03: shows the message of a rejected accent on its own field', () => {
+    const fixture = render(clinicSettingsToForm(SETTINGS), {
+      accentColor: 'El color de acento debe tener el formato #RRGGBB.',
+    });
+    const el = fixture.nativeElement as HTMLElement;
+
+    const alert = el.querySelector('#config-color-acento-error') as HTMLElement;
+    expect(text(alert)).toBe('El color de acento debe tener el formato #RRGGBB.');
+    expect(field(fixture, 'config-color-acento').getAttribute('aria-invalid')).toBe('true');
   });
 
   it('shows the message of a rejected value on its own field', () => {

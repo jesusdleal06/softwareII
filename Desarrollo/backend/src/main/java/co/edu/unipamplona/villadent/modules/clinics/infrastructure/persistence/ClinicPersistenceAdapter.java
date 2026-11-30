@@ -132,6 +132,7 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
         configuration.setLogoUrl(settings.branding().logoUrl());
         configuration.setLogoDarkUrl(settings.branding().logoDarkUrl());
         configuration.setPrimaryColor(settings.branding().primaryColor());
+        configuration.setAccentColor(settings.branding().accentColor());
         configuration.setSiteDescription(settings.branding().siteDescription());
         configuration.setPrivacyPolicy(settings.privacyPolicy());
         configuration.setReminderDayBefore(settings.reminderTimes().dayBefore());

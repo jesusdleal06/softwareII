@@ -26,6 +26,7 @@ const CONFIG: ClinicConfig = {
     logoUrl: 'https://res.cloudinary.com/agendapro/villadent.png',
     logoDarkUrl: null,
     primaryColor: '#0f766e',
+    accentColor: '#0f766e',
     siteDescription: 'Odontología familiar en Villa del Rosario.',
   },
   privacyPolicy: 'Tus datos se usan solo para gestionar la cita.',

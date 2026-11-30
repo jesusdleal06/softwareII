@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path';
 import { appConfig } from './app.config';
 import { ClinicTitleStrategy } from './core/clinic/clinic-title-strategy';
 import {
+  CLINIC_ACCENT_FOREGROUND_PROPERTY,
+  CLINIC_ACCENT_PROPERTY,
   CLINIC_PRIMARY_PROPERTY,
   NEUTRAL_DESCRIPTION,
   NEUTRAL_TITLE,
@@ -52,6 +54,8 @@ describe('App', () => {
   // The shell writes on the shared jsdom document: leave nothing behind for another file.
   afterEach(() => {
     document.documentElement.style.removeProperty(CLINIC_PRIMARY_PROPERTY);
+    document.documentElement.style.removeProperty(CLINIC_ACCENT_PROPERTY);
+    document.documentElement.style.removeProperty(CLINIC_ACCENT_FOREGROUND_PROPERTY);
     document.querySelector('meta[name="description"]')?.remove();
   });
 
@@ -111,6 +115,25 @@ describe('App', () => {
   it('applies the clinic colour as a custom property on the root (S7)', () => {
     render();
     expect(document.documentElement.style.getPropertyValue(CLINIC_PRIMARY_PROPERTY)).toBe('#0f766e');
+  });
+
+  it('CP-RNF02-03: applies the accent pair on the root', () => {
+    render();
+    expect(document.documentElement.style.getPropertyValue(CLINIC_ACCENT_PROPERTY)).toBe('#0f766e');
+    expect(document.documentElement.style.getPropertyValue(CLINIC_ACCENT_FOREGROUND_PROPERTY)).toBe(
+      '#ffffff',
+    );
+  });
+
+  it('CP-RNF02-03: removes the accent pair when it fails contrast', () => {
+    render({
+      ...VILLADENT,
+      branding: { ...VILLADENT.branding, accentColor: '#7d7d7d' },
+    });
+    expect(document.documentElement.style.getPropertyValue(CLINIC_ACCENT_PROPERTY)).toBe('');
+    expect(document.documentElement.style.getPropertyValue(CLINIC_ACCENT_FOREGROUND_PROPERTY)).toBe(
+      '',
+    );
   });
 
   it('keeps the default palette when the clinic colour misses WCAG AA against white (S7)', async () => {

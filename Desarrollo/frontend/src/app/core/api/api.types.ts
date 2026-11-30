@@ -188,6 +188,7 @@ export interface ClinicBrandingDto {
   logoUrl: string | null;
   logoDarkUrl: string | null;
   primaryColor: string | null;
+  accentColor: string | null;
   siteDescription: string | null;
 }
 

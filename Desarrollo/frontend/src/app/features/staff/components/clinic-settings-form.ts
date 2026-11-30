@@ -32,6 +32,7 @@ export interface ClinicSettingsFormValue {
   logoUrl: string;
   logoDarkUrl: string;
   primaryColor: string;
+  accentColor: string;
   siteDescription: string;
   privacyPolicy: string;
 }
@@ -51,6 +52,7 @@ export interface ClinicSettingsErrors {
   logoUrl?: string;
   logoDarkUrl?: string;
   primaryColor?: string;
+  accentColor?: string;
   siteDescription?: string;
   privacyPolicy?: string;
 }
@@ -102,6 +104,7 @@ export const TAB_OF_FIELD: Readonly<Record<keyof ClinicSettingsErrors, ClinicSet
   logoUrl: 'marca',
   logoDarkUrl: 'marca',
   primaryColor: 'marca',
+  accentColor: 'marca',
   siteDescription: 'marca',
   privacyPolicy: 'privacidad',
 };
@@ -146,6 +149,7 @@ export function emptyClinicSettingsForm(): ClinicSettingsFormValue {
     logoUrl: '',
     logoDarkUrl: '',
     primaryColor: '',
+    accentColor: '',
     siteDescription: '',
     privacyPolicy: '',
   };
@@ -176,6 +180,7 @@ export function clinicSettingsToForm(settings: ClinicSettingsDto): ClinicSetting
     logoUrl: settings.branding?.logoUrl ?? '',
     logoDarkUrl: settings.branding?.logoDarkUrl ?? '',
     primaryColor: settings.branding?.primaryColor ?? '',
+    accentColor: settings.branding?.accentColor ?? '',
     siteDescription: settings.branding?.siteDescription ?? '',
     privacyPolicy: settings.privacyPolicy ?? '',
   };
@@ -205,6 +210,7 @@ export function formToClinicSettingsPayload(
       logoUrl: blankToNull(form.logoUrl),
       logoDarkUrl: blankToNull(form.logoDarkUrl),
       primaryColor: blankToNull(form.primaryColor),
+      accentColor: blankToNull(form.accentColor),
       siteDescription: blankToNull(form.siteDescription),
     },
     privacyPolicy: blankToNull(form.privacyPolicy),
@@ -263,6 +269,10 @@ export function validateClinicSettings(form: ClinicSettingsFormValue): ClinicSet
   const color = form.primaryColor.trim();
   if (color && !COLOR_PATTERN.test(color)) {
     errors.primaryColor = 'El color primario debe tener el formato #RRGGBB.';
+  }
+  const accent = form.accentColor.trim();
+  if (accent && !COLOR_PATTERN.test(accent)) {
+    errors.accentColor = 'El color de acento debe tener el formato #RRGGBB.';
   }
   if (form.siteDescription.trim().length > MAX_DESCRIPTION_LENGTH) {
     errors.siteDescription = 'La descripción del sitio no puede superar 300 caracteres.';
@@ -728,6 +738,26 @@ function minutesOf(time: string): number {
                   (input)="pickColor($event)"
                 />
               </div>
+              <div class="flex items-start gap-2">
+                <app-text-field
+                  class="min-w-0 flex-1"
+                  fieldId="config-color-acento"
+                  label="Color de acento"
+                  hint="Formato #RRGGBB. Si no cumple el contraste mínimo, el sitio usa su paleta."
+                  inputClass="h-11 sm:h-10"
+                  [value]="value().accentColor"
+                  [error]="errors().accentColor"
+                  (valueChange)="patch('accentColor', $event)"
+                />
+                <input
+                  id="config-color-acento-selector"
+                  type="color"
+                  class="mt-6 h-11 w-14 shrink-0 cursor-pointer rounded-md border border-input bg-muted p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:h-10 dark:bg-secondary"
+                  [value]="accentSwatchColor()"
+                  aria-label="Elegir color de acento"
+                  (input)="pickAccentColor($event)"
+                />
+              </div>
               <app-text-field
                 fieldId="config-descripcion-sitio"
                 label="Descripción del sitio"
@@ -906,6 +936,16 @@ export class ClinicSettingsForm {
     this.patch('primaryColor', (event.target as HTMLInputElement).value);
   }
 
+  /** The accent swatch mirrors the hexadecimal field, exactly like the primary one. */
+  protected accentSwatchColor(): string {
+    const color = this.value().accentColor.trim();
+    return COLOR_PATTERN.test(color) ? color.toLowerCase() : '';
+  }
+
+  protected pickAccentColor(event: Event): void {
+    this.patch('accentColor', (event.target as HTMLInputElement).value);
+  }
+
   /** The logo the clinic has right now; the stored URL is what a preview can show here. */
   protected logoPreview(): string | null {
     const logoUrl = this.value().logoUrl.trim();
@@ -949,6 +989,7 @@ export class ClinicSettingsForm {
       | 'logoUrl'
       | 'logoDarkUrl'
       | 'primaryColor'
+      | 'accentColor'
       | 'siteDescription'
       | 'privacyPolicy',
     value: string,
