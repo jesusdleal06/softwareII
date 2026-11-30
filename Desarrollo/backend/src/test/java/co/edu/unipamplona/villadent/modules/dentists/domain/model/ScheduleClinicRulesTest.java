@@ -8,6 +8,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicShift;
 import co.edu.unipamplona.villadent.modules.dentists.domain.error.InvalidScheduleException;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -74,5 +75,34 @@ class ScheduleClinicRulesTest {
                 1L, 6, LocalTime.of(8, 0), LocalTime.of(12, 0), ClinicSchedule.villadent()))
                 .isInstanceOf(InvalidScheduleException.class)
                 .hasMessage(SATURDAY_CLOSED);
+    }
+
+    /** The same week as Villadent, with one day left without shifts. */
+    private static ClinicSchedule closedOn(int closedDay) {
+        List<ClinicDaySchedule> days = new ArrayList<>();
+        for (int day = 1; day <= 7; day++) {
+            days.add(day == closedDay
+                    ? new ClinicDaySchedule(day, List.of())
+                    : new ClinicDaySchedule(day, List.of(
+                            new ClinicShift("Mañana", LocalTime.of(8, 0), LocalTime.of(12, 0)))));
+        }
+        return new ClinicSchedule(days);
+    }
+
+    @Test
+    @DisplayName("A4: the closed-day message names the day the clinic really closes")
+    void namesTheDayTheClinicCloses() {
+        assertThatThrownBy(() -> Schedule.create(
+                1L, 1, LocalTime.of(9, 0), LocalTime.of(10, 0), closedOn(1)))
+                .isInstanceOf(InvalidScheduleException.class)
+                .hasMessage("La clínica no atiende los lunes.");
+        assertThatThrownBy(() -> Schedule.create(
+                1L, 7, LocalTime.of(9, 0), LocalTime.of(10, 0), closedOn(7)))
+                .isInstanceOf(InvalidScheduleException.class)
+                .hasMessage("La clínica no atiende los domingos.");
+        assertThatThrownBy(() -> Schedule.create(
+                1L, 3, LocalTime.of(9, 0), LocalTime.of(10, 0), closedOn(3)))
+                .isInstanceOf(InvalidScheduleException.class)
+                .hasMessage("La clínica no atiende los miércoles.");
     }
 }

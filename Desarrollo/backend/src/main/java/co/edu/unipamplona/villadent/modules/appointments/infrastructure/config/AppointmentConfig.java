@@ -4,6 +4,7 @@ import co.edu.unipamplona.villadent.modules.appointments.application.Appointment
 import co.edu.unipamplona.villadent.modules.appointments.application.AttachManageTokenService;
 import co.edu.unipamplona.villadent.modules.appointments.application.BookAppointmentService;
 import co.edu.unipamplona.villadent.modules.appointments.application.ChangeAppointmentStatusService;
+import co.edu.unipamplona.villadent.modules.appointments.application.EffectiveAvailability;
 import co.edu.unipamplona.villadent.modules.appointments.application.GetReminderAppointmentService;
 import co.edu.unipamplona.villadent.modules.appointments.application.ManageAppointmentService;
 import co.edu.unipamplona.villadent.modules.appointments.application.RescheduleStaffAppointmentService;
@@ -21,6 +22,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.Ge
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAvailabilityUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicScheduleUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.FindPatientUseCase;
@@ -31,6 +33,7 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.GetRe
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageTokenGenerator;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ConsumeVerificationTokenUseCase;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,30 +42,38 @@ import org.springframework.context.annotation.Configuration;
 public class AppointmentConfig {
 
     @Bean
+    public EffectiveAvailability effectiveAvailability(
+            ListSchedulesUseCase schedules,
+            GetClinicScheduleUseCase clinicSchedules) {
+        return new EffectiveAvailability(schedules, clinicSchedules, TenantContext::requireClinicId);
+    }
+
+    @Bean
     public GetAvailabilityUseCase getAvailabilityUseCase(
             FindDentistUseCase dentists,
-            ListSchedulesUseCase schedules,
             FindProcedureUseCase procedures,
             AppointmentRepository appointments,
             Clock clock,
-            ClinicZonePort zones) {
-        return new GetAvailabilityService(dentists, schedules, procedures, appointments, clock, zones);
+            ClinicZonePort zones,
+            EffectiveAvailability availability) {
+        return new GetAvailabilityService(
+                dentists, procedures, appointments, clock, zones, availability);
     }
 
     @Bean
     public BookAppointmentUseCase bookAppointmentUseCase(
             FindDentistUseCase dentists,
-            ListSchedulesUseCase schedules,
             FindProcedureUseCase procedures,
             ResolvePatientUseCase patients,
             AppointmentRepository appointments,
             ScheduleReminderUseCase scheduleReminder,
             ConsumeVerificationTokenUseCase verificationTokens,
             Clock clock,
-            ClinicZonePort zones) {
+            ClinicZonePort zones,
+            EffectiveAvailability availability) {
         return new BookAppointmentService(
-                dentists, schedules, procedures, patients, appointments, scheduleReminder,
-                verificationTokens, clock, zones);
+                dentists, procedures, patients, appointments, scheduleReminder,
+                verificationTokens, clock, zones, availability);
     }
 
     @Bean
@@ -88,23 +99,23 @@ public class AppointmentConfig {
             FindPatientUseCase patients,
             FindDentistUseCase dentists,
             FindProcedureUseCase procedures,
-            ListSchedulesUseCase schedules,
             ScheduleReminderUseCase scheduleReminder,
             CancelReminderUseCase cancelReminder,
             ManageTokenGenerator tokenGenerator,
             Clock clock,
-            ClinicZonePort zones) {
+            ClinicZonePort zones,
+            EffectiveAvailability availability) {
         return new ManageAppointmentService(
                 appointments,
                 patients,
                 dentists,
                 procedures,
-                schedules,
                 scheduleReminder,
                 cancelReminder,
                 tokenGenerator,
                 clock,
-                zones);
+                zones,
+                availability);
     }
 
     @Bean
@@ -131,13 +142,13 @@ public class AppointmentConfig {
     @Bean
     public RescheduleStaffAppointmentUseCase rescheduleStaffAppointmentUseCase(
             AppointmentRepository appointments,
-            ListSchedulesUseCase schedules,
             ScheduleReminderUseCase scheduleReminder,
             AppointmentResultAssembler assembler,
             Clock clock,
-            ClinicZonePort zones) {
+            ClinicZonePort zones,
+            EffectiveAvailability availability) {
         return new RescheduleStaffAppointmentService(
-                appointments, schedules, scheduleReminder, assembler, clock, zones);
+                appointments, scheduleReminder, assembler, clock, zones, availability);
     }
 
     @Bean

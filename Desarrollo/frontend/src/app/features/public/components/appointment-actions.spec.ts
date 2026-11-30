@@ -105,10 +105,13 @@ describe('AppointmentActions', () => {
 
   it('reschedules the appointment with the same dentist', async () => {
     store.rescheduleManaged.mockResolvedValue({
-      ...active,
-      date: '2026-10-15',
-      time: '10:00',
-      status: 'Reprogramada',
+      ok: true,
+      appointment: {
+        ...active,
+        date: '2026-10-15',
+        time: '10:00',
+        status: 'Reprogramada',
+      },
     });
     await render('token-1');
     await press('Reprogramar');
@@ -166,6 +169,51 @@ describe('AppointmentActions', () => {
 
     await press('Confirmar nuevo horario');
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Este horario acaba de ser ocupado');
+  });
+
+  // An hour outside the clinic hours is not a taken slot: the page repeats the server's
+  // own sentence (weekday and real windows) instead of the conflict or the generic text.
+  it('shows the server out-of-hours message when rescheduling', async () => {
+    const outOfHours = 'La clínica no atiende a esa hora: lunes 08:00-12:00 y 14:00-18:00.';
+    store.rescheduleManaged.mockResolvedValue({ ok: false, reason: 'fuera-de-horario', message: outOfHours });
+    await render('token-1', 'reprogramar');
+    getByText<HTMLButtonElement>(el, '[aria-label="Día"] button', '15').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await settle();
+    fixture.detectChanges();
+    getByText<HTMLButtonElement>(el, '[aria-label="Horarios de la mañana"] button', '10:00 AM').click();
+    fixture.detectChanges();
+
+    await press('Confirmar nuevo horario');
+
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(outOfHours);
+    expect(text(el)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(el)).not.toContain('No pudimos reprogramar');
+    expect(text(el)).toContain('Elige tu nuevo horario');
+  });
+
+  // A weekday the clinic never opens rejects the whole day: the page repeats the server's
+  // sentence and drops the chosen day, because no hour of it could ever be valid.
+  it('shows the server closed-day message when rescheduling', async () => {
+    const closed = 'La clínica no abre los sábados. Elige otro día.';
+    store.rescheduleManaged.mockResolvedValue({ ok: false, reason: 'cerrado', message: closed });
+    await render('token-1', 'reprogramar');
+    getByText<HTMLButtonElement>(el, '[aria-label="Día"] button', '15').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await settle();
+    fixture.detectChanges();
+    getByText<HTMLButtonElement>(el, '[aria-label="Horarios de la mañana"] button', '10:00 AM').click();
+    fixture.detectChanges();
+
+    await press('Confirmar nuevo horario');
+
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(closed);
+    expect(text(el)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(el)).not.toContain('No pudimos reprogramar');
+    expect(text(el)).toContain('Elige tu nuevo horario');
+    expect(getByText(el, '[aria-label="Día"] button', '15').getAttribute('aria-checked')).toBe('false');
   });
 
   it('does not offer changes for an appointment that is no longer active', async () => {

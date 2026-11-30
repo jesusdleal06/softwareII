@@ -1,8 +1,21 @@
 /**
- * Platform domain, mirrored from `app.platform.domain` in the API's
- * `application.properties` (default `agendapro.co`).
+ * The two hosts the API treats as the platform, published by
+ * `GET /api/v1/public/platform` (`app.platform.domain` and
+ * `app.platform.admin-domain`).
  */
-const PLATFORM_DOMAIN = 'agendapro.co';
+export interface PlatformHosts {
+  /** `app.platform.domain`: the platform domain itself. */
+  domain: string;
+  /** `app.platform.admin-domain`: where the platform admin signs in. */
+  adminDomain: string;
+}
+
+/**
+ * Domain of the shipped deployments, used until the API publishes the real one and
+ * kept as the fallback when that answer never arrives, so a failed bootstrap cannot
+ * make the panel unreachable.
+ */
+const FALLBACK_DOMAIN = 'agendapro.co';
 
 /** Label the API reserves for the platform panel: `app.platform.admin-domain` = `admin.<platform domain>`. */
 const PLATFORM_ADMIN_LABEL = 'admin';
@@ -14,6 +27,25 @@ const PLATFORM_ADMIN_LABEL = 'admin';
  */
 const LOCAL_DOMAIN = 'localhost';
 
+/** Hosts published by the API, or `null` while they are unknown (fallback in use). */
+let published: PlatformHosts | null = null;
+
+/**
+ * Records the hosts the API publishes. `null`, a missing field or a blank value keeps
+ * the fallback: a half-read answer must never leave the app without a platform host.
+ */
+export function setPlatformHosts(hosts: Partial<PlatformHosts> | null | undefined): void {
+  const domain = normalizeHost(typeof hosts?.domain === 'string' ? hosts.domain : '');
+  if (!domain) {
+    published = null;
+    return;
+  }
+  const adminDomain =
+    normalizeHost(typeof hosts?.adminDomain === 'string' ? hosts.adminDomain : '') ??
+    `${PLATFORM_ADMIN_LABEL}.${domain}`;
+  published = { domain, adminDomain };
+}
+
 /**
  * Whether `hostname` serves the platform panel instead of a clinic site (S8).
  *
@@ -23,23 +55,22 @@ const LOCAL_DOMAIN = 'localhost';
  * reachable. The platform administrator signs in only on this host.
  *
  * The rule mirrors `TenantResolutionFilter#isPlatformHost` of the API, which owns it: the
- * host is `app.platform.domain` or `app.platform.admin-domain` (default
- * `admin.<platform domain>`). The spelling normalization is the one
- * `ReservedHosts#normalize` applies — trim, lower case, cut at the port, drop blanks.
- *
- * Keep `PLATFORM_DOMAIN`, `PLATFORM_ADMIN_LABEL` and `LOCAL_DOMAIN` in sync with
- * `Desarrollo/backend/src/main/resources/application.properties`
- * (`app.platform.domain`, `app.platform.admin-domain`). A platform host the API serves and
- * this list does not name takes the clinic path again: the panel and the platform login
- * become unreachable, which is the defect this function exists to prevent.
+ * host is `app.platform.domain` or `app.platform.admin-domain`. The spellings come from
+ * `GET /api/v1/public/platform`, loaded once at bootstrap, so a deployment that changes
+ * the domain is recognised without a rebuild; `FALLBACK_DOMAIN` and `admin.localhost`
+ * answer until that request returns and whenever it fails. The spelling normalization is
+ * the one `ReservedHosts#normalize` applies — trim, lower case, cut at the port, drop
+ * blanks.
  */
 export function isPlatformHost(hostname: string): boolean {
   const host = normalizeHost(hostname);
   if (!host) return false;
-  if (host === PLATFORM_DOMAIN) return true;
-  return [PLATFORM_DOMAIN, LOCAL_DOMAIN].some(
-    (domain) => host === `${PLATFORM_ADMIN_LABEL}.${domain}`,
-  );
+  // The bare development host is a clinic site, never the platform panel — even when
+  // the API of that stack names `localhost` as its platform domain.
+  if (host === LOCAL_DOMAIN) return false;
+  const domain = published?.domain ?? FALLBACK_DOMAIN;
+  const adminDomain = published?.adminDomain ?? `${PLATFORM_ADMIN_LABEL}.${FALLBACK_DOMAIN}`;
+  return host === domain || host === adminDomain || host === `${PLATFORM_ADMIN_LABEL}.${LOCAL_DOMAIN}`;
 }
 
 /** Same normalization as `ReservedHosts#normalize`: trim, lower case, no port, no blanks. */

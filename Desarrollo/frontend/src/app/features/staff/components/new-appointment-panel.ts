@@ -217,6 +217,15 @@ export class NewAppointmentPanel implements OnInit {
         scrollModalToTop();
       } else if (result.reason === 'conflicto') {
         this.conflict();
+      } else if (result.reason === 'fuera-de-horario') {
+        // The server already names the weekday and the clinic's hours; the slot stays
+        // chosen so the auxiliar only has to move the hour.
+        this.warn(result.message);
+      } else if (result.reason === 'cerrado') {
+        // A closed weekday has no hour to move to, so the day goes with it and the
+        // auxiliar has to choose another one.
+        this.selection.update((s) => ({ ...s, date: '', time: '' }));
+        this.warn(result.message);
       } else {
         this.showActive();
       }

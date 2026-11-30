@@ -77,12 +77,16 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
      */
     private static final String WHATSAPP_WEBHOOK_PATH = "/api/v1/public/whatsapp/webhook";
 
+    /** Publishes the platform hosts the client compares against, so the request needs no tenant. */
+    private static final String PUBLIC_PLATFORM_PATH = "/api/v1/public/platform";
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
         return path.startsWith("/error")
                 || path.startsWith("/actuator")
-                || path.startsWith(WHATSAPP_WEBHOOK_PATH);
+                || path.startsWith(WHATSAPP_WEBHOOK_PATH)
+                || path.startsWith(PUBLIC_PLATFORM_PATH);
     }
 
     @Override

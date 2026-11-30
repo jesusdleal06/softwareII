@@ -32,6 +32,18 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("demo")
 class DemoAppointmentSeederTest {
 
+    /**
+     * The clinic's own zone. The seeder computes "today" there, so every assertion about
+     * past and future appointments has to use the same day, never the UTC one.
+     */
+    private static final ZoneId CLINIC_ZONE = ZoneId.of("America/Bogota");
+
+    /** A weekday a clinic may keep closed; the demo week seeds four appointments on it. */
+    private static final int WEDNESDAY = 3;
+    /** Day offset 2 of the demo week: the four appointments the seeder places on Wednesday. */
+    private static final int WEDNESDAY_SEEDS_PER_WEEK = 4;
+    private static final int SEEDED_WEEKS = 3;
+
     @Autowired
     private DemoAppointmentSeeder seeder;
 
@@ -54,8 +66,25 @@ class DemoAppointmentSeederTest {
         TenantContext.clear();
     }
 
+    /**
+     * The clinic schedule lives in {@code horarios_clinica}; a deactivated shift is the
+     * same closed day the settings screen writes, and the seeder must read it there.
+     */
+    private void setWeekdayOpen(int dayOfWeek, boolean open) {
+        jdbc.update("""
+                UPDATE horarios_clinica SET activo = ?
+                 WHERE id_clinica = ? AND dia_semana = ?
+                """, open, TenantContext.DEFAULT_CLINIC_ID, dayOfWeek);
+    }
+
+    /** Empties the agenda and seeds it again, like a demo database that has no appointments. */
+    private void reseed() throws Exception {
+        jdbc.update("DELETE FROM citas WHERE id_clinica = ?", TenantContext.DEFAULT_CLINIC_ID);
+        seeder.run(new DefaultApplicationArguments(new String[0]));
+    }
+
     private List<Appointment> seededWindow() {
-        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneId.of("America/Bogota"));
+        LocalDate today = LocalDate.ofInstant(clock.instant(), CLINIC_ZONE);
         LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         return appointments.findForReport(monday.minusWeeks(1), monday.plusWeeks(1).plusDays(6), null);
     }
@@ -64,7 +93,7 @@ class DemoAppointmentSeederTest {
     @DisplayName("The demo profile fills the previous, current and next week with appointments")
     void fillsThreeWeeksOfAppointments() {
         List<Appointment> seeded = seededWindow();
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = LocalDate.ofInstant(clock.instant(), CLINIC_ZONE);
 
         assertThat(seeded).hasSize(51);
         // Past days are history: attended, no-show or cancelled, never still pending.
@@ -100,6 +129,26 @@ class DemoAppointmentSeederTest {
                     assertThat(appointment.time().plusMinutes(appointment.durationMinutes()))
                             .isBeforeOrEqualTo(LocalTime.of(13, 0));
                 });
+    }
+
+    @Test
+    @DisplayName("A clinic closed on a weekday gets no appointment that day, and loses only those seeds")
+    void skipsTheWeekdayTheClinicDoesNotAttend() throws Exception {
+        try {
+            setWeekdayOpen(WEDNESDAY, false);
+            reseed();
+
+            List<Appointment> seeded = seededWindow();
+
+            // Sin consultar el horario, el sembrador reservaba por desplazamiento desde el
+            // lunes y la clínica cerrada el miércoles recibía citas ese miércoles igual.
+            assertThat(seeded).noneMatch(appointment ->
+                    appointment.date().getDayOfWeek() == DayOfWeek.WEDNESDAY);
+            assertThat(seeded).hasSize(51 - SEEDED_WEEKS * WEDNESDAY_SEEDS_PER_WEEK);
+        } finally {
+            setWeekdayOpen(WEDNESDAY, true);
+            reseed();
+        }
     }
 
     @Test

@@ -192,8 +192,13 @@ export class AppointmentDetail {
         this.showMessage(`Cita reprogramada para el ${formatDate(date)} a las ${formatTime(time)}.`);
         this.mode.set('detail');
       } else {
-        this.notice.set(CONFLICT_MESSAGE);
-        this.selection.update((s) => ({ ...s, time: '' }));
+        // Outside the clinic hours the server names the weekday and the real windows;
+        // a weekday the clinic never opens gets its own sentence. Both are repeated
+        // here, while a real taken slot keeps the conflict wording.
+        const closed = result.reason === 'cerrado';
+        this.notice.set(result.reason === 'fuera-de-horario' || closed ? result.message : CONFLICT_MESSAGE);
+        // A closed weekday leaves no valid hour, so the chosen day is dropped as well.
+        this.selection.update((s) => (closed ? { ...s, date: '', time: '' } : { ...s, time: '' }));
         scrollModalToTop();
       }
     } catch {

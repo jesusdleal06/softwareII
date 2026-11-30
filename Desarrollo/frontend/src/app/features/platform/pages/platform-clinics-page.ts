@@ -38,7 +38,7 @@ export const PAGE_HOST = new InjectionToken<Pick<Location, 'protocol' | 'hostnam
  * Public address of a clinic site: the platform panel runs on `admin.<domain>` and each
  * clinic on `<slug>.<domain>`, so the slug replaces the platform host's first label while
  * the protocol and port stay. A host without that shape — a bare `localhost`, an IPv4 or
- * IPv6 address — yields `null`: no address is printed instead of an invented one.
+ * IPv6 address — yields `null`: the caller names the slug instead of inventing an address.
  */
 function publicSiteUrl(
   host: Pick<Location, 'protocol' | 'hostname' | 'port'>,
@@ -330,11 +330,13 @@ export class PlatformClinicsPage implements OnInit {
     );
   }
 
-  /** The owner learns the clinic exists and where its site lives, when the host says it. */
+  /** The owner learns the clinic exists and where its site lives, at every host. */
   private createdMessage(clinic: PlatformClinicDto): string {
     const created = `Creamos la clínica ${clinic.name}.`;
     const site = publicSiteUrl(this.host, clinic.slug);
-    return site ? `${created} Su sitio público es ${site}.` : created;
+    return site
+      ? `${created} Su sitio público es ${site}.`
+      : `${created} Su sitio público se publica con el identificador ${clinic.slug}.`;
   }
 
   /** Applies one change of a clinic and keeps the row in step with the answer. */

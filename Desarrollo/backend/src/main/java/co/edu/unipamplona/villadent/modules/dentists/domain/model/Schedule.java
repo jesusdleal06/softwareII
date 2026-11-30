@@ -7,8 +7,6 @@ import java.util.stream.Collectors;
 
 public final class Schedule {
 
-    static final String SATURDAY_CLOSED = "La clínica no atiende los sábados.";
-    static final String CLINIC_CLOSED = "La clínica no atiende ese día.";
     private static final String OUTSIDE_HOURS_HEADER =
             "El horario debe quedar dentro de la jornada de la clínica: ";
     private static final String[] DAY_NAMES = {
@@ -117,11 +115,28 @@ public final class Schedule {
             return;
         }
         if (!clinicSchedule.isOpenOn(dayOfWeek)) {
-            throw new InvalidScheduleException(dayOfWeek == 6 ? SATURDAY_CLOSED : CLINIC_CLOSED);
+            throw new InvalidScheduleException(closedDay(dayOfWeek));
         }
         if (!clinicSchedule.allows(dayOfWeek, start, end)) {
             throw new InvalidScheduleException(outsideHours(clinicSchedule, dayOfWeek));
         }
+    }
+
+    /** Names the day the clinic closes, so the message is never about Saturday by default. */
+    private static String closedDay(int dayOfWeek) {
+        return "La clínica no atiende "
+                + switch (dayOfWeek) {
+                    case 1 -> "los lunes";
+                    case 2 -> "los martes";
+                    case 3 -> "los miércoles";
+                    case 4 -> "los jueves";
+                    case 5 -> "los viernes";
+                    case 6 -> "los sábados";
+                    case 7 -> "los domingos";
+                    default -> throw new InvalidScheduleException(
+                            "El día de la semana debe estar entre 1 y 7.");
+                }
+                + ".";
     }
 
     /**

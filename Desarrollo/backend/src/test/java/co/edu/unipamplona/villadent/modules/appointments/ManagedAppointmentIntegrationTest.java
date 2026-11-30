@@ -1,12 +1,15 @@
 package co.edu.unipamplona.villadent.modules.appointments;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
+import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointment;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentOrigin;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase.BookAppointmentCommand;
@@ -48,6 +51,9 @@ import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 class ManagedAppointmentIntegrationTest {
 
     private static final LocalDate MONDAY = LocalDate.of(2026, 10, 26);
+    /** The clinic opens Monday to Friday and Sunday, so Saturday has no shifts at all. */
+    private static final LocalDate SATURDAY = LocalDate.of(2026, 10, 31);
+    private static final String SATURDAY_CLOSED = "La clínica no abre los sábados. Elige otro día.";
     private static final String MANAGE_BASE = "http://localhost:4200/cita/";
 
     @Autowired
@@ -217,5 +223,66 @@ class ManagedAppointmentIntegrationTest {
         var original = appointments.findById(first).orElseThrow();
         assertThat(original.time()).isEqualTo(LocalTime.of(10, 0));
         assertThat(original.status().name()).isEqualTo("PENDIENTE");
+    }
+
+    @Test
+    @DisplayName("CP-RF07-05: the manage link rejects a Saturday reschedule as CLINIC_CLOSED")
+    void reschedulingToSaturdayFromTheManageLinkIsRejected() throws Exception {
+        Long id = book(LocalTime.of(10, 0));
+        String token = tokenFor(LocalTime.of(10, 0));
+
+        mockMvc.perform(post(manageUrl(token) + "/reschedule")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"date": "2026-10-31", "time": "09:00"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CLINIC_CLOSED"))
+                .andExpect(jsonPath("$.detail").value(SATURDAY_CLOSED));
+
+        var original = appointments.findById(id).orElseThrow();
+        assertThat(original.date()).isEqualTo(MONDAY);
+        assertThat(original.time()).isEqualTo(LocalTime.of(10, 0));
+        assertThat(original.status().name()).isEqualTo("PENDIENTE");
+        assertThat(appointments.findByDentistIdAndDate(dentist.id(), SATURDAY)).isEmpty();
+        mockMvc.perform(get("/api/v1/public/availability?dentistId=%d&date=%s&procedureId=%d"
+                        .formatted(dentist.id(), SATURDAY, procedure.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots").isEmpty());
+    }
+
+    @Test
+    @DisplayName("CP-RF06-07: the manage link rejects a 19:00 reschedule as OUTSIDE_CLINIC_HOURS")
+    void reschedulingOutsideTheClinicHoursFromTheManageLinkIsRejected() throws Exception {
+        // The plan's precondition: the clinic closes at 18:00 and the dentist still keeps a
+        // registered 19:00-20:00 window from before the clinic narrowed its hours.
+        schedules.save(Schedule.restore(
+                null, dentist.id(), MONDAY.getDayOfWeek().getValue(),
+                LocalTime.of(19, 0), LocalTime.of(20, 0), true));
+        Long id = book(LocalTime.of(10, 0));
+        String token = tokenFor(LocalTime.of(10, 0));
+
+        mockMvc.perform(post(manageUrl(token) + "/reschedule")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"date": "2026-10-26", "time": "19:00"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OUTSIDE_CLINIC_HOURS"))
+                .andExpect(jsonPath("$.detail").value(
+                        ClinicScheduleFixture.outsideClinicHoursMessage(MONDAY)));
+
+        var original = appointments.findById(id).orElseThrow();
+        assertThat(original.date()).isEqualTo(MONDAY);
+        assertThat(original.time()).isEqualTo(LocalTime.of(10, 0));
+        assertThat(original.status().name()).isEqualTo("PENDIENTE");
+        assertThat(appointments.findByDentistIdAndDate(dentist.id(), MONDAY))
+                .extracting(Appointment::time)
+                .containsExactly(LocalTime.of(10, 0));
+        mockMvc.perform(get("/api/v1/public/availability?dentistId=%d&date=%s&procedureId=%d"
+                        .formatted(dentist.id(), MONDAY, procedure.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots", not(hasItem("19:00"))))
+                .andExpect(jsonPath("$.slots", not(hasItem("10:00"))));
     }
 }

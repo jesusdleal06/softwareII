@@ -364,15 +364,20 @@ export async function getReport(
   return (await response.json()) as ReportDto;
 }
 
+/**
+ * Creates a dentist. Without `schedules` the new dentist inherits the clinic's opening
+ * hours, which is the normal path; an explicit list keeps exactly those windows.
+ */
 export async function registerDentist(
   api: APIRequestContext,
   token: string,
   name: string,
   specialty: string,
+  schedules?: { dayOfWeek: number; start: string; end: string }[],
 ): Promise<DentistDto> {
   const response = await api.post('/api/v1/dentists', {
     headers: authHeaders(token),
-    data: { name, specialty },
+    data: schedules ? { name, specialty, schedules } : { name, specialty },
   });
   expect([200, 201]).toContain(response.status());
   return (await response.json()) as DentistDto;

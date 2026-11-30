@@ -14,8 +14,8 @@ import { Session } from '../../../core/models';
 import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { CLOCK } from '../../../core/services/tokens';
 import { provideFakeClinicConfig } from '../../../shared/testing/clinic-config.fixture';
-import { clickButton, getByText, settle, text } from '../../../shared/testing/dom';
-import { createFakeStore, provideFakeStore } from '../../../shared/testing/fake-store';
+import { clickButton, getByText, settle, text, typeInto } from '../../../shared/testing/dom';
+import { createFakeStore, FakeStore, provideFakeStore } from '../../../shared/testing/fake-store';
 import { ASSISTANT_SESSION, DENTIST_SESSION } from '../../../shared/testing/session';
 
 import '../layout/staff-shell';
@@ -60,6 +60,8 @@ const APPOINTMENTS = [
 
 describe('staff pages', () => {
   let harness: RouterTestingHarness;
+  /** Store double of the last page opened, so a case can answer like the API would. */
+  let store: FakeStore;
 
   /**
    * The platform host (S8): the app initializer finds no clinic because there is none,
@@ -82,7 +84,7 @@ describe('staff pages', () => {
     session?: Session,
     extraProviders: Provider[] = [],
   ): Promise<HTMLElement> {
-    const store = createFakeStore({ now: NOW, session: session ?? null, appointments: APPOINTMENTS.map((a) => ({ ...a })) });
+    store = createFakeStore({ now: NOW, session: session ?? null, appointments: APPOINTMENTS.map((a) => ({ ...a })) });
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes, withComponentInputBinding()),
@@ -97,6 +99,62 @@ describe('staff pages', () => {
     await settle();
     harness.detectChanges();
     return harness.fixture.nativeElement as HTMLElement;
+  }
+
+  /** Opens the manual panel, picks a free slot and its patient, and presses «Guardar cita». */
+  async function saveManualPanel(el: HTMLElement): Promise<HTMLElement> {
+    clickButton(el, 'Nueva cita manual');
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    const dialog = el.querySelector('dialog') as HTMLElement;
+    const choose = (id: string, value: string): void => {
+      const select = dialog.querySelector(id) as HTMLSelectElement;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      harness.detectChanges();
+    };
+    choose('#sp-dentista-select', 'd1');
+    choose('#sp-proc-select', 'p1');
+    getByText(dialog, '[aria-label="Día"] button', '15').click();
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    getByText(dialog, '[aria-label="Horarios de la mañana"] button', '10:00 AM').click();
+    harness.detectChanges();
+    typeInto(dialog.querySelector('#nc-nombre') as HTMLInputElement, 'Ana Pérez');
+    harness.detectChanges();
+    typeInto(dialog.querySelector('#nc-telefono') as HTMLInputElement, '300 999 8877');
+    harness.detectChanges();
+    clickButton(dialog, 'Guardar cita');
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    return dialog;
+  }
+
+  /** Opens the detail of `c9` from the agenda, reschedules it and confirms the new slot. */
+  async function rescheduleFromAgenda(el: HTMLElement): Promise<HTMLElement> {
+    (el.querySelector('button[aria-label^="Rosa Elvira Jaimes,"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    clickButton(el, 'Reprogramar');
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    const dialog = el.querySelector('dialog') as HTMLElement;
+    getByText(dialog, '[aria-label="Día"] button', '15').click();
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    getByText(dialog, '[aria-label="Horarios de la mañana"] button', '10:00 AM').click();
+    harness.detectChanges();
+    clickButton(dialog, 'Confirmar nuevo horario');
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    return dialog;
   }
 
   it('renders the login page with the public header and footer', async () => {
@@ -243,6 +301,80 @@ describe('staff pages', () => {
     expect(text(el.querySelector('dialog') as HTMLElement)).toContain(
       'Para solicitudes recibidas por llamada o WhatsApp.',
     );
+  });
+
+  // The server names the weekday and the clinic's real windows when the time is outside
+  // the opening hours, so the panel repeats that message instead of the taken-slot text
+  // or the connection error.
+  it('shows the server out-of-hours message on a manual booking', async () => {
+    const el = await open('/panel/agenda', ASSISTANT_SESSION);
+    const outOfHours = 'La clínica no atiende a esa hora: lunes 08:00-12:00 y 14:00-18:00.';
+    store.createAppointment.mockResolvedValue({ ok: false, reason: 'fuera-de-horario', message: outOfHours });
+
+    const dialog = await saveManualPanel(el);
+
+    const alerts = Array.from(dialog.querySelectorAll('form > [role="alert"]')).map((a) => text(a));
+    expect(alerts).toContain(outOfHours);
+    expect(text(dialog)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(dialog)).not.toContain('Revisa la conexión');
+  });
+
+  // PRESERVE: a slot somebody else took keeps the previous wording and clears the hour.
+  it('keeps the taken-slot message on a manual booking conflict', async () => {
+    const el = await open('/panel/agenda', ASSISTANT_SESSION);
+    store.createAppointment.mockResolvedValue({ ok: false, reason: 'conflicto' });
+
+    const dialog = await saveManualPanel(el);
+
+    expect(Array.from(dialog.querySelectorAll('form > [role="alert"]')).map((a) => text(a))).toEqual([
+      'Este horario acaba de ser ocupado, elige otro.',
+    ]);
+  });
+
+  // A weekday the clinic never opens leaves no hour to move to, so the panel repeats the
+  // server's sentence and sends the auxiliar back to choose another day.
+  it('shows the server closed-day message on a manual booking', async () => {
+    const el = await open('/panel/agenda', ASSISTANT_SESSION);
+    const closed = 'La clínica no abre los sábados. Elige otro día.';
+    store.createAppointment.mockResolvedValue({ ok: false, reason: 'cerrado', message: closed });
+
+    const dialog = await saveManualPanel(el);
+
+    const alerts = Array.from(dialog.querySelectorAll('form > [role="alert"]')).map((a) => text(a));
+    expect(alerts).toContain(closed);
+    expect(text(dialog)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(dialog)).not.toContain('Revisa la conexión');
+    expect(getByText(dialog, '[aria-label="Día"] button', '15').getAttribute('aria-checked')).toBe('false');
+  });
+
+  // The same contract on the agenda: outside the opening hours the panel repeats the
+  // server's sentence instead of the taken-slot text or the generic failure.
+  it('shows the server out-of-hours message when rescheduling from the agenda', async () => {
+    const el = await open('/panel/agenda', ASSISTANT_SESSION);
+    const outOfHours = 'La clínica no atiende a esa hora: lunes 08:00-12:00 y 14:00-18:00.';
+    store.rescheduleAppointment.mockResolvedValue({ ok: false, reason: 'fuera-de-horario', message: outOfHours });
+
+    const dialog = await rescheduleFromAgenda(el);
+
+    const alerts = Array.from(dialog.querySelectorAll('[role="alert"]')).map((a) => text(a));
+    expect(alerts).toContain(outOfHours);
+    expect(text(dialog)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(dialog)).not.toContain('No pudimos reprogramar la cita');
+  });
+
+  // The agenda repeats the same closed-day sentence and unfixes the day of the reschedule.
+  it('shows the server closed-day message when rescheduling from the agenda', async () => {
+    const el = await open('/panel/agenda', ASSISTANT_SESSION);
+    const closed = 'La clínica no abre los sábados. Elige otro día.';
+    store.rescheduleAppointment.mockResolvedValue({ ok: false, reason: 'cerrado', message: closed });
+
+    const dialog = await rescheduleFromAgenda(el);
+
+    const alerts = Array.from(dialog.querySelectorAll('[role="alert"]')).map((a) => text(a));
+    expect(alerts).toContain(closed);
+    expect(text(dialog)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(dialog)).not.toContain('No pudimos reprogramar la cita');
+    expect(getByText(dialog, '[aria-label="Día"] button', '15').getAttribute('aria-checked')).toBe('false');
   });
 
   it('guides the dentist to change dates without suggesting appointment creation', async () => {

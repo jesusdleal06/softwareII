@@ -226,6 +226,53 @@ describe('BookingFlow', () => {
     );
   });
 
+  // Outside the clinic hours the server names the weekday and the real windows, so the
+  // flow must repeat that message instead of the taken-slot or the connection wording.
+  it('returns to step 1 with the server out-of-hours message when the clinic is closed', async () => {
+    const outOfHours = 'La clínica no atiende a esa hora: lunes 08:00-12:00 y 14:00-18:00.';
+    store.createAppointment.mockResolvedValue({ ok: false, reason: 'fuera-de-horario', message: outOfHours });
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+
+    await sendCode();
+    clickButton(el, 'Confirmar cita');
+    await refresh();
+
+    expect(el.querySelector('h1')?.textContent).toContain('Elige tu horario');
+    const alerts = Array.from(el.querySelectorAll('[role="alert"]')).map((a) => text(a));
+    expect(alerts).toContain(outOfHours);
+    expect(text(el)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(el)).not.toContain('Revisa tu conexión');
+  });
+
+  // A weekday without shifts has no valid hour at all, so the flow repeats the server's
+  // own sentence and starts the day over instead of keeping a day nobody can fill.
+  it('returns to step 1 with the server closed-day message and no chosen day', async () => {
+    const closed = 'La clínica no abre los sábados. Elige otro día.';
+    store.createAppointment.mockResolvedValue({ ok: false, reason: 'cerrado', message: closed });
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+
+    await sendCode();
+    clickButton(el, 'Confirmar cita');
+    await refresh();
+
+    expect(el.querySelector('h1')?.textContent).toContain('Elige tu horario');
+    const alerts = Array.from(el.querySelectorAll('[role="alert"]')).map((a) => text(a));
+    expect(alerts).toContain(closed);
+    expect(text(el)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(el)).not.toContain('Revisa tu conexión');
+    // Closed for the whole weekday: the chosen day and hour are gone, not just the hour.
+    expect(getByText(el, '[aria-label="Día"] button', '15').getAttribute('aria-checked')).toBe('false');
+    expect(text(el)).toContain('Selecciona el odontólogo, el procedimiento y el día para ver los horarios disponibles.');
+  });
+
   it('announces its step changes in a live region of its own', async () => {
     create();
     expect(el.querySelector('[role="status"]')?.textContent).toContain('Elige tu horario');

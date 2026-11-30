@@ -1,16 +1,12 @@
 package co.edu.unipamplona.villadent.modules.appointments.application;
 
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.AppointmentNotManageableException;
-import co.edu.unipamplona.villadent.modules.appointments.domain.error.SlotTakenException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointment;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AvailabilityCalculator;
-import co.edu.unipamplona.villadent.modules.appointments.domain.model.TimeWindow;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.AppointmentResult;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.RescheduleStaffAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.ClinicZonePort;
-import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListSchedulesUseCase;
-import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ScheduleResult;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
 import co.edu.unipamplona.villadent.shared.error.ForbiddenException;
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
@@ -24,25 +20,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class RescheduleStaffAppointmentService implements RescheduleStaffAppointmentUseCase {
 
     private final AppointmentRepository appointments;
-    private final ListSchedulesUseCase schedules;
     private final ScheduleReminderUseCase scheduleReminder;
     private final AppointmentResultAssembler assembler;
     private final Clock clock;
     private final ClinicZonePort zones;
+    private final EffectiveAvailability availability;
 
     public RescheduleStaffAppointmentService(
             AppointmentRepository appointments,
-            ListSchedulesUseCase schedules,
             ScheduleReminderUseCase scheduleReminder,
             AppointmentResultAssembler assembler,
             Clock clock,
-            ClinicZonePort zones) {
+            ClinicZonePort zones,
+            EffectiveAvailability availability) {
         this.appointments = appointments;
-        this.schedules = schedules;
         this.scheduleReminder = scheduleReminder;
         this.assembler = assembler;
         this.clock = clock;
         this.zones = zones;
+        this.availability = availability;
     }
 
     @Override
@@ -62,26 +58,18 @@ public class RescheduleStaffAppointmentService implements RescheduleStaffAppoint
                 .stream()
                 .filter(other -> !other.id().equals(appointment.id()))
                 .toList();
+        EffectiveAvailability.DayAvailability day = availability.dayFor(appointment.dentistId(), date);
         List<LocalTime> slots = AvailabilityCalculator.availableSlots(
                 date,
                 now,
                 appointment.durationMinutes(),
-                windows(appointment.dentistId(), date),
+                day.windows(),
                 booked);
         if (!slots.contains(time)) {
-            throw new SlotTakenException(appointment.conflictMessage());
+            throw day.rejection(time, appointment.conflictMessage());
         }
         Appointment saved = appointments.save(appointment.reschedule(date, time));
         scheduleReminder.schedule(saved.id());
         return assembler.assemble(saved);
-    }
-
-    private List<TimeWindow> windows(Long dentistId, LocalDate date) {
-        int dayOfWeek = date.getDayOfWeek().getValue();
-        return schedules.listByDentist(dentistId).stream()
-                .filter(ScheduleResult::active)
-                .filter(schedule -> schedule.dayOfWeek() == dayOfWeek)
-                .map(schedule -> new TimeWindow(schedule.start(), schedule.end()))
-                .toList();
     }
 }
