@@ -38,10 +38,14 @@ export type CreateAppointmentResult =
   | { ok: false; reason: 'conflicto' }
   /** Outside the clinic opening hours: `message` is the server's own explanation. */
   | { ok: false; reason: 'fuera-de-horario'; message: string }
+  /** Weekday the clinic never opens: `message` names that weekday. */
+  | { ok: false; reason: 'cerrado'; message: string }
   | { ok: false; reason: 'cita-activa'; activeAppointment?: Appointment };
 
 export type RescheduleAppointmentResult =
   | { ok: true; appointment: Appointment }
   | { ok: false; reason: 'conflicto' }
   /** Outside the clinic opening hours: `message` is the server's own explanation. */
-  | { ok: false; reason: 'fuera-de-horario'; message: string };
+  | { ok: false; reason: 'fuera-de-horario'; message: string }
+  /** Weekday the clinic never opens: `message` names that weekday. */
+  | { ok: false; reason: 'cerrado'; message: string };

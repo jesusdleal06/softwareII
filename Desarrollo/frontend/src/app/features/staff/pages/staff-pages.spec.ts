@@ -331,6 +331,22 @@ describe('staff pages', () => {
     ]);
   });
 
+  // A weekday the clinic never opens leaves no hour to move to, so the panel repeats the
+  // server's sentence and sends the auxiliar back to choose another day.
+  it('shows the server closed-day message on a manual booking', async () => {
+    const el = await open('/panel/agenda', ASSISTANT_SESSION);
+    const closed = 'La clínica no abre los sábados. Elige otro día.';
+    store.createAppointment.mockResolvedValue({ ok: false, reason: 'cerrado', message: closed });
+
+    const dialog = await saveManualPanel(el);
+
+    const alerts = Array.from(dialog.querySelectorAll('form > [role="alert"]')).map((a) => text(a));
+    expect(alerts).toContain(closed);
+    expect(text(dialog)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(dialog)).not.toContain('Revisa la conexión');
+    expect(getByText(dialog, '[aria-label="Día"] button', '15').getAttribute('aria-checked')).toBe('false');
+  });
+
   // The same contract on the agenda: outside the opening hours the panel repeats the
   // server's sentence instead of the taken-slot text or the generic failure.
   it('shows the server out-of-hours message when rescheduling from the agenda', async () => {
@@ -344,6 +360,21 @@ describe('staff pages', () => {
     expect(alerts).toContain(outOfHours);
     expect(text(dialog)).not.toContain('Este horario acaba de ser ocupado');
     expect(text(dialog)).not.toContain('No pudimos reprogramar la cita');
+  });
+
+  // The agenda repeats the same closed-day sentence and unfixes the day of the reschedule.
+  it('shows the server closed-day message when rescheduling from the agenda', async () => {
+    const el = await open('/panel/agenda', ASSISTANT_SESSION);
+    const closed = 'La clínica no abre los sábados. Elige otro día.';
+    store.rescheduleAppointment.mockResolvedValue({ ok: false, reason: 'cerrado', message: closed });
+
+    const dialog = await rescheduleFromAgenda(el);
+
+    const alerts = Array.from(dialog.querySelectorAll('[role="alert"]')).map((a) => text(a));
+    expect(alerts).toContain(closed);
+    expect(text(dialog)).not.toContain('Este horario acaba de ser ocupado');
+    expect(text(dialog)).not.toContain('No pudimos reprogramar la cita');
+    expect(getByText(dialog, '[aria-label="Día"] button', '15').getAttribute('aria-checked')).toBe('false');
   });
 
   it('guides the dentist to change dates without suggesting appointment creation', async () => {

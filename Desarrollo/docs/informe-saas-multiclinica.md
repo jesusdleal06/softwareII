@@ -145,17 +145,17 @@ Lo que **no** cambió, y conviene dejar sentado:
 
 El plan no tenía caso para rechazar una cita cuya hora quedara fuera de la jornada, así que se agregó `CP-RF07-04` (nivel `U, I`, versión 1.41) y, por separado, su código y su mensaje exactos (versión 1.42). La escritura valida ahora contra la misma disponibilidad efectiva que la lectura, extraída a `EffectiveAvailability`, así que el alta pública, la manual y las reprogramaciones no pueden volver a discrepar con lo que se ofrece. El rechazo responde `OUTSIDE_CLINIC_HOURS` con un aviso que nombra el día y la jornada real de la clínica; un horario realmente ocupado conserva `SLOT_TAKEN`.
 
-Quedan dos huecos que el plan todavía no cubre: la **reprogramación** a una hora fuera de jornada responde `SLOT_TAKEN`, y una cita en un **día que la clínica no abre** también, porque el mensaje nuevo necesita ventanas que nombrar.
+Los dos huecos que quedaron abiertos se cerraron después con su propio caso: la **reprogramación** a una hora fuera de jornada (`CP-RF06-07`, versión 1.43) ya no informa que el horario está ocupado, y la cita en un **día que la clínica no abre** (`CP-RF07-05`, versión 1.44) tiene código y aviso propios (`CLINIC_CLOSED`), con la misma frase que el selector muestra al paciente.
 
 ### Verificación al cierre
 
 | Suite | Resultado |
 |---|---|
-| Backend (`./gradlew test`) | 495 pruebas, 0 fallos, 0 errores |
-| Extremo a extremo, casos de agendamiento (`CP-RF07-01/02`, `CP-RF08-01/03`) | 4 pasadas, después del último cambio |
-| Extremo a extremo completo (`e2e/run.sh`) | 30 pasadas, 0 fallidas, 6 omitidas (corrida previa al caso `CP-RF07-04`) |
-| Extremo a extremo WebKit (`e2e/webkit.sh`) | 2 pasadas (corrida previa al caso `CP-RF07-04`) |
-| Frontend (Vitest) | 72 archivos, 701 pruebas, 0 fallos |
+| Backend (`./gradlew test`) | 512 pruebas, 0 fallos, 0 errores |
+| Extremo a extremo, flujos tocados (`CP-RF01-01/02`, `CP-RF06-03/05`, `CP-RF07-01/02`, `CP-RF08-01/03`) | 8 pasadas, con los tres rechazos ya en su sitio |
+| Extremo a extremo completo (`e2e/run.sh`) | 30 pasadas, 0 fallidas, 6 omitidas (corrida previa a `CP-RF07-04`) |
+| Extremo a extremo WebKit (`e2e/webkit.sh`) | 2 pasadas (corrida previa a `CP-RF07-04`) |
+| Frontend (Vitest) | 72 archivos, 712 pruebas, 0 fallos |
 
 
 

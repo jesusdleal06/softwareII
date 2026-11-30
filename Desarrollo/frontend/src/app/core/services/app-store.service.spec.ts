@@ -272,6 +272,21 @@ describe('AppStore', () => {
     });
   });
 
+  // A weekday without shifts is not a taken slot either: the server names the weekday it
+  // never opens, so the store carries that sentence back to every booking surface.
+  it('translates a closed-day rejection with the server message', async () => {
+    const { store, api } = setup();
+    await store.ensureCatalogs();
+    const detail = 'La clínica no abre los sábados. Elige otro día.';
+    api.bookStaff.mockRejectedValue(new ApiError(409, 'CLINIC_CLOSED', detail));
+
+    await expect(store.createAppointment({ ...booking, origin: 'Manual' })).resolves.toEqual({
+      ok: false,
+      reason: 'cerrado',
+      message: detail,
+    });
+  });
+
   it('loads availability slots from the API', async () => {
     const { store, api } = setup();
     await expect(store.availability('1', '1', THURSDAY)).resolves.toEqual(['10:00', '10:30']);
@@ -325,6 +340,32 @@ describe('AppStore', () => {
     await expect(store.rescheduleManaged('token-1', THURSDAY, '07:00')).resolves.toEqual({
       ok: false,
       reason: 'fuera-de-horario',
+      message: detail,
+    });
+  });
+
+  // A closed weekday is a rejection of the whole day, not of one hour.
+  it('translates a closed-day rejection on a staff reschedule with the server message', async () => {
+    const { store, api } = setup();
+    await store.loadAgenda(THURSDAY, '1');
+    const detail = 'La clínica no abre los sábados. Elige otro día.';
+    api.rescheduleStaff.mockRejectedValue(new ApiError(409, 'CLINIC_CLOSED', detail));
+
+    await expect(store.rescheduleAppointment('10', THURSDAY, '10:30')).resolves.toEqual({
+      ok: false,
+      reason: 'cerrado',
+      message: detail,
+    });
+  });
+
+  it('translates a closed-day rejection on a managed reschedule with the server message', async () => {
+    const { store, api } = setup();
+    const detail = 'La clínica no abre los sábados. Elige otro día.';
+    api.rescheduleManaged.mockRejectedValue(new ApiError(409, 'CLINIC_CLOSED', detail));
+
+    await expect(store.rescheduleManaged('token-1', THURSDAY, '10:30')).resolves.toEqual({
+      ok: false,
+      reason: 'cerrado',
       message: detail,
     });
   });

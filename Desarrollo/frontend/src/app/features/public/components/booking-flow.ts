@@ -447,6 +447,12 @@ export class BookingFlow implements OnInit, OnDestroy {
         this.notice.set(result.message);
         this.selection.update((s) => ({ ...s, time: '' }));
         this.view.set(1);
+      } else if (result.reason === 'cerrado') {
+        // A closed weekday has no valid hour at all, so the day goes with the hour and
+        // the visitor starts over from step 1 with the server's own sentence.
+        this.notice.set(result.message);
+        this.selection.update((s) => ({ ...s, date: '', time: '' }));
+        this.view.set(1);
       } else {
         this.notice.set(CONFLICT_MESSAGE);
         this.selection.update((s) => ({ ...s, time: '' }));

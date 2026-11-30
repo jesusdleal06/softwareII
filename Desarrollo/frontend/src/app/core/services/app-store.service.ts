@@ -229,6 +229,10 @@ export class AppStore {
       if (error.code === 'OUTSIDE_CLINIC_HOURS') {
         return { ok: false, reason: 'fuera-de-horario', message: error.message };
       }
+      // A weekday without shifts rejects the whole day, and its `detail` names it.
+      if (error.code === 'CLINIC_CLOSED') {
+        return { ok: false, reason: 'cerrado', message: error.message };
+      }
       throw error;
     }
   }
@@ -249,6 +253,10 @@ export class AppStore {
       // panel can repeat it instead of guessing why the hour was rejected.
       if (error.code === 'OUTSIDE_CLINIC_HOURS') {
         return { ok: false, reason: 'fuera-de-horario', message: error.message };
+      }
+      // A weekday without shifts rejects the whole day, and its `detail` names it.
+      if (error.code === 'CLINIC_CLOSED') {
+        return { ok: false, reason: 'cerrado', message: error.message };
       }
       throw error;
     }
@@ -294,10 +302,14 @@ export class AppStore {
       const changed = mapManagedAppointment(await this.api.rescheduleManaged(token, date, time));
       return { ok: true, appointment: changed };
     } catch (error) {
-      // Only the out-of-hours rejection needs its own wording; every other failure keeps
-      // the previous behaviour of the manage page, which shows the taken-slot sentence.
+      // Only the hour rejections that name their reason need their own wording; every
+      // other failure keeps the previous behaviour of the manage page, which shows the
+      // taken-slot sentence.
       if (error instanceof ApiError && error.code === 'OUTSIDE_CLINIC_HOURS') {
         return { ok: false, reason: 'fuera-de-horario', message: error.message };
+      }
+      if (error instanceof ApiError && error.code === 'CLINIC_CLOSED') {
+        return { ok: false, reason: 'cerrado', message: error.message };
       }
       throw error;
     }
