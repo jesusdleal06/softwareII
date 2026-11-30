@@ -112,15 +112,17 @@ El procedimiento ya se tiñe (`slot-picker.ts:49,175-194`), pero **no lleva la m
 
 **Riesgo.** Toca el flujo que ya cubren `CP-RF04-01` a `CP-RF04-05`. Corre la suite completa de agendamiento antes de cerrar.
 
-### E9. Auditoría responsive por vista — PARCIAL
+### E9. Auditoría responsive por vista — HECHO (2026-11-30)
 
 **Hoy.** Hay **14 vistas** y **13 ya declaran puntos de quiebre**. La excepción es `clinic-settings-page.ts:62`, cuyo contenedor no tiene ninguno (el formulario que contiene sí). Ya existe una prueba de desbordamiento en dos tamaños (`CP-RNF01-02`, `rnf01-compatibility.spec.ts:8-25`, 1366×768 y 360×640).
 
 **Propuesta.** Convertir la auditoría en **prueba, no en documento**: extender `CP-RNF01-02` a cada vista pública y de panel, y arreglar lo que salga. Un acta sin prueba envejece; una prueba no.
 
-### E10. Auditoría de componentes — NO APLICA como se pidió
+**Hecho.** `CP-RNF01-02` recorre ahora cada vista pública (landing, agendamiento, gestión por enlace y clínica no encontrada) y cada vista del panel (agenda, reportes, procedimientos, personal, configuración, acceso denegado, mi agenda y mi perfil) en las seis combinaciones navegador × resolución, con la excepción de `/plataforma`: el stack e2e no siembra un administrador de plataforma, así que esa pantalla no es alcanzable sin cambiar el entorno de pruebas (fuera de los archivos de esta spec). La prueba encontró dos desbordamientos reales y los cerró: la agenda desbordaba en móvil porque el marco de la rejilla se dimensionaba por su contenido en vez de encoger (`w-full` en `day-agenda.ts`), y Personal porque el `sr-only` de la tabla escapaba del contenedor con scroll al no tener un ancestro posicionado (contenedor `relative`). El contenedor de la página de configuración ya hereda los puntos de quiebre del shell, así que no necesitó cambio propio.
 
-«taste» e «impeccable» **no están instaladas** en este entorno. Alternativa útil: auditar con las skills disponibles (`gentle-design`, `gentle-ui-design`) más axe, que ya corre en `CP-RNF02-02`, y dejar constancia de qué se usó. Las secciones a auditar son Procedimientos y Personal (`admin-procedures-page.ts`, `admin-staff-page.ts`).
+### E10. Auditoría de componentes — HECHO (2026-11-30)
+
+Las secciones auditadas son Procedimientos y Personal (`admin-procedures-page.ts`, `admin-staff-page.ts`). El documento asumía que «taste» e «impeccable» no estaban instaladas y proponía una alternativa; en este entorno **sí lo están**, así que se hizo como se pidió: `design-taste-frontend` (reglas de UI de producto del modo *Operate*, descartando las de landing) e `impeccable` (`context`, `audit` y el detector mecánico `detect --json`, que no reportó hallazgos). Además se añadió `CP-RNF02-02` para ambas pantallas con axe (WCAG 2.0/2.1/2.2 A y AA), sin violaciones serias ni críticas. Hallazgos corregidos: la píldora «Activo» usaba `text-success-foreground` (blanco) sobre `bg-success/15`, contraste insuficiente, y pasó a `text-success`; el aviso de éxito de Procedimientos vivía al pie de la lista de registrados y ahora va bajo el encabezado con el tratamiento de Personal; y los estados vacíos de ambas pantallas dejaron de anidar una tarjeta dentro de otra.
 
 ---
 

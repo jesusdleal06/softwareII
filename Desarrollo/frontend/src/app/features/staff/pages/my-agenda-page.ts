@@ -31,6 +31,7 @@ import { DayAgenda, SINGLETON_FRAME_CONTENT_WIDTH } from '../components/day-agen
       [style.--timeline-track]="own().length ? singletonTrackWidth : null"
     >
       <app-day-agenda
+        class="min-w-0"
         [dentists]="dentists()"
         [appointments]="own()"
         [dateKey]="date()"
