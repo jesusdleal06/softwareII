@@ -405,4 +405,27 @@ describe('PlatformClinicsPage', () => {
     expect(host.className).toContain('px-4');
     expect(host.className).toContain('lg:px-8');
   });
+
+  it('closes the new clinic form on «Cancelar», creating nothing and discarding what was typed', async () => {
+    const fixture = await open();
+    clickButton(el(fixture), 'Nueva clínica');
+    fixture.detectChanges();
+    typeInto(byId<HTMLInputElement>(fixture, 'nueva-slug'), 'clinica-abandonada');
+    typeInto(byId<HTMLInputElement>(fixture, 'nueva-nombre'), 'Clínica Abandonada');
+    fixture.detectChanges();
+
+    clickButton(el(fixture), 'Cancelar');
+    await settle();
+    fixture.detectChanges();
+
+    expect(el(fixture).querySelector('app-clinic-create-form')).toBeNull();
+    expect(api.createClinic).not.toHaveBeenCalled();
+    expect(text(el(fixture))).not.toContain('Clínica Abandonada');
+
+    clickButton(el(fixture), 'Nueva clínica');
+    fixture.detectChanges();
+
+    expect(byId<HTMLInputElement>(fixture, 'nueva-slug').value).toBe('');
+    expect(byId<HTMLInputElement>(fixture, 'nueva-nombre').value).toBe('');
+  });
 });

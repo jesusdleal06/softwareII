@@ -141,4 +141,21 @@ describe('ClinicCreateForm', () => {
     expect(button.textContent).toContain('Creando…');
     expect(button.disabled).toBe(true);
   });
+
+  it('offers «Cancelar» beside «Crear clínica» and reports it without emitting a payload', async () => {
+    const fixture = await open();
+    const payloads = emitted(fixture);
+    let cancelled = 0;
+    fixture.componentInstance.cancelForm.subscribe(() => (cancelled += 1));
+
+    const actions = Array.from(el(fixture).querySelectorAll('button')).map((button) => text(button));
+    expect(actions).toEqual(['Crear clínica', 'Cancelar']);
+
+    fill(fixture, VALID);
+    clickButton(el(fixture), 'Cancelar');
+    await settle();
+
+    expect(cancelled).toBe(1);
+    expect(payloads).toEqual([]);
+  });
 });

@@ -104,6 +104,7 @@ function publicSiteUrl(
           [saving]="saving()"
           [submitError]="createError()"
           (submitForm)="create($event)"
+          (cancelForm)="cancelCreate()"
         />
       }
 
@@ -242,6 +243,17 @@ export class PlatformClinicsPage implements OnInit {
     this.createError.set(null);
     this.notice.set(null);
     this.creating.update((open) => !open);
+  }
+
+  /**
+   * «Cancelar» of the create form: closes it without calling the API. The form is
+   * destroyed, so whatever was typed is dropped and reopening «Nueva clínica» starts
+   * empty instead of resuming the abandoned draft.
+   */
+  protected cancelCreate(): void {
+    if (this.saving()) return;
+    this.createError.set(null);
+    this.creating.set(false);
   }
 
   protected async create(payload: CreateClinicPayload): Promise<void> {

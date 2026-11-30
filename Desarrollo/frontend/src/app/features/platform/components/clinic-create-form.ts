@@ -272,9 +272,22 @@ export function toCreateClinicPayload(form: ClinicCreateFormValue): CreateClinic
           </div>
         </fieldset>
 
-        <div>
+        <div class="flex flex-wrap items-center gap-3">
           <button type="submit" appBigButton size="md" [disabled]="saving()">
             {{ saving() ? 'Creando…' : 'Crear clínica' }}
+          </button>
+          <!-- Closing the form is the quiet action beside the one of the screen, and it is
+               disabled while the request runs so an abandoned form never leaves a clinic
+               the platform administrator no longer expects. -->
+          <button
+            type="button"
+            appBigButton
+            variant="secondary"
+            size="md"
+            [disabled]="saving()"
+            (click)="cancel()"
+          >
+            Cancelar
           </button>
         </div>
       </form>
@@ -285,6 +298,8 @@ export class ClinicCreateForm {
   readonly saving = input(false);
   readonly submitError = input<string | null>(null);
   readonly submitForm = output<CreateClinicPayload>();
+  /** The administrator no longer wants to create a clinic: the page closes this form. */
+  readonly cancelForm = output<void>();
 
   protected readonly MAX_CLINIC_SLUG_LENGTH = MAX_CLINIC_SLUG_LENGTH;
   protected readonly MAX_CLINIC_NAME_LENGTH = MAX_CLINIC_NAME_LENGTH;
@@ -307,6 +322,13 @@ export class ClinicCreateForm {
         return next;
       });
     }
+  }
+
+  protected cancel(): void {
+    // While the POST is in flight the clinic is already being created, so there is
+    // nothing left to cancel: the page closes the form when it succeeds.
+    if (this.saving()) return;
+    this.cancelForm.emit();
   }
 
   protected submit(event: Event): void {
