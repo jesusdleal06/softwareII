@@ -51,6 +51,9 @@ import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 class ManagedAppointmentIntegrationTest {
 
     private static final LocalDate MONDAY = LocalDate.of(2026, 10, 26);
+    /** The clinic opens Monday to Friday and Sunday, so Saturday has no shifts at all. */
+    private static final LocalDate SATURDAY = LocalDate.of(2026, 10, 31);
+    private static final String SATURDAY_CLOSED = "La clínica no abre los sábados. Elige otro día.";
     private static final String MANAGE_BASE = "http://localhost:4200/cita/";
 
     @Autowired
@@ -220,6 +223,32 @@ class ManagedAppointmentIntegrationTest {
         var original = appointments.findById(first).orElseThrow();
         assertThat(original.time()).isEqualTo(LocalTime.of(10, 0));
         assertThat(original.status().name()).isEqualTo("PENDIENTE");
+    }
+
+    @Test
+    @DisplayName("CP-RF07-05: the manage link rejects a Saturday reschedule as CLINIC_CLOSED")
+    void reschedulingToSaturdayFromTheManageLinkIsRejected() throws Exception {
+        Long id = book(LocalTime.of(10, 0));
+        String token = tokenFor(LocalTime.of(10, 0));
+
+        mockMvc.perform(post(manageUrl(token) + "/reschedule")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"date": "2026-10-31", "time": "09:00"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CLINIC_CLOSED"))
+                .andExpect(jsonPath("$.detail").value(SATURDAY_CLOSED));
+
+        var original = appointments.findById(id).orElseThrow();
+        assertThat(original.date()).isEqualTo(MONDAY);
+        assertThat(original.time()).isEqualTo(LocalTime.of(10, 0));
+        assertThat(original.status().name()).isEqualTo("PENDIENTE");
+        assertThat(appointments.findByDentistIdAndDate(dentist.id(), SATURDAY)).isEmpty();
+        mockMvc.perform(get("/api/v1/public/availability?dentistId=%d&date=%s&procedureId=%d"
+                        .formatted(dentist.id(), SATURDAY, procedure.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots").isEmpty());
     }
 
     @Test

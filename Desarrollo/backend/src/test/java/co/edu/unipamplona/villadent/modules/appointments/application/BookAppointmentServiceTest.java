@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.ActiveAppointmentExistsException;
+import co.edu.unipamplona.villadent.modules.appointments.domain.error.ClinicClosedException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.OutsideClinicHoursException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.SlotTakenException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointment;
@@ -49,6 +50,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class BookAppointmentServiceTest {
 
     private static final LocalDate MONDAY = LocalDate.of(2026, 10, 26);
+    /** The clinic opens Monday to Friday and Sunday, so Saturday has no shifts at all. */
+    private static final LocalDate SATURDAY = LocalDate.of(2026, 10, 31);
+    private static final String SATURDAY_CLOSED = "La clínica no abre los sábados. Elige otro día.";
     /** The clinic's own Monday windows, named by the out-of-hours rejection. */
     private static final String MONDAY_OUTSIDE_CLINIC_HOURS =
             "La clínica no atiende a esa hora: lunes 08:00-12:00 y 14:00-18:00.";
@@ -119,9 +123,26 @@ class BookAppointmentServiceTest {
     }
 
     private BookAppointmentCommand command(LocalTime time, AppointmentOrigin origin) {
+        return command(MONDAY, time, origin);
+    }
+
+    private BookAppointmentCommand command(LocalDate date, LocalTime time, AppointmentOrigin origin) {
         String verificationToken = origin == AppointmentOrigin.WEB ? "verification-token" : null;
         return new BookAppointmentCommand(
-                "Ana María Rueda", "3001234567", 1L, 2L, MONDAY, time, origin, verificationToken);
+                "Ana María Rueda", "3001234567", 1L, 2L, date, time, origin, verificationToken);
+    }
+
+    /**
+     * A Saturday: the clinic has no shifts that weekday, so no dentist row can exist for it.
+     * The dentist and the procedure are otherwise perfectly bookable.
+     */
+    private void closedSaturday() {
+        when(dentists.findById(1L)).thenReturn(Optional.of(
+                new DentistResult(1L, "Dra. Laura Villamizar", "Odontología general", null, true)));
+        when(procedures.findById(2L)).thenReturn(Optional.of(
+                new ProcedureResult(2L, "Limpieza", 30, true)));
+        when(clinicSchedules.getSchedule(CLINIC_ID)).thenReturn(ClinicScheduleFixture.villadent());
+        when(appointments.findByDentistIdAndDate(1L, SATURDAY)).thenReturn(List.of());
     }
 
     @Test
@@ -173,6 +194,34 @@ class BookAppointmentServiceTest {
 
         verify(appointments, never()).save(any());
         verify(scheduleReminder, never()).schedule(any());
+        verify(verificationTokens, never()).consume(any(), any());
+    }
+
+    @Test
+    @DisplayName("CP-RF07-05: rejects a manual Saturday booking as CLINIC_CLOSED")
+    void rejectsAManualSaturdayBookingAsClinicClosed() {
+        closedSaturday();
+
+        assertThatThrownBy(() -> service.book(command(SATURDAY, LocalTime.of(9, 0), AppointmentOrigin.MANUAL)))
+                .isInstanceOf(ClinicClosedException.class)
+                .hasMessage(SATURDAY_CLOSED);
+
+        verify(appointments, never()).save(any());
+        verify(appointments, never()).nextCode();
+        verify(scheduleReminder, never()).schedule(any());
+    }
+
+    @Test
+    @DisplayName("CP-RF07-05: the public origin answers the same closed-day message")
+    void rejectsAPublicSaturdayBookingAsClinicClosed() {
+        closedSaturday();
+
+        assertThatThrownBy(() -> service.book(command(SATURDAY, LocalTime.of(9, 0), AppointmentOrigin.WEB)))
+                .isInstanceOf(ClinicClosedException.class)
+                .hasMessage(SATURDAY_CLOSED);
+
+        verify(appointments, never()).save(any());
+        verify(patients, never()).resolve(any());
         verify(verificationTokens, never()).consume(any(), any());
     }
 

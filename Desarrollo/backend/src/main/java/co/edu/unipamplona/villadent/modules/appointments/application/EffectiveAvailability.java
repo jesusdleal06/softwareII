@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.appointments.application;
 
+import co.edu.unipamplona.villadent.modules.appointments.domain.error.ClinicClosedException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.OutsideClinicHoursException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.error.SlotTakenException;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.TimeWindow;
@@ -86,16 +87,30 @@ public class EffectiveAvailability {
         }
 
         /**
-         * The rejection of a time that cannot be booked that weekday: the clinic-hours code
-         * naming the real windows when the clinic is closed at that time, and the given
-         * conflict detail otherwise. Creation and both reschedule paths share this decision,
-         * so they answer the same code with the same wording.
+         * The rejection of a time that cannot be booked that weekday: the closed-day code when
+         * the clinic has no shifts that weekday at all, the clinic-hours code naming the real
+         * windows when the clinic is closed at that time, and the given conflict detail
+         * otherwise. Creation and both reschedule paths share this decision, so they answer
+         * the same code with the same wording.
          */
         public DomainException rejection(LocalTime time, String conflictDetail) {
+            if (clinicWindows.isEmpty()) {
+                return new ClinicClosedException(closedDayMessage());
+            }
             if (clinicClosedAt(time)) {
                 return new OutsideClinicHoursException(outsideClinicHoursMessage());
             }
             return new SlotTakenException(conflictDetail);
+        }
+
+        /**
+         * The closed-day sentence the public day picker already shows: the clinic does not
+         * open that weekday at all, so the weekday is named in plural and another day offered.
+         */
+        public String closedDayMessage() {
+            String weekday = DAY_NAMES[dayOfWeek - 1];
+            return "La clínica no abre los " + (weekday.endsWith("s") ? weekday : weekday + "s")
+                    + ". Elige otro día.";
         }
 
         /**

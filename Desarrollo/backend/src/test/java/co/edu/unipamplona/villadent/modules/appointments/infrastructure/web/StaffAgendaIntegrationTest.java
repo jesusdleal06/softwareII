@@ -101,6 +101,16 @@ class StaffAgendaIntegrationTest {
         return date;
     }
 
+    private LocalDate nextDayOfWeek(DayOfWeek target) {
+        LocalDate date = LocalDate.now(Clock.system(BOGOTA)).plusDays(1);
+        while (date.getDayOfWeek() != target) {
+            date = date.plusDays(1);
+        }
+        return date;
+    }
+
+    private static final String SATURDAY_CLOSED = "La clínica no abre los sábados. Elige otro día.";
+
     private String tokenFor(Role role) throws Exception {
         String email = uniqueEmail(role.name().toLowerCase());
         users.save(User.create("Usuario de prueba", email, passwordHasher.hash("clave-segura"), role));
@@ -228,6 +238,66 @@ class StaffAgendaIntegrationTest {
                         .formatted(dentist.id(), date, cleaning.id())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.slots", not(hasItem("09:00"))));
+    }
+
+    @Test
+    @DisplayName("CP-RF07-05: a Saturday booking from the agenda is rejected as CLINIC_CLOSED")
+    void saturdayBookingFromTheAgendaIsRejected() throws Exception {
+        LocalDate saturday = nextDayOfWeek(DayOfWeek.SATURDAY);
+        Dentist dentist = dentist("Dra. Laura Villamizar", null);
+        // No Saturday schedule row: the clinic does not open that day, so the domain
+        // refuses to register a dentist window for it.
+        Procedure cleaning = procedure("Limpieza", 30);
+        String token = tokenFor(Role.AUXILIAR);
+
+        mockMvc.perform(post("/api/v1/appointments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingJson("Carlos Pérez", uniquePhone(), dentist, cleaning,
+                                saturday, LocalTime.of(9, 0))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CLINIC_CLOSED"))
+                .andExpect(jsonPath("$.detail").value(SATURDAY_CLOSED));
+
+        assertThat(appointments.findByDentistIdAndDate(dentist.id(), saturday)).isEmpty();
+        mockMvc.perform(get("/api/v1/public/availability?dentistId=%d&date=%s&procedureId=%d"
+                        .formatted(dentist.id(), saturday, cleaning.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots").isEmpty());
+    }
+
+    @Test
+    @DisplayName("CP-RF07-05: a staff reschedule to Saturday is rejected as CLINIC_CLOSED")
+    void rescheduleToSaturdayIsRejectedAsClinicClosed() throws Exception {
+        LocalDate date = nextWorkingDay();
+        LocalDate saturday = nextDayOfWeek(DayOfWeek.SATURDAY);
+        Dentist dentist = dentist("Dra. Camila Ortiz", null);
+        clinicHours(dentist, date);
+        Procedure cleaning = procedure("Limpieza", 30);
+        String token = tokenFor(Role.AUXILIAR);
+        MvcResult created = bookManual(
+                token, dentist, cleaning, date, LocalTime.of(9, 0), "Ana María Rueda", uniquePhone());
+        Long id = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.id")).longValue();
+
+        mockMvc.perform(patch("/api/v1/appointments/{id}/reschedule", id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"date":"%s","time":"09:00"}
+                                """.formatted(saturday)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CLINIC_CLOSED"))
+                .andExpect(jsonPath("$.detail").value(SATURDAY_CLOSED));
+
+        Appointment original = appointments.findById(id).orElseThrow();
+        assertThat(original.date()).isEqualTo(date);
+        assertThat(original.time()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(original.status().name()).isEqualTo("PENDIENTE");
+        assertThat(appointments.findByDentistIdAndDate(dentist.id(), saturday)).isEmpty();
+        mockMvc.perform(get("/api/v1/public/availability?dentistId=%d&date=%s&procedureId=%d"
+                        .formatted(dentist.id(), saturday, cleaning.id())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots").isEmpty());
     }
 
     @Test
