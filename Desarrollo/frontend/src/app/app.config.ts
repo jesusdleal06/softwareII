@@ -9,6 +9,7 @@ import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angula
 import { ClinicConfigService } from './core/clinic/clinic-config.service';
 import { clinicSlugInterceptor } from './core/clinic/clinic-slug.interceptor';
 import { ClinicTitleStrategy } from './core/clinic/clinic-title-strategy';
+import { PlatformConfigService } from './core/clinic/platform-config.service';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -21,6 +22,12 @@ export const appConfig: ApplicationConfig = {
     // left the clinic name only until the visitor moved; it is registered after
     // `provideRouter` because the later provider wins.
     { provide: TitleStrategy, useClass: ClinicTitleStrategy },
+    // Which host is the platform panel (S8) is needed before the first request: the
+    // clinic slug interceptor consults it on every call, so an unknown value would send
+    // the wrong `X-Clinic-Slug`. `load()` never rejects; on any failure the hardcoded
+    // fallback hosts stay in use. It is registered before the clinic load, which is
+    // itself a request that consults the decision.
+    provideAppInitializer(() => inject(PlatformConfigService).load()),
     // The clinic of the host is needed before the first screen renders. `load()`
     // never rejects: a 404 shows the not-found page and any other failure keeps
     // the rest of the site usable instead of blocking startup.

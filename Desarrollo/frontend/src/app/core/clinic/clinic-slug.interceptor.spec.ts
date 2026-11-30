@@ -88,6 +88,19 @@ describe('clinicSlugInterceptor', () => {
     backend.verify();
   });
 
+  // `/api/v1/public/platform` is what tells the client whether the host is the
+  // platform, so it cannot depend on that answer: on a renamed platform domain its
+  // first label is «admin», and «X-Clinic-Slug: admin» answers 404 clinic_not_found
+  // for the request that teaches the client the platform domain.
+  it('sends no clinic slug for the platform config, whatever the host', () => {
+    const { client, backend } = setup('admin.clinica.example.com');
+    client.get('/api/v1/public/platform').subscribe();
+    const request = backend.expectOne('/api/v1/public/platform');
+    expect(request.request.headers.has('X-Clinic-Slug')).toBe(false);
+    request.flush({ domain: 'clinica.example.com', adminDomain: 'admin.clinica.example.com' });
+    backend.verify();
+  });
+
   it('sends no header when the host does not name a clinic', () => {
     const { client, backend } = setup('localhost');
     client.get('/api/v1/public/clinic').subscribe();
