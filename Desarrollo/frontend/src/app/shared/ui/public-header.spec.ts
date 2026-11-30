@@ -45,6 +45,45 @@ describe('PublicFooter', () => {
     return text(footer).split(value).length - 1;
   }
 
+  // E6/#8: the footer presented the clinic as text only, while the header already
+  // painted its mark. The images are the ones the clinic uploaded, never a hardcoded
+  // brand: the packaged mark only fills the gap a clinic with no logo leaves.
+  it('#8: paints the clinic logo in the public footer', () => {
+    const images = Array.from(render().querySelectorAll('img'));
+    expect(images.map((img) => img.getAttribute('src'))).toEqual([
+      'https://res.cloudinary.com/agendapro/villadent.png',
+      // No dark logo uploaded: the same fallback the header uses.
+      'brand/agendapro-logo-dark.svg',
+    ]);
+    // Decorative: the clinic name is printed right below, so it is not read twice.
+    expect(images.map((img) => img.getAttribute('alt'))).toEqual(['', '']);
+  });
+
+  it('#8: paints the dark logo of the clinic when it has one', () => {
+    const footer = render({
+      ...VILLADENT,
+      branding: {
+        ...VILLADENT.branding,
+        logoDarkUrl: 'https://res.cloudinary.com/agendapro/villadent-dark.png',
+      },
+    });
+    expect(Array.from(footer.querySelectorAll('img')).map((img) => img.getAttribute('src'))).toEqual([
+      'https://res.cloudinary.com/agendapro/villadent.png',
+      'https://res.cloudinary.com/agendapro/villadent-dark.png',
+    ]);
+  });
+
+  it('#8: paints the neutral mark when the clinic uploaded no logo', () => {
+    const footer = render({ ...VILLADENT, branding: { ...VILLADENT.branding, logoUrl: null } });
+    expect(footer.querySelector('img')?.getAttribute('src')).toBe('brand/agendapro-logo.svg');
+  });
+
+  // The footer identifies the clinic, and it already prints its name; the product's
+  // wordmark belongs to the header.
+  it('#8: prints no product wordmark in the footer', () => {
+    expect(text(render())).not.toContain('AgendaPro');
+  });
+
   it('shows the contact data of the loaded clinic', () => {
     const footer = render();
     expect(text(footer)).toContain('Centro Odontológico Villadent');
