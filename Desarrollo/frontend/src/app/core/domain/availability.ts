@@ -82,3 +82,15 @@ export function availableSlots(query: SlotQuery): string[] {
 export function isSlotAvailable(query: SlotQuery & { time: string }): boolean {
   return availableSlots(query).includes(query.time);
 }
+
+/**
+ * Whether another start of the same day overlaps the chosen one for a procedure of
+ * `durationMinutes`. The picker keeps offering the free starts the API returned, but
+ * once the patient picks one, the starts that would collide with it must disappear.
+ * The chosen start used as `candidate` overlaps itself by definition; callers keep it.
+ */
+export function startsOverlap(candidate: string, chosen: string, durationMinutes: number): boolean {
+  const candidateStart = toMinutes(candidate);
+  const chosenStart = toMinutes(chosen);
+  return candidateStart < chosenStart + durationMinutes && chosenStart < candidateStart + durationMinutes;
+}
