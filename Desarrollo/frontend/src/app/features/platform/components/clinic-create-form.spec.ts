@@ -34,8 +34,6 @@ describe('ClinicCreateForm', () => {
     'nueva-slug': 'demo-dos',
     'nueva-nombre': 'Clínica Demo Dos',
     'nueva-nombre-corto': 'Demo Dos',
-    'nueva-zona-horaria': 'America/Bogota',
-    'nueva-codigo-pais': '57',
     'nueva-prefijo': 'D2',
     'nueva-auxiliar-nombre': 'Auxiliar Demo',
     'nueva-auxiliar-correo': 'auxiliar@demo-dos.co',
@@ -56,12 +54,22 @@ describe('ClinicCreateForm', () => {
     expect(body).toContain('Identificador de la clínica');
     expect(body).toContain('Nombre de la clínica');
     expect(body).toContain('Nombre corto');
-    expect(body).toContain('Zona horaria');
-    expect(body).toContain('Código de país');
     expect(body).toContain('Prefijo de la cita');
     expect(body).toContain('Nombre del auxiliar');
     expect(body).toContain('Correo del auxiliar');
     expect(body).toContain('Contraseña del auxiliar');
+  });
+
+  // S1: el alcance del proyecto se acota a Colombia, así que el alta no pregunta la zona
+  // horaria ni el prefijo telefónico (el backend los fija en America/Bogota y 57).
+  it('S1: no longer asks for a time zone or a country code', async () => {
+    const fixture = await open();
+    const body = text(el(fixture));
+
+    expect(el(fixture).querySelector('#nueva-zona-horaria')).toBeNull();
+    expect(el(fixture).querySelector('#nueva-codigo-pais')).toBeNull();
+    expect(body).not.toContain('Zona horaria');
+    expect(body).not.toContain('Código de país');
   });
 
   it('names every missing field with the wording of the backend', async () => {
@@ -73,23 +81,23 @@ describe('ClinicCreateForm', () => {
     expect(body).toContain('El identificador de la clínica es obligatorio.');
     expect(body).toContain('El nombre de la clínica es obligatorio.');
     expect(body).toContain('El nombre corto de la clínica es obligatorio.');
-    expect(body).toContain('La zona horaria de la clínica es obligatoria.');
-    expect(body).toContain('El código de país de la clínica es obligatorio.');
     expect(body).toContain('El prefijo de la cita es obligatorio.');
+    // S1: nothing to answer, so nothing to complain about.
+    expect(body).not.toContain('La zona horaria de la clínica es obligatoria.');
+    expect(body).not.toContain('El código de país de la clínica es obligatorio.');
     expect(body).toContain('El nombre del auxiliar es obligatorio.');
     expect(body).toContain('El correo del auxiliar es obligatorio.');
     expect(body).toContain('La contraseña del auxiliar es obligatoria.');
   });
 
-  it('rejects a slug outside the backend pattern and a country code that is not a prefix', async () => {
+  it('rejects a slug outside the backend pattern', async () => {
     const fixture = await open();
-    fill(fixture, { 'nueva-slug': 'Demo_Dos', 'nueva-codigo-pais': 'Colombia' });
+    fill(fixture, { 'nueva-slug': 'Demo_Dos' });
     clickButton(el(fixture), 'Crear clínica');
     fixture.detectChanges();
     const body = text(el(fixture));
 
     expect(body).toContain('El identificador solo admite minúsculas, números y guiones.');
-    expect(body).toContain('El código de país no es válido.');
   });
 
   it('emits nothing while a field is rejected', async () => {
@@ -114,8 +122,6 @@ describe('ClinicCreateForm', () => {
         slug: 'demo-dos',
         name: 'Clínica Demo Dos',
         shortName: 'Demo Dos',
-        timeZone: 'America/Bogota',
-        countryCode: '57',
         appointmentPrefix: 'D2',
         firstAssistant: {
           name: 'Auxiliar Demo',

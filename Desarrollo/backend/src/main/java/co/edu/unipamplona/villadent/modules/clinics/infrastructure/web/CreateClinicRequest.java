@@ -19,11 +19,6 @@ public record CreateClinicRequest(
         @NotBlank(message = "El nombre corto de la clínica es obligatorio.")
         @Size(max = 60, message = "El nombre corto no puede superar 60 caracteres.")
         String shortName,
-        @NotBlank(message = "La zona horaria de la clínica es obligatoria.")
-        String timeZone,
-        @NotBlank(message = "El código de país de la clínica es obligatorio.")
-        @Size(max = 4, message = "El código de país no es válido.")
-        String countryCode,
         @NotBlank(message = "El prefijo de la cita es obligatorio.")
         @Size(max = 6, message = "El prefijo de la cita no puede superar 6 caracteres.")
         String appointmentPrefix,
