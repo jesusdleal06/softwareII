@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.clinics.infrastructure.web;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ListPlatformClinicsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ReleaseClinicDomainUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicEmailCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdatePlatformClinicUseCase;
 import co.edu.unipamplona.villadent.shared.security.CurrentUser;
@@ -29,6 +30,7 @@ public class PlatformClinicController {
     private final UpdatePlatformClinicUseCase updateClinic;
     private final ReleaseClinicDomainUseCase releaseClinicDomain;
     private final SaveClinicWhatsAppCredentialsUseCase saveCredentials;
+    private final SaveClinicEmailCredentialsUseCase saveEmailCredentials;
     private final ClinicWebMapper mapper;
     private final CurrentUser currentUser;
 
@@ -38,6 +40,7 @@ public class PlatformClinicController {
             UpdatePlatformClinicUseCase updateClinic,
             ReleaseClinicDomainUseCase releaseClinicDomain,
             SaveClinicWhatsAppCredentialsUseCase saveCredentials,
+            SaveClinicEmailCredentialsUseCase saveEmailCredentials,
             ClinicWebMapper mapper,
             CurrentUser currentUser) {
         this.listClinics = listClinics;
@@ -45,6 +48,7 @@ public class PlatformClinicController {
         this.updateClinic = updateClinic;
         this.releaseClinicDomain = releaseClinicDomain;
         this.saveCredentials = saveCredentials;
+        this.saveEmailCredentials = saveEmailCredentials;
         this.mapper = mapper;
         this.currentUser = currentUser;
     }
@@ -83,5 +87,16 @@ public class PlatformClinicController {
             @PathVariable long id, @Valid @RequestBody ClinicWhatsAppRequest request) {
         return mapper.toWhatsAppResponse(saveCredentials.save(
                 id, mapper.toWhatsAppCommand(request, currentUser.userId())));
+    }
+
+    /**
+     * S4: the SMTP mailbox of the clinic. The answer never carries the application
+     * password, so the platform screen cannot show the stored secret again.
+     */
+    @PutMapping("/{id}/email")
+    public ClinicEmailResponse updateEmail(
+            @PathVariable long id, @Valid @RequestBody ClinicEmailRequest request) {
+        return mapper.toEmailResponse(saveEmailCredentials.save(
+                id, mapper.toEmailCommand(request, currentUser.userId())));
     }
 }

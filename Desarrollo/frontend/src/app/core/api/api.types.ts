@@ -281,6 +281,33 @@ export interface ClinicWhatsAppDto {
   active: boolean;
 }
 
+/**
+ * PUT `/api/v1/platform/clinics/{id}/email` body (`ClinicEmailRequest`). `secret` is an
+ * application password of the mailbox, never the password of the person who owns it.
+ */
+export interface ClinicEmailPayload {
+  host: string;
+  port: number;
+  user: string;
+  secret: string;
+  sender: string;
+  senderName: string | null;
+}
+
+/**
+ * Answer of the SMTP credentials PUT (`ClinicEmailResponse`). It has no `secret` field
+ * on purpose: the stored application password is never returned, encrypted or not.
+ */
+export interface ClinicEmailDto {
+  clinicId: number;
+  host: string;
+  port: number;
+  user: string;
+  sender: string;
+  senderName: string | null;
+  active: boolean;
+}
+
 export interface ProblemDetailDto {
   type?: string;
   title?: string;

@@ -4,6 +4,8 @@ import { firstValueFrom, Observable } from 'rxjs';
 import { ApiError, toApiError } from './api-error';
 import {
   AvailabilityDto,
+  ClinicEmailDto,
+  ClinicEmailPayload,
   ClinicSettingsDto,
   ClinicWhatsAppDto,
   ClinicWhatsAppPayload,
@@ -384,6 +386,18 @@ export class ClinicApi {
   ): Promise<ClinicWhatsAppDto> {
     return this.request(
       this.http.put<ClinicWhatsAppDto>(`/api/v1/platform/clinics/${id}/whatsapp`, payload, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /**
+   * Stores the SMTP mailbox of a clinic (S4); the answer never includes the application
+   * password, so the screen cannot show the stored secret again.
+   */
+  async saveClinicEmail(id: number, payload: ClinicEmailPayload): Promise<ClinicEmailDto> {
+    return this.request(
+      this.http.put<ClinicEmailDto>(`/api/v1/platform/clinics/${id}/email`, payload, {
         headers: this.auth(),
       }),
     );

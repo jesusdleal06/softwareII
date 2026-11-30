@@ -6,6 +6,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicDaySchedu
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSettings;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicShift;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.EmailCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
@@ -23,6 +24,7 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
     private final ConfiguracionClinicaJpaRepository configurations;
     private final HorarioClinicaJpaRepository schedules;
     private final CredencialesWhatsappJpaRepository credentials;
+    private final CredencialesCorreoJpaRepository emailCredentials;
     private final ClinicPersistenceMapper mapper;
 
     public ClinicPersistenceAdapter(
@@ -30,11 +32,13 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
             ConfiguracionClinicaJpaRepository configurations,
             HorarioClinicaJpaRepository schedules,
             CredencialesWhatsappJpaRepository credentials,
+            CredencialesCorreoJpaRepository emailCredentials,
             ClinicPersistenceMapper mapper) {
         this.clinics = clinics;
         this.configurations = configurations;
         this.schedules = schedules;
         this.credentials = credentials;
+        this.emailCredentials = emailCredentials;
         this.mapper = mapper;
     }
 
@@ -111,6 +115,11 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
     }
 
     @Override
+    public Optional<EmailCredentials> findEmailCredentials(Long clinicId) {
+        return emailCredentials.findById(clinicId).map(mapper::toEmailCredentials);
+    }
+
+    @Override
     public void saveSettings(Long clinicId, ClinicSettings settings) {
         ClinicaJpaEntity clinic = clinics.findById(clinicId)
                 .orElseThrow(() -> new NotFoundException("No se encontró la clínica."));
@@ -177,5 +186,14 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
         entity.setClinicId(clinicId);
         mapper.updateCredentials(whatsapp, entity);
         credentials.save(entity);
+    }
+
+    @Override
+    public void saveEmailCredentials(Long clinicId, EmailCredentials email) {
+        CredencialesCorreoJpaEntity entity = emailCredentials.findById(clinicId)
+                .orElseGet(CredencialesCorreoJpaEntity::new);
+        entity.setClinicId(clinicId);
+        mapper.updateEmailCredentials(email, entity);
+        emailCredentials.save(entity);
     }
 }

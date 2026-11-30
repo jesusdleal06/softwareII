@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.clinics.infrastructure.persistence;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicDaySchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicShift;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.EmailCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.PlatformClinicRepository;
 import co.edu.unipamplona.villadent.shared.error.ConflictException;
@@ -297,5 +298,26 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
                 """, clinicId, credentials.phoneNumberId(), credentials.businessNumber(),
                 credentials.encryptedToken(), credentials.reminderTemplate(),
                 credentials.verificationTemplate(), credentials.language(), createdBy));
+    }
+
+    @Override
+    public void saveEmailCredentials(long clinicId, EmailCredentials credentials, Long createdBy) {
+        transactions.executeWithoutResult(status -> jdbc.update("""
+                insert into credenciales_correo
+                    (id_clinica, host, puerto, usuario, secreto_cifrado,
+                     remitente, remitente_nombre, activo, creado_por)
+                values (?, ?, ?, ?, ?, ?, ?, true, ?)
+                on conflict (id_clinica) do update set
+                    host = excluded.host,
+                    puerto = excluded.puerto,
+                    usuario = excluded.usuario,
+                    secreto_cifrado = excluded.secreto_cifrado,
+                    remitente = excluded.remitente,
+                    remitente_nombre = excluded.remitente_nombre,
+                    activo = true,
+                    creado_por = coalesce(credenciales_correo.creado_por, excluded.creado_por)
+                """, clinicId, credentials.host(), credentials.port(), credentials.user(),
+                credentials.encryptedSecret(), credentials.sender(), credentials.senderName(),
+                createdBy));
     }
 }
