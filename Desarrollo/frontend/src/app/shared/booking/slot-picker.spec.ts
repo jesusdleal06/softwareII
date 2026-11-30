@@ -237,6 +237,27 @@ describe('SlotPicker', () => {
     expect(emitted[0].time).not.toBe('10:00');
   });
 
+  // E7/#5: the dentist card already answered with a check; the procedure, the other half of
+  // the same choice, only changed its fill, so it read as a hover instead of a selection.
+  it('#5: marks the chosen procedure with the same check the chosen dentist carries', async () => {
+    const chosen = await render({ dentistId: 'd1', procedureId: 'p1', date: THURSDAY, time: '' });
+    const procedures = Array.from(
+      chosen.querySelectorAll<HTMLButtonElement>('[aria-label="Procedimiento"] button'),
+    );
+    const checked = procedures.filter((button) => button.getAttribute('aria-checked') === 'true');
+    expect(checked).toHaveLength(1);
+    // The card carries the check the dentist card carries, hidden from assistive technology
+    // because `aria-checked` already says it: the duration clock plus the check.
+    const ornaments = Array.from(checked[0].querySelectorAll('svg'));
+    expect(ornaments).toHaveLength(2);
+    expect(ornaments.every((svg) => svg.getAttribute('aria-hidden') === 'true')).toBe(true);
+
+    for (const unselected of procedures.filter((button) => button !== checked[0])) {
+      // The clock and its duration only: no check on a card that is not chosen.
+      expect(Array.from(unselected.querySelectorAll('svg'))).toHaveLength(1);
+    }
+  });
+
   it('keeps the first enabled day as the tab stop when nothing is checked', async () => {
     const el = await render({ dentistId: 'd1', procedureId: 'p1', date: '', time: '' });
     const days = Array.from(el.querySelectorAll<HTMLButtonElement>('[aria-label="Día"] button'));

@@ -181,6 +181,28 @@ describe('BookingFlow', () => {
     expect(text(el)).toContain('Guarda este código: VD-3000');
   });
 
+  // E7/#5: step 2 asked for the patient's data with nothing on the screen saying which
+  // appointment that data belonged to; the full summary only appeared on step 3.
+  it('#5: recalls the chosen appointment on step 2, before the patient writes anything', async () => {
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+
+    const reminder = el.querySelector('#booking-eleccion') as HTMLElement;
+    expect(reminder).not.toBeNull();
+    expect(text(reminder)).toContain('Limpieza');
+    expect(text(reminder)).toContain('30 min');
+    expect(text(reminder)).toContain('Dra. Laura Villamizar');
+    expect(text(reminder)).toContain('15/10/2026');
+    expect(text(reminder)).toContain('10:00 AM');
+    // It is a reminder, not the summary: the appointment summary stays on step 3.
+    expect(el.querySelector('dl')).toBeNull();
+    // And it comes before the form that asks for the patient's data.
+    const form = el.querySelector('#pac-nombre') as HTMLElement;
+    expect(reminder.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('keeps the patient on step 2 while the data is invalid', async () => {
     create();
     await pickSlot();

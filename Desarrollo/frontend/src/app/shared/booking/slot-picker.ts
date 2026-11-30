@@ -186,8 +186,15 @@ const EMPTY_HINT =
               "
             >
               <span class="text-sm font-medium">{{ p.name }}</span>
-              <span class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
-                <svg lucideClock class="size-4" aria-hidden="true"></svg> {{ p.durationMinutes }} min
+              <span class="flex shrink-0 items-center gap-2">
+                <span class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+                  <svg lucideClock class="size-4" aria-hidden="true"></svg> {{ p.durationMinutes }} min
+                </span>
+                <!-- The dentist card already answers with a check; the procedure is the other
+                     half of the same choice and answers the same way. -->
+                @if (active) {
+                  <svg lucideCheck class="size-5 shrink-0 text-primary" aria-hidden="true"></svg>
+                }
               </span>
             </button>
           }
