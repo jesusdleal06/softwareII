@@ -62,19 +62,29 @@ export class PublicHeader {}
         <div>
           <p class="font-semibold text-foreground">Contacto</p>
           <ul class="mt-3 flex flex-col gap-2">
-            <li>
-              <a
-                [href]="whatsappUrl()"
-                target="_blank"
-                rel="noopener"
-                class="rounded-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-              >
-                WhatsApp {{ whatsappNumber() }}
-              </a>
-            </li>
-            <!-- The phone the clinic publishes, unless it is the WhatsApp number above. -->
-            @if (phone()) {
-              <li>Teléfono {{ phone() }}</li>
+            @if (whatsappUrl()) {
+              <li>
+                <a
+                  [href]="whatsappUrl()"
+                  target="_blank"
+                  rel="noopener"
+                  class="rounded-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                >
+                  WhatsApp {{ whatsappNumber() }}
+                </a>
+              </li>
+            }
+            <!-- The phone the clinic publishes, unless it is the WhatsApp number above.
+                 Always a tel: link, so it dials with or without a WhatsApp account. -->
+            @if (phone(); as published) {
+              <li>
+                <a
+                  [href]="telUrl()"
+                  class="rounded-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                >
+                  Teléfono {{ published }}
+                </a>
+              </li>
             }
             <li>{{ clinic()?.address }}</li>
           </ul>
@@ -111,5 +121,13 @@ export class PublicFooter {
   protected readonly whatsappUrl = computed(() => {
     const whatsapp = this.whatsappNumber();
     return whatsapp ? whatsappLink(whatsapp) : '';
+  });
+  /**
+   * `tel:` link of the published phone, so the number dials instead of having to be
+   * copied by hand. The `+` of the country code stays, the punctuation goes.
+   */
+  protected readonly telUrl = computed(() => {
+    const phone = this.phone();
+    return phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : '';
   });
 }

@@ -44,9 +44,12 @@ import { Modal } from '../../../shared/ui/modal';
           </div>
         }
 
-        <p class="text-sm leading-relaxed text-muted-foreground text-pretty">
-          {{ dentist().description }}
-        </p>
+        <!-- The same rule as the landing card: the description only when it says more. -->
+        @if (dentist().description !== dentist().specialty) {
+          <p class="text-sm leading-relaxed text-muted-foreground text-pretty">
+            {{ dentist().description }}
+          </p>
+        }
       </div>
     </app-modal>
   `,

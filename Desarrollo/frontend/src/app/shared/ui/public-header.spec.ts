@@ -106,6 +106,25 @@ describe('PublicFooter', () => {
     expect(text(footer)).toContain('WhatsApp +57 314 4223133');
   });
 
+  // A published phone that is not a link is only a number to copy by hand.
+  it('links the published phone with a tel: link that dials it', () => {
+    const footer = render(DENTAL_B);
+    const tel = footer.querySelector('a[href^="tel:"]') as HTMLAnchorElement | null;
+    expect(tel?.getAttribute('href')).toBe('tel:+576075550000');
+    expect(text(tel as HTMLElement)).toBe('Teléfono +57 607 5550000');
+  });
+
+  // A clinic with no WhatsApp still needs a contact action on the public site.
+  it('offers the tel: link when the clinic has no WhatsApp number', () => {
+    const footer = render({ ...VILLADENT, phone: '+57 607 5550000', whatsapp: '' });
+    expect(text(footer)).not.toContain('WhatsApp');
+    // No empty `wa.me` anchor: the number it would point at does not exist.
+    expect(footer.querySelector('a[target="_blank"]')).toBeNull();
+    const tel = footer.querySelector('a[href^="tel:"]') as HTMLAnchorElement | null;
+    expect(tel?.getAttribute('href')).toBe('tel:+576075550000');
+    expect(text(tel as HTMLElement)).toBe('Teléfono +57 607 5550000');
+  });
+
   it('renders the opening hours of whichever clinic the host loaded, not a fixed list', () => {
     const footer = render(DENTAL_B);
     expect(text(footer)).toContain('Lunes a sábado: 7:00 AM - 1:00 PM');

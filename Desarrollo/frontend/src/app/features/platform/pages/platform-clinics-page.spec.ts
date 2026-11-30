@@ -287,14 +287,21 @@ describe('PlatformClinicsPage', () => {
     expect(text(el(fixture))).toContain('Su sitio público es https://mi-clinica.agendapro.co.');
   });
 
-  it('S8: prints no address when the host has no label to replace', async () => {
+  // The panel also runs on hosts without a label to replace (a bare `localhost`, an
+  // IPv4). There is no domain to build the address from, but the owner still has to
+  // learn where the site of the clinic it just created lives.
+  it('S8: names the clinic slug when the host has no label to replace', async () => {
     for (const hostname of ['localhost', '192.168.1.10']) {
       withHost('http:', hostname, '4200');
       const fixture = await open();
       await createClinic(fixture, 'mi-clinica', 'Mi Clínica');
       const notice = text(el(fixture));
-      expect(notice).toContain('Creamos la clínica Mi Clínica.');
-      expect(notice).not.toContain('Su sitio público');
+      expect(notice).toContain(
+        'Creamos la clínica Mi Clínica. Su sitio público se publica con el identificador mi-clinica.',
+      );
+      // Never an empty or malformed address: no invented host and no `null` in it.
+      expect(notice).not.toMatch(/null|undefined/);
+      expect(notice).not.toMatch(/https?:\/\//);
     }
   });
 
