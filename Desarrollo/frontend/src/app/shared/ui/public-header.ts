@@ -42,6 +42,7 @@ export class PublicHeader {}
 
 @Component({
   selector: 'footer[appPublicFooter]',
+  imports: [Logo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // The same card band as the header, so canvas, content and footer read as one page.
   host: { class: 'mt-auto border-t border-border bg-card' },
@@ -51,6 +52,12 @@ export class PublicHeader {}
     >
       <!-- Left: who the clinic is, then the invitation that closes the page. -->
       <div class="md:max-w-sm">
+        <!-- A8: the clinic's own mark, from the same component the header paints (so it
+             also gets the dark-ground asset). Only when the clinic uploaded one: with no
+             logo the footer keeps exactly the rows it had. -->
+        @if (hasLogo()) {
+          <app-logo class="mb-3" />
+        }
         <p class="text-base font-semibold text-foreground">{{ clinic()?.name }}</p>
         <p class="mt-2 leading-relaxed text-pretty">
           ¡No dejes pasar la oportunidad de cuidar tu sonrisa!
@@ -105,6 +112,14 @@ export class PublicFooter {
   /** Contact data of the clinic this host serves (S1), never a hardcoded one. */
   protected readonly clinic = inject(ClinicConfigService).clinic;
   protected readonly whatsappNumber = computed(() => this.clinic()?.whatsapp ?? '');
+  /**
+   * Whether this clinic has a logo of its own (A8). The packaged neutral mark never
+   * replaces the clinic name already printed below, so without one nothing is painted.
+   */
+  protected readonly hasLogo = computed(() => {
+    const branding = this.clinic()?.branding;
+    return !!(branding?.logoUrl || branding?.logoDarkUrl);
+  });
   /**
    * Phone the footer publishes, next to the contact data it already prints. Empty when the
    * clinic has none, and when it is the WhatsApp number already printed above it: the same
