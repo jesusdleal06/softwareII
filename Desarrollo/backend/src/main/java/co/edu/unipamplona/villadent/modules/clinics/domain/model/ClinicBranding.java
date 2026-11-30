@@ -5,9 +5,10 @@ public record ClinicBranding(
         String logoDarkUrl,
         String primaryColor,
         String accentColor,
-        String siteDescription) {
+        String siteDescription,
+        String faviconUrl) {
 
     public static ClinicBranding empty() {
-        return new ClinicBranding(null, null, null, null, null);
+        return new ClinicBranding(null, null, null, null, null, null);
     }
 }

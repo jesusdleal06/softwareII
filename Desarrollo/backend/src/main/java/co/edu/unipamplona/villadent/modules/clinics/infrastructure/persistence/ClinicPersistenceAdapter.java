@@ -131,6 +131,7 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
                 });
         configuration.setLogoUrl(settings.branding().logoUrl());
         configuration.setLogoDarkUrl(settings.branding().logoDarkUrl());
+        configuration.setFaviconUrl(settings.branding().faviconUrl());
         configuration.setPrimaryColor(settings.branding().primaryColor());
         configuration.setAccentColor(settings.branding().accentColor());
         configuration.setSiteDescription(settings.branding().siteDescription());
@@ -166,6 +167,15 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
         // One column only: the schedule, the reminder times, the privacy policy and
         // the dark logo are not part of this statement.
         if (configurations.updateLogoUrl(clinicId, logoUrl) == 0) {
+            throw new ClinicNotFoundException();
+        }
+    }
+
+    @Override
+    public void saveFaviconUrl(Long clinicId, String faviconUrl) {
+        // One column only: the logo, the colours, the schedule, the reminder times and
+        // the privacy policy are not part of this statement either.
+        if (configurations.updateFaviconUrl(clinicId, faviconUrl) == 0) {
             throw new ClinicNotFoundException();
         }
     }

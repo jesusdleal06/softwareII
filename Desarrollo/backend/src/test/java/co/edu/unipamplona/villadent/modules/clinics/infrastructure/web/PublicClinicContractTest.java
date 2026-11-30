@@ -36,8 +36,10 @@ class PublicClinicContractTest {
     private static final Set<String> TOP_LEVEL_KEYS = Set.of(
             "slug", "name", "shortName", "address", "phone", "whatsapp", "timeZone",
             "countryCode", "schedule", "branding", "privacyPolicy");
-    private static final Set<String> BRANDING_KEYS =
-            Set.of("logoUrl", "logoDarkUrl", "primaryColor", "accentColor", "siteDescription");
+    // S2 widens the branding object on purpose: the tab icon arrives with the favicon
+    // upload endpoint and the public site reads it from here.
+    private static final Set<String> BRANDING_KEYS = Set.of(
+            "logoUrl", "logoDarkUrl", "primaryColor", "accentColor", "siteDescription", "faviconUrl");
     private static final Set<String> SHIFT_KEYS = Set.of("name", "start", "end");
 
     private static final Pattern HH_MM = Pattern.compile("^\\d{2}:\\d{2}$");
@@ -106,6 +108,10 @@ class PublicClinicContractTest {
         if (branding.get("accentColor") != null) {
             assertThat(branding.get("accentColor")).as("branding.accentColor").isInstanceOfSatisfying(
                     String.class, color -> assertThat(color).as("branding.accentColor").matches(HEX_COLOR));
+        }
+        if (branding.get("faviconUrl") != null) {
+            assertThat(branding.get("faviconUrl")).as("branding.faviconUrl").isInstanceOfSatisfying(
+                    String.class, url -> assertThat(url).as("branding.faviconUrl").startsWith("https://"));
         }
         assertThat(branding.get("siteDescription")).as("branding.siteDescription")
                 .isInstanceOfSatisfying(

@@ -1,6 +1,7 @@
 package co.edu.unipamplona.villadent.modules.clinics.infrastructure.web;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicSettingsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ReplaceClinicFaviconUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ReplaceClinicLogoUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdateClinicSettingsUseCase;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
@@ -23,16 +24,19 @@ public class ClinicSettingsController {
     private final GetClinicSettingsUseCase getSettings;
     private final UpdateClinicSettingsUseCase updateSettings;
     private final ReplaceClinicLogoUseCase replaceLogo;
+    private final ReplaceClinicFaviconUseCase replaceFavicon;
     private final ClinicWebMapper mapper;
 
     public ClinicSettingsController(
             GetClinicSettingsUseCase getSettings,
             UpdateClinicSettingsUseCase updateSettings,
             ReplaceClinicLogoUseCase replaceLogo,
+            ReplaceClinicFaviconUseCase replaceFavicon,
             ClinicWebMapper mapper) {
         this.getSettings = getSettings;
         this.updateSettings = updateSettings;
         this.replaceLogo = replaceLogo;
+        this.replaceFavicon = replaceFavicon;
         this.mapper = mapper;
     }
 
@@ -51,5 +55,16 @@ public class ClinicSettingsController {
     @PutMapping(path = "/logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ClinicLogoResponse replaceLogo(@RequestPart("logo") MultipartFile logo) throws IOException {
         return new ClinicLogoResponse(replaceLogo.replace(TenantContext.requireClinicId(), logo.getBytes()));
+    }
+
+    /**
+     * The favicon is uploaded apart from the logo (other formats, other size limit) and
+     * has its own column, so the settings payload never carries it.
+     */
+    @PutMapping(path = "/favicon", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ClinicFaviconResponse replaceFavicon(@RequestPart("favicon") MultipartFile favicon)
+            throws IOException {
+        return new ClinicFaviconResponse(
+                replaceFavicon.replace(TenantContext.requireClinicId(), favicon.getBytes()));
     }
 }
