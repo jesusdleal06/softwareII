@@ -6,6 +6,7 @@ import {
   ClinicSettingsForm,
   ClinicSettingsFormValue,
   clinicSettingsToForm,
+  validateClinicSettings,
 } from './clinic-settings-form';
 
 /** The settings endpoint as the backend answers it (S8), Monday to Friday plus Sunday. */
@@ -61,6 +62,11 @@ describe('ClinicSettingsForm', () => {
 
   function field(fixture: ReturnType<typeof render>, id: string): HTMLInputElement {
     return (fixture.nativeElement as HTMLElement).querySelector(`#${id}`) as HTMLInputElement;
+  }
+
+  /** Interactive colour picker that sits next to the hexadecimal field of the brand. */
+  function picker(fixture: ReturnType<typeof render>): HTMLInputElement {
+    return field(fixture, 'config-color-primario-picker');
   }
 
   it('shows the identity, contact, hours, reminders, brand and privacy of the clinic', () => {
@@ -135,6 +141,74 @@ describe('ClinicSettingsForm', () => {
     expect(text(alert)).toBe('El color primario debe tener el formato #RRGGBB.');
     expect(field(fixture, 'config-color-primario').getAttribute('aria-invalid')).toBe('true');
     expect(field(fixture, 'config-nombre').getAttribute('aria-invalid')).toBe('false');
+  });
+
+  // A3: the hexadecimal field stays the source of truth and the picker follows it.
+  it('reflects the hexadecimal of the field in the interactive colour picker', () => {
+    const fixture = render();
+    const emitted: ClinicSettingsFormValue[] = [];
+    fixture.componentInstance.valueChange.subscribe((value) => emitted.push(value));
+
+    expect(picker(fixture).type).toBe('color');
+    expect(picker(fixture).value).toBe('#0f766e');
+    // The picker names itself, so it is not a second control called «Color primario».
+    expect(picker(fixture).getAttribute('aria-label')).toBe('Selector de color primario');
+
+    typeInto(field(fixture, 'config-color-primario'), '#2563EB');
+    fixture.componentRef.setInput('value', emitted[0]);
+    fixture.detectChanges();
+
+    expect(field(fixture, 'config-color-primario').value).toBe('#2563EB');
+    expect(picker(fixture).value).toBe('#2563eb');
+  });
+
+  it('writes the colour chosen in the picker into the hexadecimal field', () => {
+    const fixture = render(clinicSettingsToForm(SETTINGS), {
+      primaryColor: 'El color primario debe tener el formato #RRGGBB.',
+    });
+    const emitted: ClinicSettingsFormValue[] = [];
+    fixture.componentInstance.valueChange.subscribe((value) => emitted.push(value));
+
+    typeInto(picker(fixture), '#ff8800');
+
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0].primaryColor).toBe('#ff8800');
+
+    // The page feeds the emitted value back and validates it again.
+    fixture.componentRef.setInput('value', emitted[0]);
+    fixture.componentRef.setInput('errors', validateClinicSettings(emitted[0]));
+    fixture.detectChanges();
+
+    expect(field(fixture, 'config-color-primario').value).toBe('#ff8800');
+    expect(fixture.nativeElement.querySelector('#config-color-primario-error')).toBeNull();
+    expect(field(fixture, 'config-color-primario').getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('rejects an invalid hexadecimal while the picker keeps its last valid colour', () => {
+    const fixture = render();
+    const emitted: ClinicSettingsFormValue[] = [];
+    fixture.componentInstance.valueChange.subscribe((value) => emitted.push(value));
+
+    typeInto(field(fixture, 'config-color-primario'), 'azul');
+    fixture.componentRef.setInput('value', emitted[0]);
+    fixture.componentRef.setInput('errors', validateClinicSettings(emitted[0]));
+    fixture.detectChanges();
+
+    expect(text(fixture.nativeElement.querySelector('#config-color-primario-error'))).toBe(
+      'El color primario debe tener el formato #RRGGBB.',
+    );
+    expect(picker(fixture).value).toBe('#0f766e');
+
+    // Still usable after the rejected text: a colour of the picker writes a valid value.
+    typeInto(picker(fixture), '#22c55e');
+    expect(emitted[1].primaryColor).toBe('#22c55e');
+    fixture.componentRef.setInput('value', emitted[1]);
+    fixture.componentRef.setInput('errors', validateClinicSettings(emitted[1]));
+    fixture.detectChanges();
+
+    expect(field(fixture, 'config-color-primario').value).toBe('#22c55e');
+    expect(picker(fixture).value).toBe('#22c55e');
+    expect(fixture.nativeElement.querySelector('#config-color-primario-error')).toBeNull();
   });
 
   it('marks a closed day and reports it in Spanish', () => {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, linkedSignal, output } from '@angular/core';
 import { LucideCircleCheck, LucidePlus, LucideX } from '@lucide/angular';
 import { ClinicSettingsDto, UpdateClinicSettingsPayload } from '../../../core/api/api.types';
 import { AlertMessage } from '../../../shared/ui/alert-message';
@@ -66,6 +66,8 @@ export const MAX_DESCRIPTION_LENGTH = 300;
 export const MAX_PRIVACY_LENGTH = 20000;
 
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+/** Colour the picker shows while the field has never held a valid one (the saved default). */
+const DEFAULT_PRIMARY_COLOR = '#0E7490';
 
 /** `dayOfWeek` 1 = Monday … 7 = Sunday, the numbering of the public contract. */
 export const WEEKDAYS: readonly { dayOfWeek: number; label: string }[] = [
@@ -538,15 +540,26 @@ function minutesOf(time: string): number {
               [error]="errors().logoDarkUrl"
               (valueChange)="patch('logoDarkUrl', $event)"
             />
-            <app-text-field
-              fieldId="config-color-primario"
-              label="Color primario"
-              hint="Formato #RRGGBB. Si no cumple el contraste mínimo, el sitio usa su paleta."
-              inputClass="h-11 sm:h-10"
-              [value]="value().primaryColor"
-              [error]="errors().primaryColor"
-              (valueChange)="patch('primaryColor', $event)"
-            />
+            <div class="flex items-start gap-2">
+              <app-text-field
+                class="min-w-0 flex-1"
+                fieldId="config-color-primario"
+                label="Color primario"
+                hint="Formato #RRGGBB. Si no cumple el contraste mínimo, el sitio usa su paleta."
+                inputClass="h-11 sm:h-10"
+                [value]="value().primaryColor"
+                [error]="errors().primaryColor"
+                (valueChange)="patch('primaryColor', $event)"
+              />
+              <input
+                id="config-color-primario-picker"
+                type="color"
+                class="mt-6 h-11 w-14 shrink-0 cursor-pointer rounded-md border border-input bg-muted p-1 sm:h-10"
+                aria-label="Selector de color primario"
+                [value]="pickerColor()"
+                (input)="pickColor($event)"
+              />
+            </div>
             <app-text-field
               fieldId="config-descripcion-sitio"
               label="Descripción del sitio"
@@ -631,6 +644,23 @@ export class ClinicSettingsForm {
 
   readonly valueChange = output<ClinicSettingsFormValue>();
   readonly submitForm = output<void>();
+
+  /**
+   * Colour the picker shows. The text field stays the source of truth: the picker follows
+   * every valid `#RRGGBB` typed there and keeps the last valid colour while the field holds
+   * an empty or invalid value, so a rejected text never turns the picker red or black.
+   */
+  protected readonly pickerColor = linkedSignal<string, string>({
+    source: () => this.value().primaryColor.trim(),
+    computation: (color, previous) =>
+      COLOR_PATTERN.test(color) ? color : (previous?.value ?? DEFAULT_PRIMARY_COLOR),
+  });
+
+  /** Choosing a colour writes its `#RRGGBB` into the field; the page clears the error. */
+  protected pickColor(event: Event): void {
+    const color = (event.target as HTMLInputElement).value;
+    if (COLOR_PATTERN.test(color)) this.patch('primaryColor', color);
+  }
 
   protected labelOf(dayOfWeek: number): string {
     return weekdayLabel(dayOfWeek);
