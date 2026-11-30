@@ -55,6 +55,7 @@ import { NewAppointmentPanel } from '../components/new-appointment-panel';
     </div>
 
     <app-day-agenda
+      class="min-w-0"
       [dentists]="dentists()"
       [appointments]="dayAppointments()"
       [dateKey]="date()"

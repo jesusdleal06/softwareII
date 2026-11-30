@@ -10,7 +10,7 @@ import {
   uniquePhone,
 } from './support/api';
 import { expect, test } from './support/fixtures';
-import { selectSlotInPicker } from './support/ui';
+import { loginAsAuxiliar, selectSlotInPicker } from './support/ui';
 
 /**
  * CP-RNF02-02 — accessibility of the public flow and the staff sign-in.
@@ -303,4 +303,25 @@ test('CP-RNF02-02: una cita se agenda solo con el teclado y el foco es visible',
   await expectFocusVisible(page, 'botón Confirmar cita');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: '¡Tu cita quedó agendada!' })).toBeVisible();
+});
+
+/**
+ * The audit of task 11 covers the two administrative catalogues. Their component
+ * specs guard behaviour; axe guards the rendered result over the screens a real
+ * auxiliary opens.
+ */
+test('CP-RNF02-02: las pantallas de Procedimientos y Personal pasan axe', async ({ page }) => {
+  await loginAsAuxiliar(page);
+  for (const view of [
+    ['/panel/procedimientos', 'Procedimientos'],
+    ['/panel/personal', 'Personal'],
+  ] as const) {
+    const [path, heading] = view;
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+    // The list mounts a loading status while the catalogue arrives; axe should judge
+    // the settled screen, not the placeholder.
+    await expect(page.getByRole('status').filter({ hasText: 'Cargando' })).toHaveCount(0);
+    await expectNoSeriousViolations(page, path);
+  }
 });

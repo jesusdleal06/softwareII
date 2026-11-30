@@ -1,8 +1,19 @@
 import { type Page } from '@playwright/test';
 
-import { findSlot, uniqueName, uniquePhone } from './support/api';
+import {
+  bookPublic,
+  findSlot,
+  issueManageLink,
+  uniqueName,
+  uniquePhone,
+} from './support/api';
 import { expect, test } from './support/fixtures';
-import { loginAsAuxiliar, selectSlotInPicker, verifyPublicPhone } from './support/ui';
+import {
+  loginAsAuxiliar,
+  loginAsOdontologa,
+  selectSlotInPicker,
+  verifyPublicPhone,
+} from './support/ui';
 
 /**
  * CP-RNF01-02 — cross-browser and cross-resolution compatibility.
@@ -93,4 +104,67 @@ test('CP-RNF01-02: el agendamiento y el ingreso del personal funcionan sin desbo
   await loginAsAuxiliar(page);
   await expect(page.locator('#filtro-dentista')).toBeVisible();
   await expectNoHorizontalOverflow(page, 'panel de agenda');
+});
+
+/**
+ * The same case, completed per view: every public screen and every staff panel
+ * screen is visited once and asserted not to overflow the viewport. The booking
+ * flow above already covers the screens it walks through; this pair closes the
+ * ones it never opens, so a single regressed container fails here by name.
+ */
+test('CP-RNF01-02: cada vista pública y de gestión no desborda', async ({ page, api }) => {
+  await page.goto('/');
+  await expect(page.locator('footer')).toBeVisible();
+  await expectNoHorizontalOverflow(page, 'landing pública');
+
+  await page.goto('/agendar');
+  await expect(page.getByRole('heading', { name: 'Elige tu horario' })).toBeVisible();
+  await expectNoHorizontalOverflow(page, 'agendamiento');
+
+  const target = await findSlot(api);
+  const patient = { name: uniqueName('Paciente RNF01 vistas'), phone: uniquePhone() };
+  const appointment = await bookPublic(api, target, patient);
+  const link = await issueManageLink(api, appointment.id);
+  await page.goto(`/cita/${encodeURIComponent(link.token)}`);
+  await expect(page.getByRole('button', { name: 'Reprogramar' })).toBeVisible();
+  await expectNoHorizontalOverflow(page, 'gestión de la cita');
+
+  await page.goto('/clinica-no-encontrada');
+  await expect(page.locator('h1')).toBeVisible();
+  await expectNoHorizontalOverflow(page, 'clínica no encontrada');
+});
+
+test('CP-RNF01-02: cada vista del panel no desborda', async ({ page }) => {
+  await loginAsAuxiliar(page);
+  for (const view of [
+    ['/panel/agenda', 'Agenda del día'],
+    ['/panel/reportes', 'Reportes'],
+    ['/panel/procedimientos', 'Procedimientos'],
+    ['/panel/personal', 'Personal'],
+    ['/panel/configuracion', 'Configuración de la clínica'],
+  ] as const) {
+    const [path, heading] = view;
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+    await expectNoHorizontalOverflow(page, path);
+  }
+
+  // The denied screen is public: its role-redirect leaves it reachable from the menu.
+  await page.goto('/acceso-denegado?ruta=/panel/reportes');
+  await expect(page.getByRole('heading', { name: 'Acceso denegado' })).toBeVisible();
+  await expectNoHorizontalOverflow(page, 'acceso denegado');
+
+  // The dentist-only screens belong to the other role, so sign in again.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/ingreso');
+  await loginAsOdontologa(page);
+  for (const view of [
+    ['/panel/mi-agenda', 'Mi agenda'],
+    ['/panel/mi-perfil', 'Mi perfil'],
+  ] as const) {
+    const [path, heading] = view;
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+    await expectNoHorizontalOverflow(page, path);
+  }
 });

@@ -107,7 +107,7 @@ interface Block {
       break the lane geometry the two agendas rely on), hairline grid, tabular hours.
     -->
     <div
-      class="overflow-x-auto rounded-xl border border-border bg-card"
+      class="w-full overflow-x-auto rounded-xl border border-border bg-card"
       [class.box-content]="singletonFrameMaxWidth() !== null"
       [style.max-width]="singletonFrameMaxWidth()"
     >
