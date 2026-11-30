@@ -43,8 +43,9 @@ class FakeClinicApi {
       slug: payload.slug,
       name: payload.name,
       shortName: payload.shortName,
-      timeZone: payload.timeZone,
-      countryCode: payload.countryCode,
+      // S1: el alta ya no envía estos dos valores; el backend los fija en Colombia.
+      timeZone: 'America/Bogota',
+      countryCode: '57',
       active: true,
       customDomain: null,
     };
@@ -145,8 +146,6 @@ describe('PlatformClinicsPage', () => {
       'nueva-slug': slug,
       'nueva-nombre': name,
       'nueva-nombre-corto': 'Prueba',
-      'nueva-zona-horaria': 'America/Bogota',
-      'nueva-codigo-pais': '57',
       'nueva-prefijo': 'PE',
       'nueva-auxiliar-nombre': 'Auxiliar Prueba',
       'nueva-auxiliar-correo': 'auxiliar@prueba.co',
@@ -237,8 +236,6 @@ describe('PlatformClinicsPage', () => {
       'nueva-slug': 'demo-tres',
       'nueva-nombre': 'Clínica Demo Tres',
       'nueva-nombre-corto': 'Demo Tres',
-      'nueva-zona-horaria': 'America/Bogota',
-      'nueva-codigo-pais': '57',
       'nueva-prefijo': 'D3',
       'nueva-auxiliar-nombre': 'Auxiliar Demo Tres',
       'nueva-auxiliar-correo': 'auxiliar@demo-tres.co',
@@ -250,12 +247,12 @@ describe('PlatformClinicsPage', () => {
     await settle();
     fixture.detectChanges();
 
+    // S1: el alta ya no envía la zona horaria ni el código de país; el backend los fija
+    // en America/Bogota y 57, así que el payload que sale del formulario no los lleva.
     expect(api.createClinic).toHaveBeenCalledWith({
       slug: 'demo-tres',
       name: 'Clínica Demo Tres',
       shortName: 'Demo Tres',
-      timeZone: 'America/Bogota',
-      countryCode: '57',
       appointmentPrefix: 'D3',
       firstAssistant: {
         name: 'Auxiliar Demo Tres',
@@ -317,8 +314,6 @@ describe('PlatformClinicsPage', () => {
       'nueva-slug': 'villadent',
       'nueva-nombre': 'Otra Villadent',
       'nueva-nombre-corto': 'Otra',
-      'nueva-zona-horaria': 'America/Bogota',
-      'nueva-codigo-pais': '57',
       'nueva-prefijo': 'OV',
       'nueva-auxiliar-nombre': 'Auxiliar Otra',
       'nueva-auxiliar-correo': 'auxiliar@otra.co',

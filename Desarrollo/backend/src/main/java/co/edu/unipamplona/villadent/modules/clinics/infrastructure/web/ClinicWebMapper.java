@@ -124,8 +124,6 @@ public interface ClinicWebMapper {
                 request.slug(),
                 request.name(),
                 request.shortName(),
-                request.timeZone(),
-                request.countryCode(),
                 request.appointmentPrefix(),
                 request.firstAssistant().name(),
                 request.firstAssistant().email(),

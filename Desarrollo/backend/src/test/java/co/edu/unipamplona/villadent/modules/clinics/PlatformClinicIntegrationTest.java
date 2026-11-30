@@ -140,6 +140,107 @@ class PlatformClinicIntegrationTest {
                 .andExpect(jsonPath("$.code").value("CLINIC_SLUG_TAKEN"));
     }
 
+    // S1 (decisión del humano, 2026-11-30): el proyecto se acota a Colombia, así que el
+    // alta ya no pregunta la zona horaria ni el prefijo telefónico y toda clínica nace
+    // con los valores del país. Las columnas siguen en la base.
+    @Test
+    @DisplayName("S1: a clinic created without a time zone or a country code is stored as Colombian")
+    void aClinicCreatedWithoutTimeZoneOrCountryCodeIsStoredAsColombian() throws Exception {
+        String slug = "sin-zona-" + UUID.randomUUID().toString().substring(0, 8);
+
+        mockMvc.perform(post("/api/v1/platform/clinics")
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(platformToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "slug": "%s",
+                                  "name": "Clínica Sin Zona",
+                                  "shortName": "Sin Zona",
+                                  "appointmentPrefix": "SZ",
+                                  "firstAssistant": {
+                                    "name": "Auxiliar Sin Zona",
+                                    "email": "auxiliar-%s@villadent.co",
+                                    "password": "clave-segura"
+                                  }
+                                }
+                                """.formatted(slug, UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.slug").value(slug))
+                .andExpect(jsonPath("$.timeZone").value("America/Bogota"))
+                .andExpect(jsonPath("$.countryCode").value("57"));
+
+        assertStoredAsColombian(slug);
+    }
+
+    @Test
+    @DisplayName("S1: an explicit time zone and country code are ignored: the clinic is still Colombian")
+    void anExplicitTimeZoneAndCountryCodeAreIgnored() throws Exception {
+        String slug = "otro-pais-" + UUID.randomUUID().toString().substring(0, 8);
+
+        mockMvc.perform(post("/api/v1/platform/clinics")
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(platformToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "slug": "%s",
+                                  "name": "Clínica Otro País",
+                                  "shortName": "Otro País",
+                                  "timeZone": "Europe/Madrid",
+                                  "countryCode": "34",
+                                  "appointmentPrefix": "OP",
+                                  "firstAssistant": {
+                                    "name": "Auxiliar Otro País",
+                                    "email": "auxiliar-%s@villadent.co",
+                                    "password": "clave-segura"
+                                  }
+                                }
+                                """.formatted(slug, UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.timeZone").value("America/Bogota"))
+                .andExpect(jsonPath("$.countryCode").value("57"));
+
+        assertStoredAsColombian(slug);
+    }
+
+    @Test
+    @DisplayName("S1: an old request that still sends both fields creates the clinic without failing")
+    void anOldRequestThatStillSendsBothFieldsStillCreatesTheClinic() throws Exception {
+        String slug = "cliente-viejo-" + UUID.randomUUID().toString().substring(0, 8);
+
+        mockMvc.perform(post("/api/v1/platform/clinics")
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(platformToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "slug": "%s",
+                                  "name": "Clínica Cliente Viejo",
+                                  "shortName": "Cliente Viejo",
+                                  "timeZone": "America/Bogota",
+                                  "countryCode": "57",
+                                  "appointmentPrefix": "CV",
+                                  "firstAssistant": {
+                                    "name": "Auxiliar Cliente Viejo",
+                                    "email": "auxiliar-%s@villadent.co",
+                                    "password": "clave-segura"
+                                  }
+                                }
+                                """.formatted(slug, UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.slug").value(slug));
+
+        assertStoredAsColombian(slug);
+    }
+
+    /** S1: the two columns stay in the database and the create endpoint always fills them. */
+    private void assertStoredAsColombian(String slug) {
+        assertThat(db.queryForObject(
+                        "select zona_horaria from clinicas where slug = ?", String.class, slug))
+                .isEqualTo("America/Bogota");
+        assertThat(db.queryForObject(
+                        "select codigo_pais from clinicas where slug = ?", String.class, slug))
+                .isEqualTo("57");
+    }
+
     @Test
     @DisplayName("CP-RF14-13: an auxiliary is forbidden from the platform routes")
     void anAuxiliaryCannotUseThePlatformRoutes() throws Exception {

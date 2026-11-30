@@ -236,13 +236,15 @@ export interface PlatformClinicDto {
   customDomain: string | null;
 }
 
-/** POST `/api/v1/platform/clinics` body (`CreateClinicRequest`). */
+/**
+ * POST `/api/v1/platform/clinics` body (`CreateClinicRequest`). The scope of the project is
+ * national (S1), so the clinic is not asked for a time zone nor a phone prefix: the backend
+ * stores `America/Bogota` and `57` for every new clinic.
+ */
 export interface CreateClinicPayload {
   slug: string;
   name: string;
   shortName: string;
-  timeZone: string;
-  countryCode: string;
   appointmentPrefix: string;
   firstAssistant: {
     name: string;
