@@ -4,6 +4,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicBranding;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSettings;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.EmailCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import java.util.List;
@@ -40,6 +41,9 @@ public interface ClinicRepository {
     /** Encrypted WhatsApp credentials of the clinic, when it has a row. */
     Optional<WhatsAppCredentials> findWhatsAppCredentials(Long clinicId);
 
+    /** Encrypted SMTP mailbox of the clinic, when it has a row. */
+    Optional<EmailCredentials> findEmailCredentials(Long clinicId);
+
     /** Replaces the public profile, the schedule and the reminder times of the clinic. */
     void saveSettings(Long clinicId, ClinicSettings settings);
 
@@ -58,4 +62,7 @@ public interface ClinicRepository {
 
     /** Inserts or replaces the WhatsApp credentials of the clinic. */
     void saveWhatsAppCredentials(Long clinicId, WhatsAppCredentials credentials);
+
+    /** Inserts or replaces the SMTP mailbox of the clinic. */
+    void saveEmailCredentials(Long clinicId, EmailCredentials credentials);
 }
