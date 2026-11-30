@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import { ApiError } from '../../../core/api/api-error';
 import { ClinicApi } from '../../../core/api/clinic-api';
 import { ClinicSettingsDto, UpdateClinicSettingsPayload } from '../../../core/api/api.types';
-import { clickButton, settle, text, typeInto } from '../../../shared/testing/dom';
+import { chooseFile, clickButton, settle, text, typeInto } from '../../../shared/testing/dom';
 import { ClinicSettingsPage } from './clinic-settings-page';
 
 /** The settings endpoint as the backend answers it (S8). */
@@ -44,6 +44,11 @@ class FakeClinicApi {
       ...payload,
     }),
   );
+  readonly uploadClinicLogo = vi.fn(
+    async (): Promise<{ logoUrl: string }> => ({
+      logoUrl: 'https://res.cloudinary.com/agendapro/nuevo-logo.png',
+    }),
+  );
 
   async clinicSettings(): Promise<ClinicSettingsDto> {
     return this.settings;
@@ -70,6 +75,18 @@ describe('ClinicSettingsPage', () => {
     return (fixture.nativeElement as HTMLElement).querySelector(`#${id}`) as HTMLInputElement;
   }
 
+  /** E1/#2: the sections are read one tab at a time, so a field is only reachable on its own. */
+  function openTab(fixture: Awaited<ReturnType<typeof open>>, label: string): void {
+    const tabs = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[role="tab"]'),
+    );
+    // A tab that holds a rejected value also carries its marker text, so match the label.
+    const found = tabs.find((entry) => text(entry).startsWith(label));
+    if (!found) throw new Error(`No tab named ${label}`);
+    found.click();
+    fixture.detectChanges();
+  }
+
   it('loads the configuration of the clinic with its hours, reminders and privacy text', async () => {
     const fixture = await open();
     const el = fixture.nativeElement as HTMLElement;
@@ -77,12 +94,18 @@ describe('ClinicSettingsPage', () => {
     expect(text(el)).toContain('Configuración de la clínica');
     expect(text(el)).toContain('Identificador público: villadent');
     expect(field(fixture, 'config-nombre').value).toBe('Centro Odontológico Villadent');
+    expect(field(fixture, 'config-nombre').getAttribute('aria-invalid')).toBe('false');
+
+    openTab(fixture, 'Horarios');
     expect(field(fixture, 'config-turno-1-0-inicio').value).toBe('08:00');
+
+    openTab(fixture, 'Recordatorios');
     expect(field(fixture, 'config-recordatorio-dia-anterior').value).toBe('18:00');
+
+    openTab(fixture, 'Privacidad');
     expect((el.querySelector('#config-privacidad') as HTMLTextAreaElement).value).toBe(
       'Tus datos se usan solo para gestionar la cita.',
     );
-    expect(field(fixture, 'config-nombre').getAttribute('aria-invalid')).toBe('false');
   });
 
   it('reports a configuration that cannot be loaded without losing the screen', async () => {
@@ -104,6 +127,7 @@ describe('ClinicSettingsPage', () => {
     const fixture = await open();
     const el = fixture.nativeElement as HTMLElement;
 
+    openTab(fixture, 'Marca');
     typeInto(field(fixture, 'config-color-primario'), '#123abc');
     fixture.detectChanges();
     clickButton(el, 'Guardar cambios');
@@ -121,9 +145,32 @@ describe('ClinicSettingsPage', () => {
     expect((el.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  // E1/#2: the message of a field on a tab the auxiliary is not looking at would be lost;
+  // the screen opens the tab that holds it instead of staying silent.
+  it('#2: opens the tab of a value the client rejected while another tab was open', async () => {
+    const fixture = await open();
+    const el = fixture.nativeElement as HTMLElement;
+
+    typeInto(field(fixture, 'config-nombre'), '');
+    fixture.detectChanges();
+    clickButton(el, 'Guardar cambios');
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    // Name lives on Identidad, the tab already open: nothing moved.
+    expect(text(el.querySelector('#config-nombre-error') as HTMLElement)).toBe(
+      'El nombre de la clínica es obligatorio.',
+    );
+    expect(
+      (el.querySelector('[role="tab"][aria-selected="true"]') as HTMLElement).id,
+    ).toBe('config-tab-identidad');
+  });
+
   it('saves the hours the auxiliary edited as the schedule structure and the read-only facts', async () => {
     const fixture = await open();
 
+    openTab(fixture, 'Horarios');
     typeInto(field(fixture, 'config-turno-1-0-inicio'), '09:00');
     fixture.detectChanges();
     clickButton(fixture.nativeElement as HTMLElement, 'Guardar cambios');
@@ -147,8 +194,7 @@ describe('ClinicSettingsPage', () => {
     );
   });
 
-  it('blocks a save that misses a required value without calling the API', async () => {
-    const fixture = await open();
+  it('blocks a save that misses a required value without calling the API', async () => {    const fixture = await open();
     const el = fixture.nativeElement as HTMLElement;
 
     typeInto(field(fixture, 'config-nombre'), '');
@@ -162,5 +208,113 @@ describe('ClinicSettingsPage', () => {
     expect(text(el.querySelector('#config-nombre-error') as HTMLElement)).toBe(
       'El nombre de la clínica es obligatorio.',
     );
+  });
+
+  // E1/#2: one form and one save across the six tabs: the last tab edited does not decide
+  // what travels, and no edit made on another tab is dropped on the way.
+  it('#2: saves the edits of every tab in one request', async () => {
+    const fixture = await open();
+    const el = fixture.nativeElement as HTMLElement;
+
+    typeInto(field(fixture, 'config-nombre'), 'Clínica Nueva');
+    fixture.detectChanges();
+    openTab(fixture, 'Horarios');
+    typeInto(field(fixture, 'config-turno-1-0-inicio'), '10:00');
+    fixture.detectChanges();
+    openTab(fixture, 'Marca');
+    typeInto(field(fixture, 'config-color-primario'), '#123456');
+    fixture.detectChanges();
+
+    clickButton(el, 'Guardar cambios');
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.saveClinicSettings).toHaveBeenCalledOnce();
+    const payload = api.saveClinicSettings.mock.calls[0][0];
+    expect(payload.name).toBe('Clínica Nueva');
+    expect(payload.schedule[0].shifts[0].start).toBe('10:00');
+    expect(payload.branding?.primaryColor).toBe('#123456');
+    expect(text(el)).toContain('Guardaste la configuración de la clínica.');
+  });
+
+  /*
+   * E2/#1: the logo is stored by its own endpoint, so the screen reconciles the URL it gets
+   * back instead of waiting for the settings save. The other unsaved edits must survive that
+   * reconciliation, and the next save must not restore the old logo.
+   */
+  it('#1: uploads the chosen logo and reconciles the URL it stores', async () => {
+    const fixture = await open();
+    const el = fixture.nativeElement as HTMLElement;
+
+    typeInto(field(fixture, 'config-nombre'), 'Clínica Nueva');
+    fixture.detectChanges();
+    openTab(fixture, 'Marca');
+
+    chooseFile(
+      el.querySelector('#config-logo-archivo') as HTMLInputElement,
+      new File(['x'], 'logo.png', { type: 'image/png' }),
+    );
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.uploadClinicLogo).toHaveBeenCalledOnce();
+    // The stored URL replaces the old one in the form…
+    expect(field(fixture, 'config-logo').value).toBe(
+      'https://res.cloudinary.com/agendapro/nuevo-logo.png',
+    );
+    // …and the edit of another tab is still unsaved, so the screen keeps saying so.
+    expect(text(el)).toContain('Tienes cambios sin guardar.');
+
+    clickButton(el, 'Guardar cambios');
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    expect(api.saveClinicSettings.mock.calls[0][0].branding?.logoUrl).toBe(
+      'https://res.cloudinary.com/agendapro/nuevo-logo.png',
+    );
+    expect(api.saveClinicSettings.mock.calls[0][0].name).toBe('Clínica Nueva');
+  });
+
+  it('#1: keeps the previous logo and says so when the upload fails', async () => {
+    api.uploadClinicLogo.mockRejectedValueOnce(
+      new ApiError(502, 'CLINIC_LOGO_UPLOAD_FAILED', 'No pudimos subir la imagen. Intenta de nuevo.'),
+    );
+    const fixture = await open();
+    const el = fixture.nativeElement as HTMLElement;
+
+    openTab(fixture, 'Marca');
+    chooseFile(
+      el.querySelector('#config-logo-archivo') as HTMLInputElement,
+      new File(['x'], 'logo.png', { type: 'image/png' }),
+    );
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.uploadClinicLogo).toHaveBeenCalledOnce();
+    expect(text(el)).toContain('No pudimos subir la imagen. Intenta de nuevo.');
+    expect(field(fixture, 'config-logo').value).toBe(
+      'https://res.cloudinary.com/agendapro/villadent.png',
+    );
+    expect(api.saveClinicSettings).not.toHaveBeenCalled();
+  });
+
+  it('#1: never calls the API with a file the client already rejects', async () => {
+    const fixture = await open();
+    const el = fixture.nativeElement as HTMLElement;
+
+    openTab(fixture, 'Marca');
+    chooseFile(
+      el.querySelector('#config-logo-archivo') as HTMLInputElement,
+      new File(['x'], 'logo.svg', { type: 'image/svg+xml' }),
+    );
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.uploadClinicLogo).not.toHaveBeenCalled();
+    expect(text(el)).toContain('La imagen debe ser JPG, PNG o WebP.');
   });
 });

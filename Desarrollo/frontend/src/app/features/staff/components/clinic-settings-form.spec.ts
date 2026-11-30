@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ClinicSettingsDto } from '../../../core/api/api.types';
-import { text, typeInto } from '../../../shared/testing/dom';
+import { chooseFile, text, typeInto } from '../../../shared/testing/dom';
 import {
   ClinicSettingsErrors,
   ClinicSettingsForm,
@@ -44,6 +44,18 @@ describe('ClinicSettingsForm', () => {
     button.click();
   }
 
+  function tab(root: HTMLElement, label: string): HTMLElement {
+    const tabs = Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
+    // A tab that holds a rejected value also carries its marker text, so match the label.
+    const found = tabs.find((entry) => text(entry).startsWith(label));
+    if (!found) throw new Error(`No tab named ${label}`);
+    return found;
+  }
+
+  function clickTab(root: HTMLElement, label: string): void {
+    tab(root, label).click();
+  }
+
   function submit(root: HTMLElement): void {
     (root.querySelector('button[type="submit"]') as HTMLButtonElement).click();
   }
@@ -69,21 +81,37 @@ describe('ClinicSettingsForm', () => {
 
     expect(field(fixture, 'config-nombre').value).toBe('Centro Odontológico Villadent');
     expect(field(fixture, 'config-nombre-corto').value).toBe('Villadent');
+
+    clickTab(el, 'Contacto');
+    fixture.detectChanges();
     expect(field(fixture, 'config-direccion').value).toBe('Cra. 10 #21-14, Villa Del Rosario');
     expect(field(fixture, 'config-telefono').value).toBe('+57 314 4223133');
 
+    clickTab(el, 'Horarios');
+    fixture.detectChanges();
     expect(text(el)).toContain('Lunes');
     expect(text(el)).toContain('Domingo');
     expect(field(fixture, 'config-turno-1-0-nombre').value).toBe('Mañana');
     expect(field(fixture, 'config-turno-1-0-inicio').value).toBe('08:00');
     expect(field(fixture, 'config-turno-1-0-fin').value).toBe('12:00');
+
+    clickTab(el, 'Recordatorios');
+    fixture.detectChanges();
     expect(field(fixture, 'config-recordatorio-dia-anterior').value).toBe('18:00');
     expect(field(fixture, 'config-recordatorio-mismo-dia').value).toBe('08:00');
-    expect(field(fixture, 'config-logo').value).toBe('https://res.cloudinary.com/agendapro/villadent.png');
+
+    clickTab(el, 'Marca');
+    fixture.detectChanges();
+    expect(field(fixture, 'config-logo').value).toBe(
+      'https://res.cloudinary.com/agendapro/villadent.png',
+    );
     expect(field(fixture, 'config-color-primario').value).toBe('#0f766e');
     expect(field(fixture, 'config-descripcion-sitio').value).toBe(
       'Odontología familiar en Villa del Rosario.',
     );
+
+    clickTab(el, 'Privacidad');
+    fixture.detectChanges();
     expect((el.querySelector('#config-privacidad') as HTMLTextAreaElement).value).toBe(
       'Tus datos se usan solo para gestionar la cita.',
     );
@@ -95,6 +123,8 @@ describe('ClinicSettingsForm', () => {
     const emitted: ClinicSettingsFormValue[] = [];
     fixture.componentInstance.valueChange.subscribe((value) => emitted.push(value));
 
+    clickTab(fixture.nativeElement as HTMLElement, 'Horarios');
+    fixture.detectChanges();
     typeInto(field(fixture, 'config-turno-1-0-inicio'), '09:00');
 
     expect(emitted).toHaveLength(1);
@@ -111,6 +141,8 @@ describe('ClinicSettingsForm', () => {
     const emitted: ClinicSettingsFormValue[] = [];
     fixture.componentInstance.valueChange.subscribe((value) => emitted.push(value));
 
+    clickTab(el, 'Horarios');
+    fixture.detectChanges();
     click(el, 'Agregar turno el lunes');
     expect(emitted[0].schedule[0].shifts).toEqual([
       { name: 'Mañana', start: '08:00', end: '12:00' },
@@ -125,6 +157,57 @@ describe('ClinicSettingsForm', () => {
     expect(emitted[1].schedule[0].shifts).toEqual([{ name: 'Mañana', start: '08:00', end: '12:00' }]);
   });
 
+  // E3/#3: the hexadecimal text stays the value the form sends; the native swatch is a
+  // second way to write the same value, not a second source of truth.
+  it('#3: keeps the hexadecimal text and the native swatch in step, in both directions', () => {
+    const fixture = render();
+    const el = fixture.nativeElement as HTMLElement;
+    const emitted: ClinicSettingsFormValue[] = [];
+    fixture.componentInstance.valueChange.subscribe((value) => emitted.push(value));
+
+    clickTab(el, 'Marca');
+    fixture.detectChanges();
+    const swatch = el.querySelector('#config-color-primario-selector') as HTMLInputElement;
+    expect(swatch).not.toBeNull();
+    expect(swatch.type).toBe('color');
+    // A colour input always paints a colour, so it opens on the one the clinic stored.
+    expect(swatch.value).toBe('#0f766e');
+    expect(swatch.getAttribute('aria-label')).toBe('Elegir color primario');
+
+    typeInto(swatch, '#0e7490');
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0].primaryColor).toBe('#0e7490');
+
+    // The other direction: typing a valid hexadecimal moves the swatch with it.
+    fixture.componentRef.setInput('value', { ...clinicSettingsToForm(SETTINGS), primaryColor: '#1D4ED8' });
+    fixture.detectChanges();
+    expect((el.querySelector('#config-color-primario-selector') as HTMLInputElement).value).toBe(
+      '#1d4ed8',
+    );
+  });
+
+  // The text may be empty or half-typed while the auxiliary edits it. The swatch cannot
+  // paint an invalid colour, so it shows no colour of its own instead of inventing one,
+  // and it never writes that back into the field the form sends.
+  it('#3: nunca muestra un color inválido ni lo escribe en el campo, mientras se edita el texto', () => {
+    for (const primaryColor of ['', 'azul', '#0f76']) {
+      const fixture = render({ ...clinicSettingsToForm(SETTINGS), primaryColor });
+      const el = fixture.nativeElement as HTMLElement;
+      const emitted: ClinicSettingsFormValue[] = [];
+      fixture.componentInstance.valueChange.subscribe((value) => emitted.push(value));
+      clickTab(el, 'Marca');
+      fixture.detectChanges();
+      const swatch = el.querySelector('#config-color-primario-selector') as HTMLInputElement;
+
+      // The text keeps exactly what was typed or stored, error included.
+      expect(field(fixture, 'config-color-primario').value).toBe(primaryColor);
+      // No invalid value reaches the control, and the form is not edited by rendering it.
+      expect(swatch.value).toMatch(/^#[0-9a-f]{6}$/);
+      expect(swatch.value).not.toBe(primaryColor);
+      expect(emitted).toHaveLength(0);
+    }
+  });
+
   it('shows the message of a rejected value on its own field', () => {
     const fixture = render(clinicSettingsToForm(SETTINGS), {
       primaryColor: 'El color primario debe tener el formato #RRGGBB.',
@@ -134,13 +217,18 @@ describe('ClinicSettingsForm', () => {
     const alert = el.querySelector('#config-color-primario-error') as HTMLElement;
     expect(text(alert)).toBe('El color primario debe tener el formato #RRGGBB.');
     expect(field(fixture, 'config-color-primario').getAttribute('aria-invalid')).toBe('true');
+    // The rejected value opened its own tab; the other one keeps its fields unmarked.
+    clickTab(el, 'Identidad');
+    fixture.detectChanges();
     expect(field(fixture, 'config-nombre').getAttribute('aria-invalid')).toBe('false');
   });
 
   it('marks a closed day and reports it in Spanish', () => {
     const fixture = render();
+    clickTab(fixture.nativeElement as HTMLElement, 'Horarios');
+    fixture.detectChanges();
     const monday = (fixture.nativeElement as HTMLElement).querySelector(
-      '[aria-labelledby="config-horario"]',
+      '#config-panel-horarios',
     ) as HTMLElement;
     expect(text(monday)).toContain('Cerrado');
   });
@@ -158,8 +246,7 @@ describe('ClinicSettingsForm', () => {
     expect(submitted).toHaveBeenCalledOnce();
   });
 
-  it('says it is saving and cannot be sent twice meanwhile', () => {
-    const fixture = TestBed.createComponent(ClinicSettingsForm);
+  it('says it is saving and cannot be sent twice meanwhile', () => {    const fixture = TestBed.createComponent(ClinicSettingsForm);
     fixture.componentRef.setInput('value', clinicSettingsToForm(SETTINGS));
     fixture.componentRef.setInput('saving', true);
     fixture.detectChanges();
@@ -173,5 +260,218 @@ describe('ClinicSettingsForm', () => {
     expect(button.disabled).toBe(true);
     button.click();
     expect(submitted).not.toHaveBeenCalled();
+  });
+
+  /*
+   * E1/#2: the six sections of the screen are read one tab at a time, but they are still one
+   * form with one save. The form holds no draft of its own: every field renders the value it
+   * is given and every edit goes back out through `valueChange`, so leaving a tab may never
+   * take an edit with it. That is the classic failure of this refactor, and the only test
+   * that would notice it.
+   */
+  it('#2: keeps what was edited when the auxiliary changes tab and comes back', () => {
+    const fixture = render();
+    const el = fixture.nativeElement as HTMLElement;
+    const emitted: ClinicSettingsFormValue[] = [];
+    fixture.componentInstance.valueChange.subscribe((value) => emitted.push(value));
+
+    typeInto(field(fixture, 'config-nombre'), 'Clínica Nueva');
+    // The page feeds every emitted value back in, exactly as it does in production.
+    fixture.componentRef.setInput('value', emitted[0]);
+    fixture.detectChanges();
+
+    clickTab(el, 'Marca');
+    fixture.detectChanges();
+    // Only the open tab is rendered, so the identity field is no longer in the document.
+    expect(el.querySelector('#config-nombre')).toBeNull();
+    typeInto(field(fixture, 'config-color-primario'), '#123456');
+    fixture.componentRef.setInput('value', emitted[1]);
+    fixture.detectChanges();
+
+    clickTab(el, 'Identidad');
+    fixture.detectChanges();
+    expect(field(fixture, 'config-nombre').value).toBe('Clínica Nueva');
+    expect(el.querySelector('#config-color-primario')).toBeNull();
+
+    // One form, one value: the second edit still carries the first one.
+    expect(emitted[1].name).toBe('Clínica Nueva');
+    expect(emitted[1].primaryColor).toBe('#123456');
+    // And one save, reachable from every tab.
+    expect(el.querySelectorAll('button[type="submit"]')).toHaveLength(1);
+  });
+
+  it('#2: shows one tab per section and one panel at a time', () => {
+    const fixture = render();
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(el.querySelectorAll<HTMLElement>('[role="tab"]'));
+
+    expect(tabs.map((entry) => text(entry))).toEqual([
+      'Identidad',
+      'Contacto',
+      'Horarios',
+      'Recordatorios',
+      'Marca',
+      'Privacidad',
+    ]);
+    // The tablist names the six sections of the screen, and the form keeps its own name.
+    expect(el.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe(
+      'Secciones de la configuración',
+    );
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs.slice(1).map((entry) => entry.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'false',
+      'false',
+      'false',
+      'false',
+    ]);
+    // Only the selected tab is in the page and its own panel is the one rendered.
+    const panels = Array.from(el.querySelectorAll<HTMLElement>('[role="tabpanel"]'));
+    expect(panels).toHaveLength(1);
+    expect(panels[0].getAttribute('aria-labelledby')).toBe(tabs[0].id);
+    expect(panels[0].querySelector('#config-nombre')).not.toBeNull();
+    expect(panels[0].querySelector('#config-privacidad')).toBeNull();
+  });
+
+  it('#2: moves between tabs with the arrow, Home and End keys', () => {
+    const fixture = render();
+    const el = fixture.nativeElement as HTMLElement;
+    // `focus()` only names an active element while the tree is in the document, which is
+    // also how the browser sees it: the panel is read with the keyboard, not clicked.
+    document.body.appendChild(el);
+    try {
+      tab(el, 'Identidad').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+      fixture.detectChanges();
+      expect(tab(el, 'Contacto').getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(tab(el, 'Contacto'));
+
+      tab(el, 'Contacto').dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+      fixture.detectChanges();
+      expect(tab(el, 'Privacidad').getAttribute('aria-selected')).toBe('true');
+
+      tab(el, 'Privacidad').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+      fixture.detectChanges();
+      // The row turns around instead of leaving the tablist.
+      expect(tab(el, 'Identidad').getAttribute('aria-selected')).toBe('true');
+
+      tab(el, 'Identidad').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+      );
+      fixture.detectChanges();
+      expect(tab(el, 'Privacidad').getAttribute('aria-selected')).toBe('true');
+    } finally {
+      el.remove();
+    }
+  });
+
+  it('#2: opens the tab that holds a rejected field, so its message is visible', () => {    const fixture = render(clinicSettingsToForm(SETTINGS));
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#config-descripcion-sitio')).toBeNull();
+
+    fixture.componentRef.setInput('errors', {
+      siteDescription: 'La descripción del sitio no puede superar 300 caracteres.',
+    });
+    fixture.detectChanges();
+
+    expect(tab(el, 'Marca').getAttribute('aria-selected')).toBe('true');
+    expect(text(el.querySelector('#config-descripcion-sitio-error') as HTMLElement)).toBe(
+      'La descripción del sitio no puede superar 300 caracteres.',
+    );
+    expect(field(fixture, 'config-descripcion-sitio').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  /*
+   * E2/#1: the logo is uploaded as a file next to the URL field, which stays: the clinic can
+   * still point at a URL of its own. The client rules are the ones the backend enforces, with
+   * the same Spanish wording, so a rejected file never leaves the browser.
+   */
+  it('#1: offers a file input that admits exactly the formats of the backend', () => {
+    const fixture = render();
+    clickTab(fixture.nativeElement as HTMLElement, 'Marca');
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector(
+      '#config-logo-archivo',
+    ) as HTMLInputElement;
+
+    expect(input).not.toBeNull();
+    expect(input.type).toBe('file');
+    expect(input.getAttribute('accept')).toBe('image/jpeg,image/png,image/webp');
+    // The URL field it sits next to is kept, with its own validation.
+    expect(field(fixture, 'config-logo').value).toBe(
+      'https://res.cloudinary.com/agendapro/villadent.png',
+    );
+  });
+
+  it('#1: emits the chosen file when it is an admitted image of 5 MB or less', () => {
+    const fixture = render();
+    const el = fixture.nativeElement as HTMLElement;
+    const chosen: File[] = [];
+    fixture.componentInstance.logoFile.subscribe((file) => chosen.push(file));
+
+    clickTab(el, 'Marca');
+    fixture.detectChanges();
+    const file = new File(['x'], 'logo.png', { type: 'image/png' });
+    chooseFile(el.querySelector('#config-logo-archivo') as HTMLInputElement, file);
+    fixture.detectChanges();
+
+    expect(chosen).toHaveLength(1);
+    expect(chosen[0]).toBe(file);
+    expect(el.querySelector('#config-logo-archivo-error')).toBeNull();
+  });
+
+  it('#1: rejects a file of another type or over 5 MB with the wording of the backend', () => {
+    const cases: readonly { file: File; message: string }[] = [
+      {
+        file: new File(['x'], 'logo.svg', { type: 'image/svg+xml' }),
+        message: 'La imagen debe ser JPG, PNG o WebP.',
+      },
+      {
+        file: (() => {
+          const big = new File(['x'], 'logo.png', { type: 'image/png' });
+          Object.defineProperty(big, 'size', { value: 5 * 1024 * 1024 + 1 });
+          return big;
+        })(),
+        message: 'La imagen no puede superar 5 MB.',
+      },
+    ];
+
+    for (const { file, message } of cases) {
+      const fixture = render();
+      const el = fixture.nativeElement as HTMLElement;
+      const chosen: File[] = [];
+      fixture.componentInstance.logoFile.subscribe((entry) => chosen.push(entry));
+
+      clickTab(el, 'Marca');
+      fixture.detectChanges();
+      chooseFile(el.querySelector('#config-logo-archivo') as HTMLInputElement, file);
+      fixture.detectChanges();
+
+      expect(chosen).toHaveLength(0);
+      expect(text(el.querySelector('#config-logo-archivo-error') as HTMLElement)).toBe(message);
+    }
+  });
+
+  it('#1: previews the logo the clinic has and reports an upload in progress', () => {
+    const fixture = render(clinicSettingsToForm(SETTINGS));
+    fixture.componentRef.setInput('logoUploading', true);
+    fixture.componentRef.setInput('logoError', 'No pudimos subir la imagen. Intenta de nuevo.');
+    clickTab(fixture.nativeElement as HTMLElement, 'Marca');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('#config-logo-vista-previa')?.getAttribute('src')).toBe(
+      'https://res.cloudinary.com/agendapro/villadent.png',
+    );
+    expect(text(el.querySelector('#config-logo-archivo-estado') as HTMLElement)).toBe(
+      'Subiendo el logo…',
+    );
+    expect((el.querySelector('#config-logo-archivo') as HTMLInputElement).disabled).toBe(true);
+    expect(text(el.querySelector('#config-logo-archivo-error') as HTMLElement)).toBe(
+      'No pudimos subir la imagen. Intenta de nuevo.',
+    );
   });
 });
