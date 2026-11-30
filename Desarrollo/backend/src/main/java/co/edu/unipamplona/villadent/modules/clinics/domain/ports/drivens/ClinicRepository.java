@@ -50,6 +50,12 @@ public interface ClinicRepository {
      */
     void saveLogoUrl(Long clinicId, String logoUrl);
 
+    /**
+     * Writes only the favicon of the clinic. Just as narrow as {@link #saveLogoUrl}: the
+     * favicon has its own upload endpoint and never travels in the settings payload.
+     */
+    void saveFaviconUrl(Long clinicId, String faviconUrl);
+
     /** Inserts or replaces the WhatsApp credentials of the clinic. */
     void saveWhatsAppCredentials(Long clinicId, WhatsAppCredentials credentials);
 }

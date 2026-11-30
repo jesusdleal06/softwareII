@@ -16,4 +16,15 @@ public interface ConfiguracionClinicaJpaRepository extends JpaRepository<Configu
     @Query("update ConfiguracionClinicaJpaEntity configuration set configuration.logoUrl = :logoUrl "
             + "where configuration.clinicId = :clinicId")
     int updateLogoUrl(@Param("clinicId") Long clinicId, @Param("logoUrl") String logoUrl);
+
+    /**
+     * Updates the favicon column only: it is uploaded apart from the logo and is not
+     * part of the settings payload.
+     *
+     * @return the number of rows updated; zero means the clinic has no configuration row
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ConfiguracionClinicaJpaEntity configuration set configuration.faviconUrl = :faviconUrl "
+            + "where configuration.clinicId = :clinicId")
+    int updateFaviconUrl(@Param("clinicId") Long clinicId, @Param("faviconUrl") String faviconUrl);
 }

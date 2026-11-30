@@ -183,13 +183,20 @@ export interface ClinicScheduleDayDto {
   shifts: ClinicShiftDto[];
 }
 
-/** Logo and colour of the clinic; every value is null until the clinic sets it. */
+/** Logo, tab icon and colour of the clinic; every value is null until the clinic sets it. */
 export interface ClinicBrandingDto {
   logoUrl: string | null;
   logoDarkUrl: string | null;
   primaryColor: string | null;
   accentColor: string | null;
   siteDescription: string | null;
+  /**
+   * Tab icon. Read-only for the settings screen: it is set by
+   * `PUT /api/v1/clinic/settings/favicon` and the settings body never carries it.
+   * Optional so the stored `ClinicSettingsDto` fixtures that predate the favicon keep
+   * compiling; the backend always sends the key (null when the clinic has none).
+   */
+  faviconUrl?: string | null;
 }
 
 /** Reminder send times as `HH:mm` text. */

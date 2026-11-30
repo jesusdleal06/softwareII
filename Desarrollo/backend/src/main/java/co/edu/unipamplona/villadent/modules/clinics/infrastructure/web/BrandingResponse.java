@@ -5,5 +5,6 @@ public record BrandingResponse(
         String logoDarkUrl,
         String primaryColor,
         String accentColor,
-        String siteDescription) {
+        String siteDescription,
+        String faviconUrl) {
 }
