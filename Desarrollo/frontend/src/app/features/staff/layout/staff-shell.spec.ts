@@ -44,6 +44,53 @@ describe('StaffShell', () => {
     return Array.from(nav.querySelectorAll('a')).map((a) => text(a));
   }
 
+  /**
+   * Icon a section link paints, as the markup of its decorative `svg`, or `''` when it
+   * paints none. Two sections share an icon exactly when their markup is equal.
+   */
+  function sectionIcon(link: Element): string {
+    const icons = link.querySelectorAll('svg[aria-hidden="true"]');
+    expect(icons.length, `${text(link as HTMLElement)} has ${icons.length} icons`).toBe(1);
+    return icons[0].innerHTML;
+  }
+
+  /** Every section link of one nav, with the label each one shows. */
+  function sectionIcons(el: HTMLElement, navLabel: string): Map<string, string> {
+    const nav = el.querySelector(`nav[aria-label="${navLabel}"]`) as HTMLElement;
+    return new Map(Array.from(nav.querySelectorAll('a')).map((a) => [text(a), sectionIcon(a)]));
+  }
+
+  // A10: «Procedimientos» and «Personal» used to fall through the icon switch with no
+  // mark at all, so two of the five sections of the assistant were text only.
+  it('A10: draws a distinct icon for every section of the desktop navigation', async () => {
+    const el = await open(ASSISTANT_SESSION, '/panel/agenda');
+    const icons = sectionIcons(el, 'Secciones del panel');
+    expect(Array.from(icons.keys())).toEqual([
+      'Agenda',
+      'Reportes',
+      'Procedimientos',
+      'Personal',
+      'Configuración de la clínica',
+    ]);
+    // Every section carries one, and no two sections share it: the nav stays legible.
+    expect(new Set(icons.values()).size).toBe(icons.size);
+  });
+
+  it('A10: draws a distinct icon for every section of the mobile navigation', async () => {
+    const el = await open(ASSISTANT_SESSION, '/panel/agenda');
+    const icons = sectionIcons(el, 'Secciones del panel (móvil)');
+    expect(Array.from(icons.keys())).toEqual([
+      'Agenda',
+      'Reportes',
+      'Procedimientos',
+      'Personal',
+      'Configuración de la clínica',
+    ]);
+    expect(new Set(icons.values()).size).toBe(icons.size);
+    // The same section shows the same mark at both widths.
+    expect(icons).toEqual(sectionIcons(el, 'Secciones del panel'));
+  });
+
   it('shows the assistant name, role and her sections', async () => {
     const el = await open(ASSISTANT_SESSION, '/panel/agenda');
     const header = el.querySelector('header') as HTMLElement;

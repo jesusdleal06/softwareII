@@ -12,7 +12,7 @@
 Desarrollo/frontend/src/app/features/staff/components/clinic-settings-form.ts        (+ .spec)
 Desarrollo/frontend/src/app/features/staff/pages/clinic-settings-page.ts            (+ .spec)
 Desarrollo/frontend/src/app/shared/ui/public-header.ts                              (+ .spec)
-Desarrollo/frontend/src/app/features/staff/components/staff-shell.ts                (+ .spec)
+Desarrollo/frontend/src/app/features/staff/layout/staff-shell.ts                           (+ .spec)
 Desarrollo/frontend/src/app/features/public/components/slot-picker.ts               (+ .spec)
 Desarrollo/frontend/src/app/features/public/components/booking-flow.ts              (+ .spec)
 Desarrollo/frontend/src/app/features/public/components/dentist-detail-dialog.ts     (+ .spec)
