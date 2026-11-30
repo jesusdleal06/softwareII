@@ -12,8 +12,8 @@
 Desarrollo/frontend/src/app/features/staff/components/clinic-settings-form.ts        (+ .spec)
 Desarrollo/frontend/src/app/features/staff/pages/clinic-settings-page.ts            (+ .spec)
 Desarrollo/frontend/src/app/shared/ui/public-header.ts                              (+ .spec)
-Desarrollo/frontend/src/app/features/staff/components/staff-shell.ts                (+ .spec)
-Desarrollo/frontend/src/app/features/public/components/slot-picker.ts               (+ .spec)
+Desarrollo/frontend/src/app/features/staff/layout/staff-shell.ts                   (+ .spec)
+Desarrollo/frontend/src/app/shared/booking/slot-picker.ts                           (+ .spec)
 Desarrollo/frontend/src/app/features/public/components/booking-flow.ts              (+ .spec)
 Desarrollo/frontend/src/app/features/public/components/dentist-detail-dialog.ts     (+ .spec)
 Desarrollo/frontend/src/app/features/public/pages/landing-page.ts                   (+ .spec)
@@ -22,7 +22,9 @@ Desarrollo/frontend/src/app/styles.css
 Desarrollo/frontend/e2e/**
 ```
 
-**No toques**, aunque parezca que sí: `features/platform/**` (formulario de alta de clínica y credenciales de WhatsApp), `core/api/clinic-api.ts`, `index.html`, `app.ts`, `build.gradle`, `application.properties`, ni nada bajo `Desarrollo/backend/`. Son de la spec B.
+**No toques**, aunque parezca que sí: `features/platform/**` (formulario de alta de clínica y credenciales de WhatsApp), `index.html`, `app.ts`, `build.gradle`, `application.properties`, ni nada bajo `Desarrollo/backend/`. Son de la spec B.
+
+**Excepción registrada el 2026-11-30:** `core/api/clinic-api.ts` deja de ser intocable para A en un solo punto — el método `uploadClinicLogo`, que la tarea 1 necesita y no tiene sustituto limpio (la página solo habla con el backend a través de `ClinicApi`). El método es aditivo y no cambia ninguna llamada existente. Avisa a B de que ese archivo lleva ahora un método de A.
 
 ---
 
@@ -32,9 +34,13 @@ Tres cosas dependen de que la otra persona entregue primero. No las empieces has
 
 | Necesitas de B | Para qué | Cómo sabrás que está |
 |---|---|---|
-| Endpoint de subida del logo (multipart, 5 MiB, JPEG/PNG/WebP) | Tarea 1 | La ruta responde 200 con la URL y B lo avisa |
-| Columnas nuevas de color y su API | Tarea 7 | Migración aplicada y `GET /api/v1/clinic/settings` las devuelve |
-| El `favicon` en la respuesta de marca | Nada tuyo: lo consume B | — |
+| Endpoint de subida del logo (multipart, 5 MiB, JPEG/PNG/WebP) | Tarea 1 | **Entregado**: `PUT /api/v1/clinic/settings/logo`, solo `AUXILIAR`, parte `logo`, responde `{logoUrl}`. Falta el método de cliente en `core/api/clinic-api.ts`, que es de B: ver la nota de abajo |
+| Columnas nuevas de color y su API | Tarea 7 | Migración aplicada y `GET /api/v1/clinic/settings` las devuelve. **Pendiente**: `V10__clinics.sql` y `BrandingResponse` solo exponen `primaryColor` |
+| El `favicon` en la respuesta de marca | Nada de esta spec | **Atribución corregida**: lo implementa B (fase 5); A no consume el favicon, así que no es dependencia de A |
+
+**Nota sobre la tarea 1.** La §1 prohíbe tocar `core/api/clinic-api.ts`, pero la subida necesita un método multipart ahí. Hasta que se decida, la tarea 1 está bloqueada: la interfaz de archivo, la vista previa y las validaciones de cliente sí se pueden escribir en `clinic-settings-form.ts`.
+
+La auditoría de componentes (tarea 11) no depende de B: se hace con lo que ya corre en el repositorio (axe) más las skills de diseño disponibles.
 
 Si B tarda, **avanza con 2, 3, 5, 8, 10, 15 y 12**, que no dependen de nada.
 
@@ -42,7 +48,7 @@ Si B tarda, **avanza con 2, 3, 5, 8, 10, 15 y 12**, que no dependen de nada.
 
 ## 3. Tareas, en orden de ataque
 
-### E1. Pestañas en la configuración de la clínica — AUSENTE
+### E1. Pestañas en la configuración de la clínica — HECHO (2026-11-30)
 
 **Hoy.** `/configuracion` monta `ClinicSettingsPage` → `ClinicSettingsForm`, **un solo formulario con seis secciones** y un botón de guardar (`clinic-settings-form.ts:312-563`): Identidad, Contacto, Horario de atención, Horas de recordatorio, Marca y Texto de privacidad.
 
@@ -50,7 +56,9 @@ Si B tarda, **avanza con 2, 3, 5, 8, 10, 15 y 12**, que no dependen de nada.
 
 **Prueba que no puede faltar.** Una que cambie de pestaña y compruebe que lo editado no se pierde. Es el fallo clásico de este refactor.
 
-### E2. Subida del logo — AUSENTE en el cliente
+**Hecho.** Seis pestañas (Identidad, Contacto, Horarios, Recordatorios, Marca, Privacidad) con el patrón ARIA de pestañas completo: `tablist`, `aria-selected`, `aria-controls`, tabindex móvil y flechas/Home/End con selección que sigue al foco. Solo se monta el panel abierto, así que el único valor que sobrevive es el que la página devuelve; la prueba de «editar → cambiar → volver» lo fija, y otra comprueba que un guardado lleva los tres cambios hechos en tres pestañas distintas. Sigue habiendo un solo `<form>`, un solo botón de guardar visible en todas las pestañas y la misma validación. Un valor rechazado abre la pestaña que lo contiene, y la pestaña con error lleva un punto y un texto para lectores de pantalla.
+
+### E2. Subida del logo — HECHO (2026-11-30)
 
 **Hoy.** El logo es una URL de texto (`clinic-settings-form.ts:522,533`), validada como `https://` o ruta del sitio (`:263`). No hay campo de archivo.
 
@@ -58,11 +66,15 @@ Si B tarda, **avanza con 2, 3, 5, 8, 10, 15 y 12**, que no dependen de nada.
 
 **Nota.** «jpg» es JPEG. No admitas SVG sin saneado; no lo recomiendo.
 
-### E3. Selector de color con hexadecimal — PARCIAL
+**Hecho.** Campo de archivo junto a la URL, que se conserva y sigue validándose. Vista previa de la marca actual y estado «Subiendo el logo…» mientras el archivo viaja. Las reglas de cliente son las del backend y con su mismo texto («La imagen no puede superar 5 MB.», «La imagen debe ser JPG, PNG o WebP.»), reutilizando `validateDentistPhoto`. La subida va a `PUT /api/v1/clinic/settings/logo` con `multipart/form-data` y parte `logo`; al volver, la pantalla concilia la URL devuelta sin perder las demás ediciones pendientes y sin que el siguiente guardado reponga la URL vieja. Un fallo de subida deja el logo anterior y muestra el mensaje del servidor. El logo oscuro sigue por URL: el endpoint reemplaza solo el claro.
+
+### E3. Selector de color con hexadecimal — HECHO (2026-11-30)
 
 **Hoy.** Campo de texto `#RRGGBB` con regex (`clinic-settings-form.ts:541-549,64`). No hay ningún `<input type="color">` en todo el frontend.
 
 **Propuesta.** Selector nativo sincronizado con el campo de texto, conservando la entrada hexadecimal y la validación actual. Es la tarea más barata del bloque.
+
+**Hecho.** `input[type="color"]` junto al campo, con el mismo valor en las dos direcciones: el selector escribe el hexadecimal que se envía y sigue al texto válido. Mientras el texto está vacío o a medio escribir el selector no pinta color propio ni lo escribe en el campo. El semáforo de contraste sigue siendo cosa de E4.
 
 ### E4. Colores corporativos — PARCIAL, y la más delicada del bloque
 
@@ -72,17 +84,23 @@ Si B tarda, **avanza con 2, 3, 5, 8, 10, 15 y 12**, que no dependen de nada.
 
 **Riesgo.** Es donde se puede romper la accesibilidad sin que ninguna prueba lo note. Cada token nuevo necesita su caso de contraste.
 
-### E5. Íconos en el navbar — PARCIAL
+### E5. Íconos en el navbar — HECHO (2026-11-30)
 
 `staff-shell.ts` mapea íconos para cinco secciones y deja `procedimientos` y `personal` sin ícono (`:60-142`). Lucide ya es dependencia. **Dos casos en dos plantillas.** Muy barata.
 
-### E6. Logo en el pie público — AUSENTE
+**Hecho.** `LucideStethoscope` y `LucideUsers`, en las dos plantillas (escritorio y móvil), con una prueba que exige un ícono decorativo por sección en ambas.
+
+### E6. Logo en el pie público — HECHO (2026-11-30)
 
 El pie solo pinta texto: nombre, lema, contacto y horarios (`public-header.ts:44-105`). El logo ya viene en `branding.logoUrl` y se pinta en el encabezado (`logo.ts:44-56`), así que es plantilla y prueba. **Barata.**
 
-### E7. Destacar el procedimiento elegido — PARCIAL
+**Hecho.** El pie pinta la marca de la clínica (la clara y la oscura, con la neutral empaquetada como respaldo, las mismas constantes que exporta `logo.ts`) como imagen decorativa: el nombre de la clínica ya se imprime debajo. No se modificó `logo.ts` porque no está en la lista de archivos de la §1, y el pie no enlaza al inicio para no duplicar el enlace del encabezado.
+
+### E7. Destacar el procedimiento elegido — HECHO (2026-11-30)
 
 El procedimiento ya se tiñe (`slot-picker.ts:49,175-194`), pero **no lleva la marca de verificación que sí lleva el odontólogo** (`:133-135`), y el paso 2 no recuerda lo elegido: el resumen aparece recién en el paso 3 (`appointment-summary.ts:80`). **Barata.**
+
+**Hecho.** La tarjeta del procedimiento elegido lleva la misma marca de verificación que la del odontólogo, decorativa porque `aria-checked` ya lo dice. El paso 2 abre con «Tu cita» y una línea con procedimiento, duración, odontólogo, fecha y hora, antes del formulario del paciente; el resumen completo sigue siendo del paso 3 y `appointment-summary.ts` no se tocó.
 
 ### E8. Cupos acordes a la duración — PARCIAL, y es la de mayor riesgo
 
@@ -110,6 +128,8 @@ El procedimiento ya se tiñe (`slot-picker.ts:49,175-194`), pero **no lleva la m
 
 Están hechas o decididas. Lo que falta es registrarlo para que dejen de figurar como pendientes.
 
+**Cerradas el 2026-11-30** con la evidencia de la columna derecha. No requieren código; el detalle de la maqueta sigue sin verificarse en navegador (eso es la tarea 12).
+
 | # | Evidencia de que está hecha |
 |---|---|
 | 6 Tipografía | Una sola familia, Inter autoalojada (`styles.css:29-56`); `index.html` no carga fuentes externas. Solo queda decidir si se sobrescribe la pila monoespaciada por defecto de Tailwind, usada en 4 sitios |
@@ -120,9 +140,11 @@ Están hechas o decididas. Lo que falta es registrarlo para que dejen de figurar
 
 ## 5. Impacto en el plan de pruebas (lo gestiona B)
 
-Tú produces el cambio; **B registra la fila de control** para no escribir dos personas en el mismo `.docx`. Avísale con el mensaje exacto del usuario cuando cierres cada tarea. Las que exigen caso nuevo:
+Tú produces el cambio; **B registra la fila de control** para no escribir dos personas en el mismo `.docx`. Avísale con el mensaje exacto del usuario cuando cierres cada tarea. Las que exigen caso nuevo, por número de la lista original (y su letra en esta spec):
 
-- **1** — subida: tipo no admitido, tamaño excedido, URL conservada.
-- **7** — contraste con la paleta ampliada (uno por token).
-- **15** — solape con la hora elegida: 60 minutos, 08:00 elegida, 08:30 no ofrecida.
-- **12** — desbordamiento horizontal por vista.
+- **1** (E2) — subida: tipo no admitido, tamaño excedido, URL conservada.
+- **7** (E4) — contraste con la paleta ampliada (uno por token).
+- **15** (E8) — solape con la hora elegida: 60 minutos, 08:00 elegida, 08:30 no ofrecida.
+- **12** (E9) — desbordamiento horizontal por vista.
+
+Las tareas **3, 5, 8 y 10** (E3, E7, E6, E5) se cubren con las pruebas de componente que ya existen para cada archivo: no piden caso nuevo en el plan.

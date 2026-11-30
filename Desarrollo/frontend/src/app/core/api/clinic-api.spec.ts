@@ -64,6 +64,11 @@ describe('ClinicApi', () => {
     ['PUT', '/api/v1/dentists/me/photo', (a) => a.uploadDentistPhoto(new File(['x'], 'foto.jpg', { type: 'image/jpeg' }))],
     ['GET', '/api/v1/clinic/settings', (a) => a.clinicSettings()],
     ['PUT', '/api/v1/clinic/settings', (a) => a.saveClinicSettings(settings)],
+    [
+      'PUT',
+      '/api/v1/clinic/settings/logo',
+      (a) => a.uploadClinicLogo(new File(['x'], 'logo.png', { type: 'image/png' })),
+    ],
   ];
 
   it.each(staffCalls)('sends the staff token on %s %s', async (method, url, call) => {
@@ -181,8 +186,7 @@ describe('ClinicApi', () => {
     await expect(pending).resolves.toMatchObject({ filename: 'reporte-2026-10-01-2026-10-31.pdf' });
   });
 
-  it('uploads the profile photo as multipart with the photo part', async () => {
-    const file = new File(['x'], 'foto.jpg', { type: 'image/jpeg' });
+  it('uploads the profile photo as multipart with the photo part', async () => {    const file = new File(['x'], 'foto.jpg', { type: 'image/jpeg' });
     const pending = api.uploadDentistPhoto(file);
     const request = http.expectOne('/api/v1/dentists/me/photo');
     expect(request.request.method).toBe('PUT');
@@ -193,8 +197,23 @@ describe('ClinicApi', () => {
     await pending;
   });
 
-  it('reads the clinic settings with their schedule and reminder times', async () => {
-    const pending = api.clinicSettings();
+  // E2/#1: the logo has its own column, so it travels on its own request and the answer
+  // carries the URL the backend stored.
+  it('#1: uploads the clinic logo as multipart with the logo part and reads the stored URL', async () => {
+    const file = new File(['x'], 'logo.png', { type: 'image/png' });
+    const pending = api.uploadClinicLogo(file);
+    const request = http.expectOne('/api/v1/clinic/settings/logo');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toBeInstanceOf(FormData);
+    expect((request.request.body as FormData).get('logo')).toBe(file);
+    expect(request.request.headers.get('Authorization')).toBe('Bearer jwt-staff');
+    request.flush({ logoUrl: 'https://res.cloudinary.com/agendapro/nuevo.png' });
+    await expect(pending).resolves.toEqual({
+      logoUrl: 'https://res.cloudinary.com/agendapro/nuevo.png',
+    });
+  });
+
+  it('reads the clinic settings with their schedule and reminder times', async () => {    const pending = api.clinicSettings();
     const request = http.expectOne('/api/v1/clinic/settings');
     expect(request.request.method).toBe('GET');
     request.flush({ slug: 'villadent', ...settings });

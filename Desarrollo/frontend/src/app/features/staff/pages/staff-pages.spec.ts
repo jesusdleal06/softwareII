@@ -229,8 +229,14 @@ describe('staff pages', () => {
     const el = await open('/panel/configuracion', ASSISTANT_SESSION);
     expect(text(el)).toContain('Configuración de la clínica');
     expect(text(el)).toContain('Identificador público: villadent');
-    expect(text(el)).toContain('Horario de atención');
-    expect(text(el)).toContain('Texto de privacidad');
+    // E1/#2: the six sections are one tab each, so the screen opens on the first one and
+    // names the rest in its tab strip instead of stacking them.
+    expect(text(el)).toContain('Nombre de la clínica');
+    for (const label of ['Identidad', 'Contacto', 'Horarios', 'Recordatorios', 'Marca', 'Privacidad']) {
+      expect(
+        Array.from(el.querySelectorAll('[role="tab"]')).map((tab) => text(tab).split(' con un')[0]),
+      ).toContain(label);
+    }
   });
 
   it('S8: keeps the clinic configuration away from the dentist', async () => {
