@@ -90,9 +90,10 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
             <div class="flex w-full items-start gap-3 rounded-xl border border-success/30 bg-success/10 p-6 text-left dark:bg-success/20">
               <svg lucideMessageCircle class="mt-0.5 size-5 shrink-0 text-whatsapp" aria-hidden="true"></svg>
               <p class="text-base leading-relaxed text-pretty">
-                Te enviaremos un recordatorio por WhatsApp al <strong>{{ formatPhone(appointment.patientPhone) }}</strong>
-                {{ ' ' }}<strong>{{ reminderText(appointment) }}</strong>. Desde ese mensaje podrás confirmar, reprogramar o
-                cancelar.
+                Apenas agendes te enviamos una confirmación por WhatsApp al
+                <strong>{{ formatPhone(appointment.patientPhone) }}</strong>. Además, recibirás un
+                recordatorio <strong>{{ reminderText(appointment) }}</strong>. Desde ese recordatorio
+                podrás confirmar, reprogramar o cancelar.
               </p>
             </div>
             <div class="flex w-full flex-col gap-3 sm:flex-row">
@@ -202,7 +203,8 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
                 <p class="flex items-start gap-3 rounded-xl border border-success/30 bg-success/10 p-6 text-base leading-relaxed text-pretty dark:bg-success/20">
                   <svg lucideMessageCircle class="mt-0.5 size-5 shrink-0 text-whatsapp" aria-hidden="true"></svg>
                   <span>
-                    Recibirás un recordatorio por WhatsApp <strong>{{ reminderText(selection()) }}</strong>.
+                    Al agendar te enviamos una confirmación por WhatsApp y, además, un recordatorio
+                    <strong>{{ reminderText(selection()) }}</strong>.
                   </span>
                 </p>
                 @if (requestError(); as error) {

@@ -179,6 +179,8 @@ describe('BookingFlow', () => {
     );
     expect(text(el)).toContain('¡Tu cita quedó agendada!');
     expect(text(el)).toContain('Guarda este código: VD-3000');
+    expect(text(el)).toContain('Apenas agendes te enviamos una confirmación por WhatsApp');
+    expect(text(el)).toContain('Además, recibirás un recordatorio');
   });
 
   // E7/#5: step 2 asked for the patient's data with nothing on the screen saying which
