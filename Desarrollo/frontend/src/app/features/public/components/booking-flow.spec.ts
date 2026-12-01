@@ -286,7 +286,7 @@ describe('BookingFlow', () => {
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
 
-    await sendCode();
+    await verifyPhone();
     clickButton(el, 'Confirmar cita');
     await refresh();
 
@@ -308,7 +308,7 @@ describe('BookingFlow', () => {
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
 
-    await sendCode();
+    await verifyPhone();
     clickButton(el, 'Confirmar cita');
     await refresh();
 
