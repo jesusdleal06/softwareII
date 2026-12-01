@@ -34,6 +34,7 @@ export interface ClinicBranding {
   logoUrl: string | null;
   logoDarkUrl: string | null;
   primaryColor: string;
+  accentColor: string;
   siteDescription: string;
 }
 

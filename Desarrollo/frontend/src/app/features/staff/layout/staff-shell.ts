@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { LucideChartColumn, LucideCalendarDays, LucideClipboardList, LucideLogOut, LucideSettings, LucideSyringe, LucideUserRound, LucideUsersRound } from '@lucide/angular';
+import { LucideChartColumn, LucideCalendarDays, LucideClipboardList, LucideLogOut, LucideSettings, LucideStethoscope, LucideUserRound, LucideUsers } from '@lucide/angular';
 import { AppStore } from '../../../core/services/app-store.service';
 import { cn } from '../../../shared/ui/class-names';
 import { Logo } from '../../../shared/ui/logo';
@@ -39,9 +39,9 @@ const MOBILE_LINK =
     LucideChartColumn,
     LucideLogOut,
     LucideSettings,
-    LucideSyringe,
+    LucideStethoscope,
     LucideUserRound,
-    LucideUsersRound,
+    LucideUsers,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-dvh flex-col' },
@@ -77,19 +77,17 @@ const MOBILE_LINK =
                     @case ('reportes') {
                       <svg lucideChartColumn class="size-5" aria-hidden="true"></svg>
                     }
-                    <!-- A10: the treatment room, so «Procedimientos» is not the only text-only item. -->
-                    @case ('procedimientos') {
-                      <svg lucideSyringe class="size-5" aria-hidden="true"></svg>
-                    }
-                    <!-- A10: a team, not a person: it stays distinct from «Mi perfil» below. -->
-                    @case ('personal') {
-                      <svg lucideUsersRound class="size-5" aria-hidden="true"></svg>
-                    }
                     @case ('configuracion') {
                       <svg lucideSettings class="size-5" aria-hidden="true"></svg>
                     }
                     @case ('mi-perfil') {
                       <svg lucideUserRound class="size-5" aria-hidden="true"></svg>
+                    }
+                    @case ('procedimientos') {
+                      <svg lucideStethoscope class="size-5" aria-hidden="true"></svg>
+                    }
+                    @case ('personal') {
+                      <svg lucideUsers class="size-5" aria-hidden="true"></svg>
                     }
                   }
                   {{ s.label }}
@@ -139,18 +137,17 @@ const MOBILE_LINK =
                 @case ('reportes') {
                   <svg lucideChartColumn class="size-5" aria-hidden="true"></svg>
                 }
-                <!-- A10: same two marks as the desktop nav, so a section looks the same at both widths. -->
-                @case ('procedimientos') {
-                  <svg lucideSyringe class="size-5" aria-hidden="true"></svg>
-                }
-                @case ('personal') {
-                  <svg lucideUsersRound class="size-5" aria-hidden="true"></svg>
-                }
                 @case ('configuracion') {
                   <svg lucideSettings class="size-5" aria-hidden="true"></svg>
                 }
                 @case ('mi-perfil') {
                   <svg lucideUserRound class="size-5" aria-hidden="true"></svg>
+                }
+                @case ('procedimientos') {
+                  <svg lucideStethoscope class="size-5" aria-hidden="true"></svg>
+                }
+                @case ('personal') {
+                  <svg lucideUsers class="size-5" aria-hidden="true"></svg>
                 }
               }
               {{ s.label }}

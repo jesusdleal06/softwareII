@@ -183,12 +183,20 @@ export interface ClinicScheduleDayDto {
   shifts: ClinicShiftDto[];
 }
 
-/** Logo and colour of the clinic; every value is null until the clinic sets it. */
+/** Logo, tab icon and colour of the clinic; every value is null until the clinic sets it. */
 export interface ClinicBrandingDto {
   logoUrl: string | null;
   logoDarkUrl: string | null;
   primaryColor: string | null;
+  accentColor: string | null;
   siteDescription: string | null;
+  /**
+   * Tab icon. Read-only for the settings screen: it is set by
+   * `PUT /api/v1/clinic/settings/favicon` and the settings body never carries it.
+   * Optional so the stored `ClinicSettingsDto` fixtures that predate the favicon keep
+   * compiling; the backend always sends the key (null when the clinic has none).
+   */
+  faviconUrl?: string | null;
 }
 
 /** Reminder send times as `HH:mm` text. */
@@ -235,13 +243,15 @@ export interface PlatformClinicDto {
   customDomain: string | null;
 }
 
-/** POST `/api/v1/platform/clinics` body (`CreateClinicRequest`). */
+/**
+ * POST `/api/v1/platform/clinics` body (`CreateClinicRequest`). The scope of the project is
+ * national (S1), so the clinic is not asked for a time zone nor a phone prefix: the backend
+ * stores `America/Bogota` and `57` for every new clinic.
+ */
 export interface CreateClinicPayload {
   slug: string;
   name: string;
   shortName: string;
-  timeZone: string;
-  countryCode: string;
   appointmentPrefix: string;
   firstAssistant: {
     name: string;
@@ -277,6 +287,33 @@ export interface ClinicWhatsAppDto {
   reminderTemplate: string;
   verificationTemplate: string | null;
   templateLanguage: string;
+  active: boolean;
+}
+
+/**
+ * PUT `/api/v1/platform/clinics/{id}/email` body (`ClinicEmailRequest`). `secret` is an
+ * application password of the mailbox, never the password of the person who owns it.
+ */
+export interface ClinicEmailPayload {
+  host: string;
+  port: number;
+  user: string;
+  secret: string;
+  sender: string;
+  senderName: string | null;
+}
+
+/**
+ * Answer of the SMTP credentials PUT (`ClinicEmailResponse`). It has no `secret` field
+ * on purpose: the stored application password is never returned, encrypted or not.
+ */
+export interface ClinicEmailDto {
+  clinicId: number;
+  host: string;
+  port: number;
+  user: string;
+  sender: string;
+  senderName: string | null;
   active: boolean;
 }
 

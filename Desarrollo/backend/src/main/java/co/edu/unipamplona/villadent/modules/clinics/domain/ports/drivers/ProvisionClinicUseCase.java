@@ -8,8 +8,6 @@ public interface ProvisionClinicUseCase {
             String slug,
             String name,
             String shortName,
-            String timeZone,
-            String countryCode,
             String appointmentPrefix,
             String assistantName,
             String assistantEmail,

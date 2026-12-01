@@ -48,6 +48,12 @@ const DENTIST_REQUIRED = 'Seleccione al menos un odontólogo.';
       <p appAlertMessage>{{ error() }}</p>
     }
 
+    @if (notice()) {
+      <p role="status" class="rounded-md border border-success/40 bg-success/10 px-4 py-3 text-sm font-medium">
+        {{ notice() }}
+      </p>
+    }
+
     <section class="card flex flex-col gap-4" aria-labelledby="procedimientos-nuevo">
       <div>
         <h2 id="procedimientos-nuevo" class="text-base font-semibold text-foreground">
@@ -129,7 +135,10 @@ const DENTIST_REQUIRED = 'Seleccione al menos un odontólogo.';
       @if (loading()) {
         <p role="status" class="text-sm text-muted-foreground">Cargando procedimientos…</p>
       } @else if (procedures().length === 0) {
-        <p role="status" class="card text-center text-sm text-muted-foreground">
+        <p
+          role="status"
+          class="rounded-md border border-border px-4 py-5 text-center text-sm text-muted-foreground"
+        >
           Aún no hay procedimientos registrados.
         </p>
       } @else {
@@ -227,10 +236,6 @@ const DENTIST_REQUIRED = 'Seleccione al menos un odontólogo.';
             </li>
           }
         </ul>
-      }
-
-      @if (notice()) {
-        <p role="status" class="text-xs text-muted-foreground">{{ notice() }}</p>
       }
     </section>
   `,

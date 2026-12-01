@@ -63,6 +63,8 @@ public record UpdateClinicSettingsRequest(
             String logoDarkUrl,
             @Size(max = 7, message = "El color primario debe tener el formato #RRGGBB.")
             String primaryColor,
+            @Size(max = 7, message = "El color de acento debe tener el formato #RRGGBB.")
+            String accentColor,
             @Size(max = 300, message = "La descripción del sitio no puede superar 300 caracteres.")
             String siteDescription) {
     }

@@ -3,6 +3,8 @@ import { vi } from 'vitest';
 import { ApiError } from '../../../core/api/api-error';
 import { ClinicApi } from '../../../core/api/clinic-api';
 import {
+  ClinicEmailDto,
+  ClinicEmailPayload,
   ClinicWhatsAppDto,
   ClinicWhatsAppPayload,
   CreateClinicPayload,
@@ -33,7 +35,7 @@ const DEMO: PlatformClinicDto = {
   customDomain: 'clinica-demo.com',
 };
 
-/** Double of `ClinicApi` for the five platform endpoints (PlatformClinicController). */
+/** Double of `ClinicApi` for the platform endpoints (PlatformClinicController). */
 class FakeClinicApi {
   clinics: PlatformClinicDto[] = [VILLADENT, DEMO];
   readonly platformClinics = vi.fn(async (): Promise<PlatformClinicDto[]> => this.clinics);
@@ -43,8 +45,9 @@ class FakeClinicApi {
       slug: payload.slug,
       name: payload.name,
       shortName: payload.shortName,
-      timeZone: payload.timeZone,
-      countryCode: payload.countryCode,
+      // S1: el alta ya no envía estos dos valores; el backend los fija en Colombia.
+      timeZone: 'America/Bogota',
+      countryCode: '57',
       active: true,
       customDomain: null,
     };
@@ -73,6 +76,18 @@ class FakeClinicApi {
       reminderTemplate: payload.reminderTemplate,
       verificationTemplate: payload.verificationTemplate ?? null,
       templateLanguage: payload.templateLanguage ?? 'es',
+      active: true,
+    }),
+  );
+
+  readonly saveClinicEmail = vi.fn(
+    async (id: number, payload: ClinicEmailPayload): Promise<ClinicEmailDto> => ({
+      clinicId: id,
+      host: payload.host,
+      port: payload.port,
+      user: payload.user,
+      sender: payload.sender,
+      senderName: payload.senderName ?? null,
       active: true,
     }),
   );
@@ -145,8 +160,6 @@ describe('PlatformClinicsPage', () => {
       'nueva-slug': slug,
       'nueva-nombre': name,
       'nueva-nombre-corto': 'Prueba',
-      'nueva-zona-horaria': 'America/Bogota',
-      'nueva-codigo-pais': '57',
       'nueva-prefijo': 'PE',
       'nueva-auxiliar-nombre': 'Auxiliar Prueba',
       'nueva-auxiliar-correo': 'auxiliar@prueba.co',
@@ -237,8 +250,6 @@ describe('PlatformClinicsPage', () => {
       'nueva-slug': 'demo-tres',
       'nueva-nombre': 'Clínica Demo Tres',
       'nueva-nombre-corto': 'Demo Tres',
-      'nueva-zona-horaria': 'America/Bogota',
-      'nueva-codigo-pais': '57',
       'nueva-prefijo': 'D3',
       'nueva-auxiliar-nombre': 'Auxiliar Demo Tres',
       'nueva-auxiliar-correo': 'auxiliar@demo-tres.co',
@@ -250,12 +261,12 @@ describe('PlatformClinicsPage', () => {
     await settle();
     fixture.detectChanges();
 
+    // S1: el alta ya no envía la zona horaria ni el código de país; el backend los fija
+    // en America/Bogota y 57, así que el payload que sale del formulario no los lleva.
     expect(api.createClinic).toHaveBeenCalledWith({
       slug: 'demo-tres',
       name: 'Clínica Demo Tres',
       shortName: 'Demo Tres',
-      timeZone: 'America/Bogota',
-      countryCode: '57',
       appointmentPrefix: 'D3',
       firstAssistant: {
         name: 'Auxiliar Demo Tres',
@@ -317,8 +328,6 @@ describe('PlatformClinicsPage', () => {
       'nueva-slug': 'villadent',
       'nueva-nombre': 'Otra Villadent',
       'nueva-nombre-corto': 'Otra',
-      'nueva-zona-horaria': 'America/Bogota',
-      'nueva-codigo-pais': '57',
       'nueva-prefijo': 'OV',
       'nueva-auxiliar-nombre': 'Auxiliar Otra',
       'nueva-auxiliar-correo': 'auxiliar@otra.co',
@@ -384,6 +393,61 @@ describe('PlatformClinicsPage', () => {
     expect(byId<HTMLInputElement>(fixture, 'whatsapp-token').value).toBe('');
     expect(text(el(fixture))).toContain(
       'El token no se vuelve a mostrar después de guardar: si necesitas cambiarlo, escribe uno nuevo.',
+    );
+  });
+
+  // S4: the application password never comes back from the API and the screen never renders it again.
+  it('saves the SMTP credentials without ever rendering the application password again', async () => {
+    const fixture = await open();
+    byId<HTMLButtonElement>(fixture, 'correo-accion-7').click();
+    fixture.detectChanges();
+
+    typeInto(byId<HTMLInputElement>(fixture, 'correo-servidor'), 'smtp.gmail.com');
+    typeInto(byId<HTMLInputElement>(fixture, 'correo-puerto'), '587');
+    typeInto(byId<HTMLInputElement>(fixture, 'correo-usuario'), 'clinica@villadent.co');
+    typeInto(byId<HTMLInputElement>(fixture, 'correo-contrasena'), 'abcd efgh ijkl mnop');
+    typeInto(byId<HTMLInputElement>(fixture, 'correo-remitente'), 'citas@villadent.co');
+    fixture.detectChanges();
+    clickButton(row(fixture, 'demo-dos'), 'Guardar credenciales');
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.saveClinicEmail).toHaveBeenCalledWith(7, {
+      host: 'smtp.gmail.com',
+      port: 587,
+      user: 'clinica@villadent.co',
+      secret: 'abcd efgh ijkl mnop',
+      sender: 'citas@villadent.co',
+      senderName: null,
+    });
+    expect(text(el(fixture))).toContain('El secreto no se vuelve a mostrar.');
+    expect(text(row(fixture, 'demo-dos'))).toContain('citas@villadent.co');
+    expect(text(row(fixture, 'demo-dos'))).toContain('smtp.gmail.com');
+    // The form is closed, so not even an input value keeps the secret on screen.
+    expect(el(fixture).querySelector('#correo-contrasena')).toBeNull();
+    expect(el(fixture).innerHTML).not.toContain('abcd efgh ijkl mnop');
+  });
+
+  it('reopens the SMTP form empty, asking for the application password again', async () => {
+    const fixture = await open();
+    byId<HTMLButtonElement>(fixture, 'correo-accion-7').click();
+    fixture.detectChanges();
+    typeInto(byId<HTMLInputElement>(fixture, 'correo-servidor'), 'smtp.gmail.com');
+    typeInto(byId<HTMLInputElement>(fixture, 'correo-puerto'), '587');
+    typeInto(byId<HTMLInputElement>(fixture, 'correo-usuario'), 'clinica@villadent.co');
+    typeInto(byId<HTMLInputElement>(fixture, 'correo-contrasena'), 'abcd efgh ijkl mnop');
+    typeInto(byId<HTMLInputElement>(fixture, 'correo-remitente'), 'citas@villadent.co');
+    fixture.detectChanges();
+    clickButton(row(fixture, 'demo-dos'), 'Guardar credenciales');
+    await settle();
+    fixture.detectChanges();
+
+    byId<HTMLButtonElement>(fixture, 'correo-accion-7').click();
+    fixture.detectChanges();
+
+    expect(byId<HTMLInputElement>(fixture, 'correo-contrasena').value).toBe('');
+    expect(text(el(fixture))).toContain(
+      'El secreto no se vuelve a mostrar después de guardar: si necesitas cambiarlo, escribe uno nuevo.',
     );
   });
 

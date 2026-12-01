@@ -101,7 +101,7 @@ Después hay que definir las variables de entorno del despliegue:
 
 | Variable | Propiedad | Uso |
 | --- | --- | --- |
-| `APP_CREDENTIALS_KEY` | `app.credentials-key` | Clave AES-GCM con la que se cifran las credenciales de WhatsApp por clínica. Sin ella la API arranca, pero leer o guardar credenciales falla nombrando la variable. Cada entorno usa su propio valor aleatorio largo. |
+| `APP_CREDENTIALS_KEY` | `app.credentials-key` | Clave AES-GCM con la que se cifran las credenciales de WhatsApp y el secreto del buzón de correo por clínica. Sin ella la API arranca, pero leer o guardar credenciales falla nombrando la variable. Cada entorno usa su propio valor aleatorio largo. |
 | `APP_PLATFORM_DOMAIN` | `app.platform.domain` | Dominio de plataforma (por defecto `agendapro.co`): host del panel y sufijo de los hosts `{slug}.{dominio}` de cada clínica. También alimenta los orígenes CORS. |
 | `APP_PLATFORM_ADMIN_DOMAIN` | `app.platform.admin-domain` | Host donde entra el administrador de plataforma (por defecto `admin.{dominio}`). |
 | `APP_PLATFORM_RESERVED_HOSTS` | `app.platform.reserved-hosts` | Hosts reservados, separados por comas, que nunca pueden registrarse como dominio personalizado de una clínica ni se resuelven como dominio propio de una clínica. Si la variable queda vacía o sin definir se conserva el valor por defecto, el proxy de producción `rpi-edge-node.taile6a422.ts.net`: una variable vacía **no** desactiva los hosts reservados (CP-RF14-19). |
@@ -119,6 +119,8 @@ Después hay que definir las variables de entorno del despliegue:
 **Bootstrap del personal** (solo la primera vez, con `app.bootstrap-admin.enabled=true`): `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` crean el primer auxiliar de la clínica 1; `BOOTSTRAP_PLATFORM_EMAIL`, `BOOTSTRAP_PLATFORM_PASSWORD` y `BOOTSTRAP_PLATFORM_NAME` crean el administrador de plataforma. Después se dejan vacías: las clínicas nuevas y sus primeros auxiliares se crean desde `POST /api/v1/platform/clinics`.
 
 **Perfil `demo`**: con `APP_CREDENTIALS_KEY` y `app.demo.whatsapp-token` (por ejemplo `APP_DEMO_WHATSAPP_TOKEN`) el sembrado crea credenciales falsas de WhatsApp para la clínica `demo`. Son datos ficticios; sin token no se crea ninguna credencial.
+
+**Buzón de correo por clínica.** El host, el puerto, el usuario, la contraseña de aplicación y el remitente **no** son variables de entorno: viven cifrados en `credenciales_correo` y se administran con `PUT /api/v1/platform/clinics/{id}/email`. Se guarda una contraseña de aplicación del proveedor, nunca la del usuario. El correo se usa hoy para identidad (verificar direcciones y segundo factor); los recordatorios de citas siguen saliendo por WhatsApp. `spring-boot-starter-mail` está en el proyecto pero `MailSenderAutoConfiguration` está excluida a propósito: no hay un remitente global, cada envío construye el suyo con el buzón de su clínica.
 
 **Propiedades reemplazadas (especificación §5.8).** El token, `phone-number-id`, `business-number`, `template-name` y `verification-template-name` de `app.whatsapp.*` ya **no** existen: la configuración de WhatsApp vive solo en `credenciales_whatsapp` (cifrada) y los emisores de recordatorio y de verificación la leen por clínica en cada envío. La copia única de los valores antiguos a la fila de la clínica 1 ya se hizo, así que lo que hubiera en esas variables de entorno ya no se usa ni se vuelve a leer. De `app.whatsapp.*` solo quedan `api-url`, `app-secret` y `webhook-verify-token`, que son de plataforma. `app.manage-link-base` pasó de ser obligatorio a una sobreescritura de desarrollo. `app.cors.allowed-origin` ya **no** existe: los orígenes permitidos son el dominio de plataforma, sus subdominios, `http://localhost:*` para desarrollo y los dominios verificados de `dominios_clinica`, que se consultan en cada petición CORS, así que un dominio recién verificado se acepta sin reiniciar la aplicación.
 
@@ -256,6 +258,7 @@ El frontend debe enviar `X-Clinic-Slug` en todas las peticiones (o entrar por el
 | `PATCH` | `/api/v1/platform/clinics/{id}` | `PLATAFORMA` | Acepta exactamente uno de `{active}` o `{customDomain}`. No hay borrado físico. |
 | `POST` | `/api/v1/platform/clinics/{id}/domains/{domain}/release` | `PLATAFORMA` | Libera explícitamente el dominio y conserva su historial. Consulta el [ciclo de liberación y reasignación](docs/clinic-domain-release.md). |
 | `PUT` | `/api/v1/platform/clinics/{id}/whatsapp` | `PLATAFORMA` | `{phoneNumberId, businessNumber, token, reminderTemplate, verificationTemplate?, templateLanguage}`; cifra el token, invalida la caché de la clínica y **nunca** devuelve el token. |
+| `PUT` | `/api/v1/platform/clinics/{id}/email` | `PLATAFORMA` | `{host, port, user, secret, sender, senderName?}`; cifra la contraseña de aplicación, invalida la caché de la clínica y **nunca** devuelve el secreto. |
 
 ---
 
@@ -292,6 +295,9 @@ El número emisor, el token, la plantilla y el idioma del recordatorio salen de 
 | `app.manage-link-base` (`APP_MANAGE_LINK_BASE`) | Dirección pública de la página de la cita, terminada en `/cita/`. Solo se aplica **fuera de producción**: con el perfil `production` o `prod` activo se ignora y el enlace usa el host de la clínica (su dominio verificado o, si todavía no tiene, `https://<slug>.<app.platform.domain>/cita/`), de modo que el recordatorio de la clínica B no sale con el host de la clínica A. Debe ser la misma que el prefijo del botón de la plantilla |
 | `app.credentials-key` (`APP_CREDENTIALS_KEY`) | Clave con la que se cifran (AES-GCM) las credenciales de WhatsApp de cada clínica. No hay valor por defecto: sin ella la aplicación arranca, pero leer o guardar credenciales falla con un error que nombra esta variable. Cada entorno y el desarrollo local deben fijar su propia clave larga y aleatoria |
 | `app.reminders.scheduler.enabled` (`APP_REMINDERS_SCHEDULER_ENABLED`) | `false` apaga el sondeo (las pruebas de integración lo apagan) |
+| `app.rate-limit.enabled` (`APP_RATE_LIMIT_ENABLED`) | `true` (por defecto) aplica el freno a los públicos; `false` lo apaga por completo |
+| `app.rate-limit.appointments-per-hour` (`APP_RATE_LIMIT_APPOINTMENTS_PER_HOUR`) | Reservas por IP y por hora en `POST /api/v1/public/appointments`; por defecto `10` |
+| `app.rate-limit.availability-per-hour` (`APP_RATE_LIMIT_AVAILABILITY_PER_HOUR`) | Consultas por IP y por hora en `GET /api/v1/public/availability`; por defecto `120` |
 
 `APP_CREDENTIALS_KEY` también es obligatoria en local: agrégala al archivo `.env` de `Desarrollo/backend` (ignorado por git) con un valor largo y aleatorio, por ejemplo `APP_CREDENTIALS_KEY=$(openssl rand -base64 32)`. Cambiarla deja ilegibles las credenciales ya cifradas, así que conserva la misma mientras dure la base de datos local.
 
@@ -320,6 +326,14 @@ Límites y errores:
 | Token ausente, vencido, usado o de otro celular | `400` `PHONE_NOT_VERIFIED` «Verifica tu número de celular para confirmar la cita.»; no se crea la cita |
 
 La IP del cliente sale de `HttpServletRequest#getRemoteAddr()` por defecto. Cuando el backend corre detrás de un proxy (por ejemplo Vercel + Tailscale) esa dirección es la del proxy, así que se configura `APP_VERIFICATION_CLIENT_IP_HEADER=X-Forwarded-For`: el backend toma el primer valor de la lista separada por comas y, si la cabecera falta o viene vacía, vuelve a `getRemoteAddr()`. Como un cliente directo puede falsificar esa cabecera, el límite por IP es solo una defensa complementaria: **el límite duro es el de 3 códigos por celular**.
+
+### Freno a la automatización en los públicos
+
+Los dos puntos de entrada que un bot puede llamar sin cuenta tienen cupo por IP y por hora, en ventanas deslizantes: **10 reservas por hora** en `POST /api/v1/public/appointments` y **120 consultas por hora** en `GET /api/v1/public/availability`. Cada uno lleva su propio contador, así que agotar las reservas no bloquea la disponibilidad que un paciente real necesita, y ninguna otra ruta pública se ve afectada. La IP es la misma que usa la verificación del celular (`APP_VERIFICATION_CLIENT_IP_HEADER`).
+
+Al superar el cupo la respuesta es `429` con el mismo cuerpo `ProblemDetail` de la API (`code` y `title` `RATE_LIMITED`, mensaje «Demasiadas solicitudes. Espera un momento e intenta de nuevo.») y la cabecera `Retry-After` con los segundos que faltan para que la ventana suelte un hueco.
+
+El conteo vive **en memoria de cada instancia** y no en la base: la disponibilidad se consulta muy seguido y contarla en PostgreSQL costaría una escritura por cada visita al sitio público. Como el despliegue de la API es una sola instancia, el estado se comparte; con varias instancias cada una aplicaría su propio cupo (el límite efectivo se multiplica por el número de instancias) y un reinicio reinicia todas las ventanas. La tabla de contadores tiene un tope fijo de claves (las IP viejas se olvidan o se sueltan al llenarse), de modo que no crece con el número de direcciones vistas. Los tres valores salen de `APP_RATE_LIMIT_ENABLED`, `APP_RATE_LIMIT_APPOINTMENTS_PER_HOUR` y `APP_RATE_LIMIT_AVAILABILITY_PER_HOUR`. El perfil `e2e` sube ambos cupos a `1000` porque la suite agenda y consulta disponibilidad muchas veces desde una sola IP, igual que ya hace con `app.verification.max-codes-*`; el perfil `e2e` nunca se activa en producción.
 
 Los dos límites salen de configuración: `app.verification.max-codes-per-phone-per-hour` (por defecto `3`) y `app.verification.max-codes-per-ip-per-hour` (por defecto `10`). El perfil `e2e` los sube a `1000` porque la suite agenda muchas veces desde una sola IP; en producción se dejan los valores por defecto.
 

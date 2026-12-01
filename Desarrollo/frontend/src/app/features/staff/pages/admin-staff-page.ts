@@ -37,7 +37,7 @@ const ROLE_OPTIONS: readonly SelectOption[] = [
     }
 
     <div class="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-      <section class="card flex flex-col gap-4" aria-labelledby="staff-list-title">
+      <section class="card flex min-w-0 flex-col gap-4" aria-labelledby="staff-list-title">
         <h2 id="staff-list-title" class="text-xl font-bold">Equipo</h2>
 
         @if (loading()) {
@@ -48,9 +48,14 @@ const ROLE_OPTIONS: readonly SelectOption[] = [
             <button type="button" appBigButton variant="secondary" size="md" (click)="load()">Reintentar</button>
           </div>
         } @else if (members().length === 0) {
-          <p class="text-sm text-muted-foreground">Aún no hay cuentas registradas.</p>
+          <p
+            role="status"
+            class="rounded-md border border-border px-4 py-5 text-center text-sm text-muted-foreground"
+          >
+            Aún no hay cuentas registradas.
+          </p>
         } @else {
-          <div class="overflow-x-auto">
+          <div class="relative overflow-x-auto">
             <table class="w-full border-collapse text-left text-sm">
               <caption class="sr-only">Personal de la clínica</caption>
               <thead>
@@ -76,7 +81,7 @@ const ROLE_OPTIONS: readonly SelectOption[] = [
                           cn(
                             'inline-flex rounded-full px-2 py-0.5 text-xs font-semibold',
                             member.active
-                              ? 'bg-success/15 text-success-foreground'
+                              ? 'bg-success/15 text-success'
                               : 'bg-muted text-muted-foreground'
                           )
                         "
@@ -150,7 +155,7 @@ const ROLE_OPTIONS: readonly SelectOption[] = [
         }
       </section>
 
-      <section class="card flex flex-col gap-4" aria-labelledby="staff-form-title">
+      <section class="card flex min-w-0 flex-col gap-4" aria-labelledby="staff-form-title">
         <div class="flex flex-col gap-1">
           <h2 id="staff-form-title" class="text-xl font-bold">{{ editingId() === null ? 'Agregar personal' : 'Editar personal' }}</h2>
           <p class="text-xs text-muted-foreground">

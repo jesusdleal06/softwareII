@@ -39,11 +39,11 @@ public class UpdateClinicSettingsService implements UpdateClinicSettingsUseCase 
     @Transactional
     public GetClinicSettingsUseCase.ClinicSettingsView update(
             long clinicId, UpdateClinicSettingsCommand command) {
-        clinics.saveSettings(clinicId, validate(command));
+        clinics.saveSettings(clinicId, validate(clinicId, command));
         return settings.get(clinicId);
     }
 
-    private ClinicSettings validate(UpdateClinicSettingsCommand command) {
+    private ClinicSettings validate(long clinicId, UpdateClinicSettingsCommand command) {
         if (command == null) {
             throw invalid("La solicitud no es válida.");
         }
@@ -56,7 +56,7 @@ public class UpdateClinicSettingsService implements UpdateClinicSettingsUseCase 
         String timeZone = requireZone(command.timeZone());
         String countryCode = requireCountry(command.countryCode());
         ClinicSchedule schedule = buildSchedule(command.schedule());
-        ClinicBranding branding = buildBranding(command.branding());
+        ClinicBranding branding = buildBranding(clinicId, command.branding());
         String privacyPolicy = optionalText(
                 command.privacyPolicy(),
                 "La política de privacidad no puede superar 20000 caracteres.",
@@ -117,21 +117,38 @@ public class UpdateClinicSettingsService implements UpdateClinicSettingsUseCase 
         }
     }
 
-    private ClinicBranding buildBranding(BrandingCommand branding) {
+    private ClinicBranding buildBranding(long clinicId, BrandingCommand branding) {
+        String favicon = storedFavicon(clinicId);
         if (branding == null) {
-            return ClinicBranding.empty();
+            return new ClinicBranding(null, null, null, null, null, favicon);
         }
         String color = optionalText(
                 branding.primaryColor(), "El color primario no puede superar 7 caracteres.", 7);
         if (color != null && !color.matches(COLOR)) {
             throw invalid("El color primario debe tener el formato #RRGGBB.");
         }
+        String accent = optionalText(
+                branding.accentColor(), "El color de acento no puede superar 7 caracteres.", 7);
+        if (accent != null && !accent.matches(COLOR)) {
+            throw invalid("El color de acento debe tener el formato #RRGGBB.");
+        }
         return new ClinicBranding(
                 logoUrl(branding.logoUrl(), "El logo no puede superar 500 caracteres."),
                 logoUrl(branding.logoDarkUrl(), "El logo oscuro no puede superar 500 caracteres."),
                 color,
+                accent,
                 optionalText(branding.siteDescription(),
-                        "La descripción del sitio no puede superar 300 caracteres.", 300));
+                        "La descripción del sitio no puede superar 300 caracteres.", 300),
+                favicon);
+    }
+
+    /**
+     * The settings payload replaces the whole brand and the favicon is not part of it:
+     * it is only set through its own upload endpoint. Reading the stored one back is
+     * what keeps saving the settings from erasing the tab icon.
+     */
+    private String storedFavicon(long clinicId) {
+        return clinics.findBranding(clinicId).faviconUrl();
     }
 
     private String logoUrl(String value, String maxMessage) {

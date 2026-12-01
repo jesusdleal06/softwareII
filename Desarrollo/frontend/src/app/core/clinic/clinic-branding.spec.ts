@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyClinicAccentColor,
   applyClinicPrimaryColor,
+  CLINIC_ACCENT_FOREGROUND_PROPERTY,
+  CLINIC_ACCENT_PROPERTY,
   CLINIC_PRIMARY_PROPERTY,
+  clinicAccentColor,
   clinicPrimaryColor,
+  contrastBetween,
   clinicTitle,
   contrastAgainstWhite,
   MIN_CLINIC_CONTRAST,
@@ -71,6 +76,32 @@ describe('clinic branding', () => {
     applyClinicPrimaryColor(root, '#0f766e');
     expect(applyClinicPrimaryColor(root, null)).toBeNull();
     expect(root.style.getPropertyValue(CLINIC_PRIMARY_PROPERTY)).toBe('');
+  });
+
+  it('CP-RNF02-03: measures the accent against each possible foreground and picks the readable one', () => {
+    expect(contrastBetween('#000000', '#ffffff')).toBeCloseTo(21, 5);
+    // A light accent takes the ink as its label; a dark one takes white.
+    expect(clinicAccentColor('#facc15')).toEqual({ color: '#facc15', foreground: '#171717' });
+    expect(clinicAccentColor('#0f766e')).toEqual({ color: '#0f766e', foreground: '#ffffff' });
+    // A middle grey that clears neither side is discarded: the palette keeps its accent.
+    expect(clinicAccentColor('#7d7d7d')).toBeNull();
+    expect(clinicAccentColor('teal')).toBeNull();
+    expect(clinicAccentColor(null)).toBeNull();
+  });
+
+  it('CP-RNF02-03: writes and removes the accent pair together', () => {
+    const root = document.createElement('div');
+
+    expect(applyClinicAccentColor(root, '#facc15')).toEqual({
+      color: '#facc15',
+      foreground: '#171717',
+    });
+    expect(root.style.getPropertyValue(CLINIC_ACCENT_PROPERTY)).toBe('#facc15');
+    expect(root.style.getPropertyValue(CLINIC_ACCENT_FOREGROUND_PROPERTY)).toBe('#171717');
+
+    expect(applyClinicAccentColor(root, '#7d7d7d')).toBeNull();
+    expect(root.style.getPropertyValue(CLINIC_ACCENT_PROPERTY)).toBe('');
+    expect(root.style.getPropertyValue(CLINIC_ACCENT_FOREGROUND_PROPERTY)).toBe('');
   });
 
   it('names the page after the clinic and keeps the product name', () => {

@@ -107,6 +107,15 @@ describe('SlotPicker', () => {
     expect(text(el)).toContain('Solo se muestran horarios donde caben los 30 minutos');
   });
 
+  it('CP-RF04-06: hides the starts that overlap the chosen hour', async () => {
+    const el = await render({ dentistId: 'd1', procedureId: 'p4', date: THURSDAY, time: '08:00' });
+    const shown = hours(el);
+    // Exodoncia lasts 60 minutes: 08:00–09:00 collides with the 08:30 start.
+    expect(shown).toContain('8:00 AM');
+    expect(shown).not.toContain('8:30 AM');
+    expect(shown).toContain('10:00 AM');
+  });
+
   it('uses the agenda of each dentist independently', async () => {
     const el = await render({ dentistId: 'd3', procedureId: 'p1', date: THURSDAY, time: '' });
     expect(hours(el)).toContain('9:00 AM');
@@ -242,6 +251,27 @@ describe('SlotPicker', () => {
     expect(document.activeElement).toBe(next);
     expect(emitted.length).toBe(1);
     expect(emitted[0].time).not.toBe('10:00');
+  });
+
+  // E7/#5: the dentist card already answered with a check; the procedure, the other half of
+  // the same choice, only changed its fill, so it read as a hover instead of a selection.
+  it('#5: marks the chosen procedure with the same check the chosen dentist carries', async () => {
+    const chosen = await render({ dentistId: 'd1', procedureId: 'p1', date: THURSDAY, time: '' });
+    const procedures = Array.from(
+      chosen.querySelectorAll<HTMLButtonElement>('[aria-label="Procedimiento"] button'),
+    );
+    const checked = procedures.filter((button) => button.getAttribute('aria-checked') === 'true');
+    expect(checked).toHaveLength(1);
+    // The card carries the check the dentist card carries, hidden from assistive technology
+    // because `aria-checked` already says it: the duration clock plus the check.
+    const ornaments = Array.from(checked[0].querySelectorAll('svg'));
+    expect(ornaments).toHaveLength(2);
+    expect(ornaments.every((svg) => svg.getAttribute('aria-hidden') === 'true')).toBe(true);
+
+    for (const unselected of procedures.filter((button) => button !== checked[0])) {
+      // The clock and its duration only: no check on a card that is not chosen.
+      expect(Array.from(unselected.querySelectorAll('svg'))).toHaveLength(1);
+    }
   });
 
   it('keeps the first enabled day as the tab stop when nothing is checked', async () => {

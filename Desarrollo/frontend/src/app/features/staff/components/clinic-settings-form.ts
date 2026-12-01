@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, input, linkedSignal, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, input, output, signal } from '@angular/core';
 import { LucideCircleCheck, LucidePlus, LucideX } from '@lucide/angular';
 import { ClinicSettingsDto, UpdateClinicSettingsPayload } from '../../../core/api/api.types';
+import { validateDentistPhoto } from '../../../core/domain/dentist-profile';
 import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
 import { TextField, TextareaField } from '../../../shared/ui/field';
@@ -31,6 +32,7 @@ export interface ClinicSettingsFormValue {
   logoUrl: string;
   logoDarkUrl: string;
   primaryColor: string;
+  accentColor: string;
   siteDescription: string;
   privacyPolicy: string;
 }
@@ -50,6 +52,7 @@ export interface ClinicSettingsErrors {
   logoUrl?: string;
   logoDarkUrl?: string;
   primaryColor?: string;
+  accentColor?: string;
   siteDescription?: string;
   privacyPolicy?: string;
 }
@@ -66,8 +69,56 @@ export const MAX_DESCRIPTION_LENGTH = 300;
 export const MAX_PRIVACY_LENGTH = 20000;
 
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
-/** Colour the picker shows while the field has never held a valid one (the saved default). */
-const DEFAULT_PRIMARY_COLOR = '#0E7490';
+
+/** One tab of the screen: the six sections are read one at a time, never all stacked. */
+export type ClinicSettingsTabId =
+  | 'identidad'
+  | 'contacto'
+  | 'horarios'
+  | 'recordatorios'
+  | 'marca'
+  | 'privacidad';
+
+/**
+ * Order of the tabs. It is also the order used to answer a rejected save, so the first tab
+ * with an error is the one the auxiliary is taken to.
+ */
+export const CLINIC_SETTINGS_TABS: readonly { id: ClinicSettingsTabId; label: string }[] = [
+  { id: 'identidad', label: 'Identidad' },
+  { id: 'contacto', label: 'Contacto' },
+  { id: 'horarios', label: 'Horarios' },
+  { id: 'recordatorios', label: 'Recordatorios' },
+  { id: 'marca', label: 'Marca' },
+  { id: 'privacidad', label: 'Privacidad' },
+];
+
+/** The tab that holds each field, so an error is never shown on a tab nobody is looking at. */
+export const TAB_OF_FIELD: Readonly<Record<keyof ClinicSettingsErrors, ClinicSettingsTabId>> = {
+  name: 'identidad',
+  shortName: 'identidad',
+  address: 'contacto',
+  phone: 'contacto',
+  whatsapp: 'contacto',
+  schedule: 'horarios',
+  reminderTimes: 'recordatorios',
+  logoUrl: 'marca',
+  logoDarkUrl: 'marca',
+  primaryColor: 'marca',
+  accentColor: 'marca',
+  siteDescription: 'marca',
+  privacyPolicy: 'privacidad',
+};
+
+/** First tab (in reading order) that holds a rejected field; `null` when nothing was rejected. */
+export function firstTabWithError(errors: ClinicSettingsErrors): ClinicSettingsTabId | null {
+  const rejected = Object.keys(errors) as (keyof ClinicSettingsErrors)[];
+  if (rejected.length === 0) return null;
+  return (
+    CLINIC_SETTINGS_TABS.find((tab) =>
+      rejected.some((field) => TAB_OF_FIELD[field] === tab.id),
+    )?.id ?? null
+  );
+}
 
 /** `dayOfWeek` 1 = Monday … 7 = Sunday, the numbering of the public contract. */
 export const WEEKDAYS: readonly { dayOfWeek: number; label: string }[] = [
@@ -98,6 +149,7 @@ export function emptyClinicSettingsForm(): ClinicSettingsFormValue {
     logoUrl: '',
     logoDarkUrl: '',
     primaryColor: '',
+    accentColor: '',
     siteDescription: '',
     privacyPolicy: '',
   };
@@ -128,6 +180,7 @@ export function clinicSettingsToForm(settings: ClinicSettingsDto): ClinicSetting
     logoUrl: settings.branding?.logoUrl ?? '',
     logoDarkUrl: settings.branding?.logoDarkUrl ?? '',
     primaryColor: settings.branding?.primaryColor ?? '',
+    accentColor: settings.branding?.accentColor ?? '',
     siteDescription: settings.branding?.siteDescription ?? '',
     privacyPolicy: settings.privacyPolicy ?? '',
   };
@@ -157,6 +210,7 @@ export function formToClinicSettingsPayload(
       logoUrl: blankToNull(form.logoUrl),
       logoDarkUrl: blankToNull(form.logoDarkUrl),
       primaryColor: blankToNull(form.primaryColor),
+      accentColor: blankToNull(form.accentColor),
       siteDescription: blankToNull(form.siteDescription),
     },
     privacyPolicy: blankToNull(form.privacyPolicy),
@@ -215,6 +269,10 @@ export function validateClinicSettings(form: ClinicSettingsFormValue): ClinicSet
   const color = form.primaryColor.trim();
   if (color && !COLOR_PATTERN.test(color)) {
     errors.primaryColor = 'El color primario debe tener el formato #RRGGBB.';
+  }
+  const accent = form.accentColor.trim();
+  if (accent && !COLOR_PATTERN.test(accent)) {
+    errors.accentColor = 'El color de acento debe tener el formato #RRGGBB.';
   }
   if (form.siteDescription.trim().length > MAX_DESCRIPTION_LENGTH) {
     errors.siteDescription = 'La descripción del sitio no puede superar 300 caracteres.';
@@ -311,157 +369,343 @@ function minutesOf(time: string): number {
           atiendes y el texto con el que cuidas sus datos.
         </p>
 
-        <section class="flex flex-col gap-4" aria-labelledby="config-identidad">
-          <div>
-            <h2 id="config-identidad" class="text-base font-semibold text-foreground">Identidad</h2>
-            <p class="mt-0.5 text-sm text-muted-foreground">
-              El nombre con el que tus pacientes reconocen la clínica.
-            </p>
-          </div>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <app-text-field
-              fieldId="config-nombre"
-              label="Nombre de la clínica"
-              inputClass="h-11 sm:h-10"
-              [required]="true"
-              [maxLength]="MAX_NAME_LENGTH"
-              [value]="value().name"
-              [error]="errors().name"
-              (valueChange)="patch('name', $event)"
-            />
-            <app-text-field
-              fieldId="config-nombre-corto"
-              label="Nombre corto"
-              hint="Como lo nombramos en los mensajes y en el encabezado."
-              inputClass="h-11 sm:h-10"
-              [required]="true"
-              [maxLength]="MAX_SHORT_NAME_LENGTH"
-              [value]="value().shortName"
-              [error]="errors().shortName"
-              (valueChange)="patch('shortName', $event)"
-            />
-          </div>
-        </section>
-
-        <section
-          class="flex flex-col gap-4 border-t border-border pt-6"
-          aria-labelledby="config-contacto"
+        <!-- One section at a time, one form and one save: the tablist is a way of reading
+             the same form, never six forms. Only the open panel is in the page, so the
+             value that survives a tab change is the one the parent feeds back. -->
+        <div
+          role="tablist"
+          aria-label="Secciones de la configuración"
+          class="flex flex-wrap gap-1 border-b border-border"
         >
-          <div>
-            <h2 id="config-contacto" class="text-base font-semibold text-foreground">Contacto</h2>
-            <p class="mt-0.5 text-sm text-muted-foreground">
-              La dirección y los teléfonos que publicamos en el sitio.
-            </p>
-          </div>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <app-text-field
-              fieldId="config-direccion"
-              label="Dirección"
-              autocomplete="street-address"
-              inputClass="h-11 sm:h-10"
-              [maxLength]="MAX_ADDRESS_LENGTH"
-              [value]="value().address"
-              [error]="errors().address"
-              (valueChange)="patch('address', $event)"
-            />
-            <app-text-field
-              fieldId="config-telefono"
-              label="Teléfono"
-              type="tel"
-              autocomplete="tel"
-              inputClass="h-11 sm:h-10"
-              [maxLength]="MAX_PHONE_LENGTH"
-              [value]="value().phone"
-              [error]="errors().phone"
-              (valueChange)="patch('phone', $event)"
-            />
-            <app-text-field
-              fieldId="config-whatsapp"
-              label="WhatsApp"
-              type="tel"
-              hint="El número al que escriben los pacientes."
-              inputClass="h-11 sm:h-10"
-              [maxLength]="MAX_WHATSAPP_LENGTH"
-              [value]="value().whatsapp"
-              [error]="errors().whatsapp"
-              (valueChange)="patch('whatsapp', $event)"
-            />
-          </div>
-        </section>
+          @for (entry of TABS; track entry.id) {
+            <button
+              type="button"
+              role="tab"
+              [id]="tabId(entry.id)"
+              [attr.aria-controls]="panelId(entry.id)"
+              [attr.aria-selected]="entry.id === activeTab()"
+              [attr.tabindex]="entry.id === activeTab() ? 0 : -1"
+              [class]="tabClass(entry.id)"
+              (click)="openTab(entry.id)"
+              (keydown)="onTabKey($event, entry.id)"
+            >
+              {{ entry.label }}
+              @if (tabHasError(entry.id)) {
+                <!-- A rejected value on a closed tab would be invisible: the tab says so. -->
+                <span class="size-2 shrink-0 rounded-full bg-destructive" aria-hidden="true"></span>
+                <span class="sr-only">con un valor por corregir</span>
+              }
+            </button>
+          }
+        </div>
 
-        <section class="flex flex-col gap-4 border-t border-border pt-6" aria-labelledby="config-horario">
-          <div>
-            <h2 id="config-horario" class="text-base font-semibold text-foreground">
-              Horario de atención
-            </h2>
-            <p class="mt-0.5 text-sm text-muted-foreground">
-              Los turnos en que atiendes, con la hora de la clínica. Un día sin turnos queda cerrado.
-            </p>
-          </div>
-          <div class="flex flex-col gap-3">
-            @for (day of value().schedule; track day.dayOfWeek) {
-              <div class="flex flex-col gap-3 rounded-md border border-border p-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h3 class="text-sm font-semibold text-foreground">{{ labelOf(day.dayOfWeek) }}</h3>
-                  <button
-                    type="button"
-                    appBigButton
-                    variant="outline"
-                    size="md"
-                    [attr.aria-label]="'Agregar turno el ' + labelOf(day.dayOfWeek).toLowerCase()"
-                    (click)="addShift(day.dayOfWeek)"
-                  >
-                    <svg lucidePlus aria-hidden="true"></svg>
-                    Agregar turno
-                  </button>
-                </div>
-                @if (day.shifts.length === 0) {
-                  <p class="text-sm text-muted-foreground">Cerrado.</p>
-                } @else {
-                  @for (shift of day.shifts; track $index) {
-                    <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_auto] sm:items-start">
-                      <app-text-field
-                        [fieldId]="shiftFieldId(day.dayOfWeek, $index, 'nombre')"
-                        [label]="'Turno ' + ($index + 1)"
-                        inputClass="h-11 sm:h-10"
-                        [maxLength]="MAX_SHIFT_NAME_LENGTH"
-                        [value]="shift.name"
-                        (valueChange)="setShift(day.dayOfWeek, $index, 'name', $event)"
-                      />
-                      <app-text-field
-                        [fieldId]="shiftFieldId(day.dayOfWeek, $index, 'inicio')"
-                        label="Inicio"
-                        type="time"
-                        inputClass="h-11 sm:h-10"
-                        [value]="shift.start"
-                        (valueChange)="setShift(day.dayOfWeek, $index, 'start', $event)"
-                      />
-                      <app-text-field
-                        [fieldId]="shiftFieldId(day.dayOfWeek, $index, 'fin')"
-                        label="Fin"
-                        type="time"
-                        inputClass="h-11 sm:h-10"
-                        [value]="shift.end"
-                        (valueChange)="setShift(day.dayOfWeek, $index, 'end', $event)"
-                      />
-                      <button
-                        type="button"
-                        appBigButton
-                        variant="ghost"
-                        size="md"
-                        [attr.aria-label]="
-                          'Quitar el turno ' + ($index + 1) + ' del ' + labelOf(day.dayOfWeek).toLowerCase()
-                        "
-                        (click)="removeShift(day.dayOfWeek, $index)"
-                      >
-                        <svg lucideX aria-hidden="true"></svg>
-                      </button>
-                    </div>
+        @if (activeTab() === 'identidad') {
+          <section
+            role="tabpanel"
+            [id]="panelId('identidad')"
+            [attr.aria-labelledby]="tabId('identidad')"
+            class="flex flex-col gap-4"
+          >
+            <div>
+              <h2 id="config-identidad" class="text-base font-semibold text-foreground">Identidad</h2>
+              <p class="mt-0.5 text-sm text-muted-foreground">
+                El nombre con el que tus pacientes reconocen la clínica.
+              </p>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <app-text-field
+                fieldId="config-nombre"
+                label="Nombre de la clínica"
+                inputClass="h-11 sm:h-10"
+                [required]="true"
+                [maxLength]="MAX_NAME_LENGTH"
+                [value]="value().name"
+                [error]="errors().name"
+                (valueChange)="patch('name', $event)"
+              />
+              <app-text-field
+                fieldId="config-nombre-corto"
+                label="Nombre corto"
+                hint="Como lo nombramos en los mensajes y en el encabezado."
+                inputClass="h-11 sm:h-10"
+                [required]="true"
+                [maxLength]="MAX_SHORT_NAME_LENGTH"
+                [value]="value().shortName"
+                [error]="errors().shortName"
+                (valueChange)="patch('shortName', $event)"
+              />
+            </div>
+          </section>
+
+        }
+
+        @if (activeTab() === 'contacto') {
+          <section
+            role="tabpanel"
+            [id]="panelId('contacto')"
+            [attr.aria-labelledby]="tabId('contacto')"
+            class="flex flex-col gap-4"
+          >
+            <div>
+              <h2 id="config-contacto" class="text-base font-semibold text-foreground">Contacto</h2>
+              <p class="mt-0.5 text-sm text-muted-foreground">
+                La dirección y los teléfonos que publicamos en el sitio.
+              </p>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <app-text-field
+                fieldId="config-direccion"
+                label="Dirección"
+                autocomplete="street-address"
+                inputClass="h-11 sm:h-10"
+                [maxLength]="MAX_ADDRESS_LENGTH"
+                [value]="value().address"
+                [error]="errors().address"
+                (valueChange)="patch('address', $event)"
+              />
+              <app-text-field
+                fieldId="config-telefono"
+                label="Teléfono"
+                type="tel"
+                autocomplete="tel"
+                inputClass="h-11 sm:h-10"
+                [maxLength]="MAX_PHONE_LENGTH"
+                [value]="value().phone"
+                [error]="errors().phone"
+                (valueChange)="patch('phone', $event)"
+              />
+              <app-text-field
+                fieldId="config-whatsapp"
+                label="WhatsApp"
+                type="tel"
+                hint="El número al que escriben los pacientes."
+                inputClass="h-11 sm:h-10"
+                [maxLength]="MAX_WHATSAPP_LENGTH"
+                [value]="value().whatsapp"
+                [error]="errors().whatsapp"
+                (valueChange)="patch('whatsapp', $event)"
+              />
+            </div>
+          </section>
+
+        }
+
+        @if (activeTab() === 'horarios') {
+          <section
+            role="tabpanel"
+            [id]="panelId('horarios')"
+            [attr.aria-labelledby]="tabId('horarios')"
+            class="flex flex-col gap-4"
+          >
+            <div>
+              <h2 id="config-horario" class="text-base font-semibold text-foreground">
+                Horario de atención
+              </h2>
+              <p class="mt-0.5 text-sm text-muted-foreground">
+                Los turnos en que atiendes, con la hora de la clínica. Un día sin turnos queda cerrado.
+              </p>
+            </div>
+            <div class="flex flex-col gap-3">
+              @for (day of value().schedule; track day.dayOfWeek) {
+                <div class="flex flex-col gap-3 rounded-md border border-border p-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="text-sm font-semibold text-foreground">{{ labelOf(day.dayOfWeek) }}</h3>
+                    <button
+                      type="button"
+                      appBigButton
+                      variant="outline"
+                      size="md"
+                      [attr.aria-label]="'Agregar turno el ' + labelOf(day.dayOfWeek).toLowerCase()"
+                      (click)="addShift(day.dayOfWeek)"
+                    >
+                      <svg lucidePlus aria-hidden="true"></svg>
+                      Agregar turno
+                    </button>
+                  </div>
+                  @if (day.shifts.length === 0) {
+                    <p class="text-sm text-muted-foreground">Cerrado.</p>
+                  } @else {
+                    @for (shift of day.shifts; track $index) {
+                      <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_auto] sm:items-start">
+                        <app-text-field
+                          [fieldId]="shiftFieldId(day.dayOfWeek, $index, 'nombre')"
+                          [label]="'Turno ' + ($index + 1)"
+                          inputClass="h-11 sm:h-10"
+                          [maxLength]="MAX_SHIFT_NAME_LENGTH"
+                          [value]="shift.name"
+                          (valueChange)="setShift(day.dayOfWeek, $index, 'name', $event)"
+                        />
+                        <app-text-field
+                          [fieldId]="shiftFieldId(day.dayOfWeek, $index, 'inicio')"
+                          label="Inicio"
+                          type="time"
+                          inputClass="h-11 sm:h-10"
+                          [value]="shift.start"
+                          (valueChange)="setShift(day.dayOfWeek, $index, 'start', $event)"
+                        />
+                        <app-text-field
+                          [fieldId]="shiftFieldId(day.dayOfWeek, $index, 'fin')"
+                          label="Fin"
+                          type="time"
+                          inputClass="h-11 sm:h-10"
+                          [value]="shift.end"
+                          (valueChange)="setShift(day.dayOfWeek, $index, 'end', $event)"
+                        />
+                        <button
+                          type="button"
+                          appBigButton
+                          variant="ghost"
+                          size="md"
+                          [attr.aria-label]="
+                            'Quitar el turno ' + ($index + 1) + ' del ' + labelOf(day.dayOfWeek).toLowerCase()
+                          "
+                          (click)="removeShift(day.dayOfWeek, $index)"
+                        >
+                          <svg lucideX aria-hidden="true"></svg>
+                        </button>
+                      </div>
+                    }
                   }
-                }
-                @if (errors().schedule?.[day.dayOfWeek]; as message) {
+                  @if (errors().schedule?.[day.dayOfWeek]; as message) {
+                    <p
+                      [id]="'config-horario-' + day.dayOfWeek + '-error'"
+                      role="alert"
+                      class="text-sm font-medium text-destructive"
+                    >
+                      {{ message }}
+                    </p>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+
+        }
+
+        @if (activeTab() === 'recordatorios') {
+          <section
+            role="tabpanel"
+            [id]="panelId('recordatorios')"
+            [attr.aria-labelledby]="tabId('recordatorios')"
+            class="flex flex-col gap-4"
+          >
+            <div>
+              <h2 id="config-recordatorios" class="text-base font-semibold text-foreground">
+                Horas de recordatorio
+              </h2>
+              <p class="mt-0.5 text-sm text-muted-foreground">
+                Cuándo enviamos por WhatsApp el recordatorio de la cita.
+              </p>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <app-text-field
+                fieldId="config-recordatorio-dia-anterior"
+                label="El día anterior"
+                type="time"
+                inputClass="h-11 sm:h-10"
+                [required]="true"
+                [value]="value().reminderDayBefore"
+                (valueChange)="patch('reminderDayBefore', $event)"
+              />
+              <app-text-field
+                fieldId="config-recordatorio-mismo-dia"
+                label="El mismo día"
+                type="time"
+                inputClass="h-11 sm:h-10"
+                [required]="true"
+                [value]="value().reminderSameDay"
+                (valueChange)="patch('reminderSameDay', $event)"
+              />
+            </div>
+            @if (errors().reminderTimes; as message) {
+              <p id="config-recordatorios-error" role="alert" class="text-sm font-medium text-destructive">
+                {{ message }}
+              </p>
+            }
+          </section>
+
+        }
+
+        @if (activeTab() === 'marca') {
+          <section
+            role="tabpanel"
+            [id]="panelId('marca')"
+            [attr.aria-labelledby]="tabId('marca')"
+            class="flex flex-col gap-4"
+          >
+            <div>
+              <h2 id="config-marca" class="text-base font-semibold text-foreground">Marca</h2>
+              <p class="mt-0.5 text-sm text-muted-foreground">
+                El logo, el color y la descripción que dan identidad al sitio.
+              </p>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <app-text-field
+                fieldId="config-logo"
+                label="Logo"
+                hint="Una URL https o una ruta del sitio."
+                inputClass="h-11 sm:h-10"
+                [maxLength]="MAX_LOGO_URL_LENGTH"
+                [value]="value().logoUrl"
+                [error]="errors().logoUrl"
+                (valueChange)="patch('logoUrl', $event)"
+              />
+              <app-text-field
+                fieldId="config-logo-oscuro"
+                label="Logo para el tema oscuro"
+                hint="Opcional: si falta, se usa el logo de arriba."
+                inputClass="h-11 sm:h-10"
+                [maxLength]="MAX_LOGO_URL_LENGTH"
+                [value]="value().logoDarkUrl"
+                [error]="errors().logoDarkUrl"
+                (valueChange)="patch('logoDarkUrl', $event)"
+              />
+              <!-- The file sits next to the URL, which stays: a clinic may point at its own.
+                   The client rules are the ones the backend enforces, with the same wording,
+                   so a rejected file never leaves the browser. -->
+              <div class="flex flex-col gap-2 sm:col-span-2">
+                <label for="config-logo-archivo" class="text-sm font-medium text-foreground">
+                  Subir un archivo
+                </label>
+                <div class="flex items-center gap-3">
+                  @if (logoPreview(); as preview) {
+                    <img
+                      id="config-logo-vista-previa"
+                      [src]="preview"
+                      alt="Logo actual de la clínica"
+                      class="h-12 w-auto shrink-0 rounded-md border border-border bg-muted p-1"
+                    />
+                  }
+                  <input
+                    id="config-logo-archivo"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    [disabled]="logoUploading()"
+                    [attr.aria-invalid]="logoFileError() || logoError() ? 'true' : null"
+                    [attr.aria-describedby]="
+                      logoUploading() ? 'config-logo-archivo-estado' : 'config-logo-archivo-ayuda'
+                    "
+                    class="block w-full min-w-0 cursor-pointer rounded-md border border-input bg-muted px-3 py-2 text-sm text-foreground outline-none file:mr-3 file:rounded-sm file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card dark:bg-secondary"
+                    (change)="onLogoFile($event)"
+                  />
+                </div>
+                @if (logoUploading()) {
                   <p
-                    [id]="'config-horario-' + day.dayOfWeek + '-error'"
+                    id="config-logo-archivo-estado"
+                    role="status"
+                    aria-live="polite"
+                    class="text-sm text-muted-foreground"
+                  >
+                    Subiendo el logo…
+                  </p>
+                } @else {
+                  <p id="config-logo-archivo-ayuda" class="text-xs text-muted-foreground">
+                    JPG, PNG o WebP de hasta 5 MB. Se guarda al elegirlo.
+                  </p>
+                }
+                @if (logoFileError() || logoError(); as message) {
+                  <p
+                    id="config-logo-archivo-error"
                     role="alert"
                     class="text-sm font-medium text-destructive"
                   >
@@ -469,131 +713,91 @@ function minutesOf(time: string): number {
                   </p>
                 }
               </div>
-            }
-          </div>
-        </section>
-
-        <section
-          class="flex flex-col gap-4 border-t border-border pt-6"
-          aria-labelledby="config-recordatorios"
-        >
-          <div>
-            <h2 id="config-recordatorios" class="text-base font-semibold text-foreground">
-              Horas de recordatorio
-            </h2>
-            <p class="mt-0.5 text-sm text-muted-foreground">
-              Cuándo enviamos por WhatsApp el recordatorio de la cita.
-            </p>
-          </div>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <app-text-field
-              fieldId="config-recordatorio-dia-anterior"
-              label="El día anterior"
-              type="time"
-              inputClass="h-11 sm:h-10"
-              [required]="true"
-              [value]="value().reminderDayBefore"
-              (valueChange)="patch('reminderDayBefore', $event)"
-            />
-            <app-text-field
-              fieldId="config-recordatorio-mismo-dia"
-              label="El mismo día"
-              type="time"
-              inputClass="h-11 sm:h-10"
-              [required]="true"
-              [value]="value().reminderSameDay"
-              (valueChange)="patch('reminderSameDay', $event)"
-            />
-          </div>
-          @if (errors().reminderTimes; as message) {
-            <p id="config-recordatorios-error" role="alert" class="text-sm font-medium text-destructive">
-              {{ message }}
-            </p>
-          }
-        </section>
-
-        <section class="flex flex-col gap-4 border-t border-border pt-6" aria-labelledby="config-marca">
-          <div>
-            <h2 id="config-marca" class="text-base font-semibold text-foreground">Marca</h2>
-            <p class="mt-0.5 text-sm text-muted-foreground">
-              El logo, el color y la descripción que dan identidad al sitio.
-            </p>
-          </div>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <app-text-field
-              fieldId="config-logo"
-              label="Logo"
-              hint="Una URL https o una ruta del sitio."
-              inputClass="h-11 sm:h-10"
-              [maxLength]="MAX_LOGO_URL_LENGTH"
-              [value]="value().logoUrl"
-              [error]="errors().logoUrl"
-              (valueChange)="patch('logoUrl', $event)"
-            />
-            <app-text-field
-              fieldId="config-logo-oscuro"
-              label="Logo para el tema oscuro"
-              hint="Opcional: si falta, se usa el logo de arriba."
-              inputClass="h-11 sm:h-10"
-              [maxLength]="MAX_LOGO_URL_LENGTH"
-              [value]="value().logoDarkUrl"
-              [error]="errors().logoDarkUrl"
-              (valueChange)="patch('logoDarkUrl', $event)"
-            />
-            <div class="flex items-start gap-2">
+              <!-- One value, two ways to write it: the swatch fills the hexadecimal field and
+                   follows it, so the label, the hint and the error stay on the text input
+                   the validation and the payload already read. -->
+              <div class="flex items-start gap-2">
+                <app-text-field
+                  class="min-w-0 flex-1"
+                  fieldId="config-color-primario"
+                  label="Color primario"
+                  hint="Formato #RRGGBB. Si no cumple el contraste mínimo, el sitio usa su paleta."
+                  inputClass="h-11 sm:h-10"
+                  [value]="value().primaryColor"
+                  [error]="errors().primaryColor"
+                  (valueChange)="patch('primaryColor', $event)"
+                />
+                <!-- A margin clears the label above the text input, so the swatch sits on the
+                     input row and not on the label row. -->
+                <input
+                  id="config-color-primario-selector"
+                  type="color"
+                  class="mt-6 h-11 w-14 shrink-0 cursor-pointer rounded-md border border-input bg-muted p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:h-10 dark:bg-secondary"
+                  [value]="swatchColor()"
+                  aria-label="Elegir color primario"
+                  (input)="pickColor($event)"
+                />
+              </div>
+              <div class="flex items-start gap-2">
+                <app-text-field
+                  class="min-w-0 flex-1"
+                  fieldId="config-color-acento"
+                  label="Color de acento"
+                  hint="Formato #RRGGBB. Si no cumple el contraste mínimo, el sitio usa su paleta."
+                  inputClass="h-11 sm:h-10"
+                  [value]="value().accentColor"
+                  [error]="errors().accentColor"
+                  (valueChange)="patch('accentColor', $event)"
+                />
+                <input
+                  id="config-color-acento-selector"
+                  type="color"
+                  class="mt-6 h-11 w-14 shrink-0 cursor-pointer rounded-md border border-input bg-muted p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:h-10 dark:bg-secondary"
+                  [value]="accentSwatchColor()"
+                  aria-label="Elegir color de acento"
+                  (input)="pickAccentColor($event)"
+                />
+              </div>
               <app-text-field
-                class="min-w-0 flex-1"
-                fieldId="config-color-primario"
-                label="Color primario"
-                hint="Formato #RRGGBB. Si no cumple el contraste mínimo, el sitio usa su paleta."
-                inputClass="h-11 sm:h-10"
-                [value]="value().primaryColor"
-                [error]="errors().primaryColor"
-                (valueChange)="patch('primaryColor', $event)"
-              />
-              <input
-                id="config-color-primario-picker"
-                type="color"
-                class="mt-6 h-11 w-14 shrink-0 cursor-pointer rounded-md border border-input bg-muted p-1 sm:h-10"
-                aria-label="Selector de color primario"
-                [value]="pickerColor()"
-                (input)="pickColor($event)"
+                fieldId="config-descripcion-sitio"
+                label="Descripción del sitio"
+                [maxLength]="MAX_DESCRIPTION_LENGTH"
+                [value]="value().siteDescription"
+                [error]="errors().siteDescription"
+                (valueChange)="patch('siteDescription', $event)"
               />
             </div>
-            <app-text-field
-              fieldId="config-descripcion-sitio"
-              label="Descripción del sitio"
-              [maxLength]="MAX_DESCRIPTION_LENGTH"
-              [value]="value().siteDescription"
-              [error]="errors().siteDescription"
-              (valueChange)="patch('siteDescription', $event)"
-            />
-          </div>
-        </section>
+          </section>
 
-        <section
-          class="flex flex-col gap-4 border-t border-border pt-6"
-          aria-labelledby="config-privacidad-titulo"
-        >
-          <div>
-            <h2 id="config-privacidad-titulo" class="text-base font-semibold text-foreground">
-              Texto de privacidad
-            </h2>
-            <p class="mt-0.5 text-sm text-muted-foreground">
-              Lo que lees a tus pacientes sobre el uso de sus datos.
-            </p>
-          </div>
-          <app-textarea-field
-            fieldId="config-privacidad"
-            label="Política de privacidad"
-            [rows]="8"
-            [maxLength]="MAX_PRIVACY_LENGTH"
-            [value]="value().privacyPolicy"
-            [error]="errors().privacyPolicy"
-            [counter]="value().privacyPolicy.trim().length + '/20000 caracteres'"
-            (valueChange)="patch('privacyPolicy', $event)"
-          />
-        </section>
+        }
+
+        @if (activeTab() === 'privacidad') {
+          <section
+            role="tabpanel"
+            [id]="panelId('privacidad')"
+            [attr.aria-labelledby]="tabId('privacidad')"
+            class="flex flex-col gap-4"
+          >
+            <div>
+              <h2 id="config-privacidad-titulo" class="text-base font-semibold text-foreground">
+                Texto de privacidad
+              </h2>
+              <p class="mt-0.5 text-sm text-muted-foreground">
+                Lo que lees a tus pacientes sobre el uso de sus datos.
+              </p>
+            </div>
+            <app-textarea-field
+              fieldId="config-privacidad"
+              label="Política de privacidad"
+              [rows]="8"
+              [maxLength]="MAX_PRIVACY_LENGTH"
+              [value]="value().privacyPolicy"
+              [error]="errors().privacyPolicy"
+              [counter]="value().privacyPolicy.trim().length + '/20000 caracteres'"
+              (valueChange)="patch('privacyPolicy', $event)"
+            />
+          </section>
+        }
 
         @if (submitError(); as message) {
           <p appAlertMessage>{{ message }}</p>
@@ -641,29 +845,126 @@ export class ClinicSettingsForm {
   readonly dirty = input(false);
   readonly notice = input<string | null>(null);
   readonly submitError = input<string | null>(null);
+  /** The screen is uploading the chosen logo; nothing else on the form is blocked meanwhile. */
+  readonly logoUploading = input(false);
+  /** Message of a rejected upload, owned by the screen that made the request. */
+  readonly logoError = input<string | null>(null);
 
   readonly valueChange = output<ClinicSettingsFormValue>();
   readonly submitForm = output<void>();
+  /** The file the auxiliary chose; the screen uploads it, because only it holds the API. */
+  readonly logoFile = output<File>();
+
+  protected readonly TABS = CLINIC_SETTINGS_TABS;
+  /** Client-side error of the chosen file, cleared as soon as another valid one arrives. */
+  protected readonly logoFileError = signal<string | null>(null);
+  /** The tab being read; the form's only state, so no edit is ever held per tab. */
+  protected readonly activeTab = signal<ClinicSettingsTabId>('identidad');
+
+  constructor() {
+    // A value rejected on a closed tab would show its message where nobody can read it.
+    effect(() => {
+      const rejected = firstTabWithError(this.errors());
+      if (rejected) this.activeTab.set(rejected);
+    });
+  }
+
+  protected tabId(id: ClinicSettingsTabId): string {
+    return `config-tab-${id}`;
+  }
+
+  protected panelId(id: ClinicSettingsTabId): string {
+    return `config-panel-${id}`;
+  }
+
+  /** The open tab is the ink underline; the closed ones keep the hairline of the strip. */
+  protected tabClass(id: ClinicSettingsTabId): string {
+    const base =
+      'flex min-h-11 items-center gap-1.5 border-b-2 px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card';
+    return id === this.activeTab()
+      ? `${base} border-primary text-foreground`
+      : `${base} border-border text-muted-foreground hover:text-foreground`;
+  }
+
+  protected tabHasError(id: ClinicSettingsTabId): boolean {
+    return Object.keys(this.errors()).some((field) => TAB_OF_FIELD[field as keyof ClinicSettingsErrors] === id);
+  }
+
+  protected openTab(id: ClinicSettingsTabId): void {
+    this.activeTab.set(id);
+  }
 
   /**
-   * Colour the picker shows. The text field stays the source of truth: the picker follows
-   * every valid `#RRGGBB` typed there and keeps the last valid colour while the field holds
-   * an empty or invalid value, so a rejected text never turns the picker red or black.
+   * Arrow keys move through the tabs and Home/End jump to the ends, as the ARIA tabs
+   * pattern asks; selection follows focus, so there is no second step to read a section.
    */
-  protected readonly pickerColor = linkedSignal<string, string>({
-    source: () => this.value().primaryColor.trim(),
-    computation: (color, previous) =>
-      COLOR_PATTERN.test(color) ? color : (previous?.value ?? DEFAULT_PRIMARY_COLOR),
-  });
-
-  /** Choosing a colour writes its `#RRGGBB` into the field; the page clears the error. */
-  protected pickColor(event: Event): void {
-    const color = (event.target as HTMLInputElement).value;
-    if (COLOR_PATTERN.test(color)) this.patch('primaryColor', color);
+  protected onTabKey(event: KeyboardEvent, id: ClinicSettingsTabId): void {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const last = CLINIC_SETTINGS_TABS.length - 1;
+    const current = CLINIC_SETTINGS_TABS.findIndex((entry) => entry.id === id);
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? last
+          : event.key === 'ArrowRight'
+            ? (current + 1) % CLINIC_SETTINGS_TABS.length
+            : (current + last) % CLINIC_SETTINGS_TABS.length;
+    this.activeTab.set(CLINIC_SETTINGS_TABS[next].id);
+    const list = (event.currentTarget as HTMLElement).parentElement;
+    Array.from(list?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])[next]?.focus();
   }
 
   protected labelOf(dayOfWeek: number): string {
     return weekdayLabel(dayOfWeek);
+  }
+
+  /**
+   * What the swatch paints: the hexadecimal text when it is one, and nothing while it is
+   * empty or half-typed, so the browser keeps its own default and the swatch never claims a
+   * colour the clinic did not choose. A colour input accepts only lowercase `#rrggbb`, so
+   * the value is normalised here; the fallback is never written back into the text the form
+   * sends, and no colour is spelled in this file: the panel paints only tokens.
+   */
+  protected swatchColor(): string {
+    const color = this.value().primaryColor.trim();
+    return COLOR_PATTERN.test(color) ? color.toLowerCase() : '';
+  }
+
+  protected pickColor(event: Event): void {
+    this.patch('primaryColor', (event.target as HTMLInputElement).value);
+  }
+
+  /** The accent swatch mirrors the hexadecimal field, exactly like the primary one. */
+  protected accentSwatchColor(): string {
+    const color = this.value().accentColor.trim();
+    return COLOR_PATTERN.test(color) ? color.toLowerCase() : '';
+  }
+
+  protected pickAccentColor(event: Event): void {
+    this.patch('accentColor', (event.target as HTMLInputElement).value);
+  }
+
+  /** The logo the clinic has right now; the stored URL is what a preview can show here. */
+  protected logoPreview(): string | null {
+    const logoUrl = this.value().logoUrl.trim();
+    return logoUrl && isSiteLogo(logoUrl) ? logoUrl : null;
+  }
+
+  /**
+   * Reads the chosen file. A rejected one shows the message the backend words the same way and
+   * is never emitted, so the screen makes no request; the control is reset either way, so the
+   * very same file can be chosen again after a fix.
+   */
+  protected onLogoFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) return;
+    const message = validateDentistPhoto(file);
+    this.logoFileError.set(message);
+    if (!message) this.logoFile.emit(file);
   }
 
   protected shiftFieldId(dayOfWeek: number, index: number, part: string): string {
@@ -688,6 +989,7 @@ export class ClinicSettingsForm {
       | 'logoUrl'
       | 'logoDarkUrl'
       | 'primaryColor'
+      | 'accentColor'
       | 'siteDescription'
       | 'privacyPolicy',
     value: string,

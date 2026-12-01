@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideArrowLeft, LucideArrowRight, LucideCalendarX2, LucideCircleCheck, LucideMessageCircle } from '@lucide/angular';
-import { formatPhone, normalizePhone, PatientData, PatientErrors, reminderInfo, validatePatient } from '../../../core/domain';
+import { formatPhone, normalizePhone, PatientData, PatientErrors, reminderInfo, validatePatient, formatDate, formatTime } from '../../../core/domain';
 import { ApiError } from '../../../core/api/api-error';
 import { ClinicApi } from '../../../core/api/clinic-api';
 import { ClinicConfigService } from '../../../core/clinic/clinic-config.service';
@@ -172,21 +172,16 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
               </button>
             }
             @case (2) {
-              @let chosen = draft();
-              <dl
-                aria-label="Tu elección"
-                class="flex flex-col gap-1 rounded-xl border border-border bg-muted px-4 py-3 text-sm dark:bg-secondary"
-              >
-                <div class="flex flex-wrap items-baseline gap-x-2">
-                  <dt class="font-medium text-muted-foreground">Odontólogo</dt>
-                  <dd class="text-foreground">{{ chosen.dentistName }}</dd>
-                </div>
-                <div class="flex flex-wrap items-baseline gap-x-2">
-                  <dt class="font-medium text-muted-foreground">Procedimiento</dt>
-                  <dd class="text-foreground">{{ chosen.procedureName }}</dd>
-                </div>
-              </dl>
               <form class="card flex flex-col gap-6" novalidate (submit)="$event.preventDefault(); goToStep3()">
+                <!-- The data the patient is about to write belongs to one appointment, so the
+                     screen names it here instead of waiting for the summary on step 3. -->
+                <div
+                  id="booking-eleccion"
+                  class="flex flex-col gap-1 rounded-md border border-border bg-muted px-4 py-3 dark:bg-secondary"
+                >
+                  <p class="text-sm font-medium text-foreground">Tu cita</p>
+                  <p class="text-sm text-pretty text-muted-foreground">{{ selectionLine() }}</p>
+                </div>
                 <app-patient-form
                   [data]="patient()"
                   [errors]="errors()"
@@ -361,6 +356,20 @@ export class BookingFlow implements OnInit, OnDestroy {
   protected reminderText(appointment: Pick<Appointment, 'date' | 'time'>): string {
     return reminderInfo(appointment).text;
   }
+
+  /** What the visitor chose, in one line, so step 2 never asks for data without context. */
+  protected readonly selectionLine = computed(() => {
+    const draft = this.draft();
+    return [
+      draft.procedureName,
+      `${draft.durationMinutes} min`,
+      draft.dentistName,
+      formatDate(draft.date),
+      formatTime(draft.time),
+    ]
+      .filter((part) => part.length > 0)
+      .join(' · ');
+  });
 
   protected onSelectionChange(next: SlotSelection): void {
     this.selection.set(next);

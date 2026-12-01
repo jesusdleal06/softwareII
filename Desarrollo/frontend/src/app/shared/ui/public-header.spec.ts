@@ -45,6 +45,45 @@ describe('PublicFooter', () => {
     return text(footer).split(value).length - 1;
   }
 
+  // E6/#8: the footer presented the clinic as text only, while the header already
+  // painted its mark. The images are the ones the clinic uploaded, never a hardcoded
+  // brand: the packaged mark only fills the gap a clinic with no logo leaves.
+  it('#8: paints the clinic logo in the public footer', () => {
+    const images = Array.from(render().querySelectorAll('img'));
+    expect(images.map((img) => img.getAttribute('src'))).toEqual([
+      'https://res.cloudinary.com/agendapro/villadent.png',
+      // No dark logo uploaded: the same fallback the header uses.
+      'brand/agendapro-logo-dark.svg',
+    ]);
+    // Decorative: the clinic name is printed right below, so it is not read twice.
+    expect(images.map((img) => img.getAttribute('alt'))).toEqual(['', '']);
+  });
+
+  it('#8: paints the dark logo of the clinic when it has one', () => {
+    const footer = render({
+      ...VILLADENT,
+      branding: {
+        ...VILLADENT.branding,
+        logoDarkUrl: 'https://res.cloudinary.com/agendapro/villadent-dark.png',
+      },
+    });
+    expect(Array.from(footer.querySelectorAll('img')).map((img) => img.getAttribute('src'))).toEqual([
+      'https://res.cloudinary.com/agendapro/villadent.png',
+      'https://res.cloudinary.com/agendapro/villadent-dark.png',
+    ]);
+  });
+
+  it('#8: paints the neutral mark when the clinic uploaded no logo', () => {
+    const footer = render({ ...VILLADENT, branding: { ...VILLADENT.branding, logoUrl: null } });
+    expect(footer.querySelector('img')?.getAttribute('src')).toBe('brand/agendapro-logo.svg');
+  });
+
+  // The footer identifies the clinic, and it already prints its name; the product's
+  // wordmark belongs to the header.
+  it('#8: prints no product wordmark in the footer', () => {
+    expect(text(render())).not.toContain('AgendaPro');
+  });
+
   it('shows the contact data of the loaded clinic', () => {
     const footer = render();
     expect(text(footer)).toContain('Centro Odontológico Villadent');
@@ -123,50 +162,6 @@ describe('PublicFooter', () => {
     const tel = footer.querySelector('a[href^="tel:"]') as HTMLAnchorElement | null;
     expect(tel?.getAttribute('href')).toBe('tel:+576075550000');
     expect(text(tel as HTMLElement)).toBe('Teléfono +57 607 5550000');
-  });
-
-  /** Brand block of the footer: who the clinic is, before the contact groups. */
-  function brand(footer: HTMLElement): HTMLElement {
-    return footer.querySelector('.public-container > div') as HTMLElement;
-  }
-
-  // A8: the footer carries the clinic's own mark, the same one the header paints.
-  it('A8: shows the clinic logo above the clinic name', () => {
-    const footer = render();
-    const block = brand(footer);
-    const logo = block.querySelector('app-logo') as HTMLElement | null;
-    expect(logo, 'the footer paints no clinic logo').not.toBeNull();
-    // The clinic of this host decides the image (S7), never a packaged one.
-    expect(logo?.querySelector('img')?.getAttribute('src')).toBe(
-      'https://res.cloudinary.com/agendapro/villadent.png',
-    );
-    // Appropriate alternative text: the link names the mark and the clinic name is printed
-    // right below, so the image itself stays decorative instead of saying it twice.
-    expect(logo?.querySelector('img')?.getAttribute('alt')).toBe('');
-    expect(logo?.querySelector('a')?.getAttribute('aria-label')).toBe('Villadent AgendaPro, ir al inicio');
-    // Above the clinic name, which keeps closing the brand block with the invitation.
-    expect(block.firstElementChild?.tagName.toLowerCase()).toBe('app-logo');
-  });
-
-  // A clinic with no logo of its own keeps the footer it has today, byte for byte.
-  it('A8: leaves the footer exactly as it is today when the clinic has no logo', () => {
-    const footer = render({
-      ...VILLADENT,
-      branding: { ...VILLADENT.branding, logoUrl: null, logoDarkUrl: null },
-    });
-    const block = brand(footer);
-    expect(block.querySelector('app-logo')).toBeNull();
-    expect(block.querySelector('img')).toBeNull();
-    // The brand block still opens with the name and closes with the invitation.
-    expect(Array.from(block.children).map((child) => child.tagName.toLowerCase())).toEqual(['p', 'p']);
-    expect(text(block)).toBe(
-      'Centro Odontológico Villadent ¡No dejes pasar la oportunidad de cuidar tu sonrisa!',
-    );
-    // And the contact rows are untouched.
-    expect(contactLines(footer)).toEqual([
-      'WhatsApp +57 314 4223133',
-      'Cra. 10 #21-14, Villa Del Rosario, Norte de Santander, Colombia',
-    ]);
   });
 
   it('renders the opening hours of whichever clinic the host loaded, not a fixed list', () => {

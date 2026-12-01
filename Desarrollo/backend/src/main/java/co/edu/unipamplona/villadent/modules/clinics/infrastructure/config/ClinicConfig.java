@@ -1,31 +1,44 @@
 package co.edu.unipamplona.villadent.modules.clinics.infrastructure.config;
 
 import co.edu.unipamplona.villadent.modules.clinics.application.FindClinicBySlugService;
+import co.edu.unipamplona.villadent.modules.clinics.application.GetClinicEmailCredentialsService;
 import co.edu.unipamplona.villadent.modules.clinics.application.GetClinicWhatsAppCredentialsService;
 import co.edu.unipamplona.villadent.modules.clinics.application.GetClinicScheduleService;
 import co.edu.unipamplona.villadent.modules.clinics.application.GetClinicSettingsService;
 import co.edu.unipamplona.villadent.modules.clinics.application.ListPlatformClinicsService;
 import co.edu.unipamplona.villadent.modules.clinics.application.ProvisionClinicService;
+import co.edu.unipamplona.villadent.modules.clinics.application.ReplaceClinicFaviconService;
+import co.edu.unipamplona.villadent.modules.clinics.application.ReplaceClinicLogoService;
+import co.edu.unipamplona.villadent.modules.clinics.application.SaveClinicEmailCredentialsService;
 import co.edu.unipamplona.villadent.modules.clinics.application.SaveClinicWhatsAppCredentialsService;
 import co.edu.unipamplona.villadent.modules.clinics.application.UpdateClinicSettingsService;
 import co.edu.unipamplona.villadent.modules.clinics.application.UpdatePlatformClinicService;
 import co.edu.unipamplona.villadent.modules.clinics.application.GetPublicClinicProfileService;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.FindClinicBySlugUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicEmailCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicScheduleUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicSettingsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetPublicClinicProfileUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ListPlatformClinicsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ReplaceClinicFaviconUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ReplaceClinicLogoUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicEmailCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdateClinicSettingsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdatePlatformClinicUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicFaviconStorage;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicLogoStorage;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.PlatformClinicRepository;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
+import co.edu.unipamplona.villadent.modules.clinics.infrastructure.cloudinary.ClinicFaviconCloudinaryStorage;
+import co.edu.unipamplona.villadent.modules.clinics.infrastructure.cloudinary.ClinicLogoCloudinaryStorage;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.AesGcmCredentialCipher;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.UnconfiguredCredentialCipher;
+import co.edu.unipamplona.villadent.shared.cloudinary.CloudinaryClient;
 import co.edu.unipamplona.villadent.shared.tenancy.ReservedHosts;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
@@ -69,6 +82,28 @@ public class ClinicConfig {
     }
 
     @Bean
+    public ClinicLogoStorage clinicLogoStorage(CloudinaryClient cloudinary) {
+        return new ClinicLogoCloudinaryStorage(cloudinary);
+    }
+
+    @Bean
+    public ReplaceClinicLogoUseCase replaceClinicLogoUseCase(
+            ClinicRepository clinics, ClinicLogoStorage logoStorage) {
+        return new ReplaceClinicLogoService(clinics, logoStorage);
+    }
+
+    @Bean
+    public ClinicFaviconStorage clinicFaviconStorage(CloudinaryClient cloudinary) {
+        return new ClinicFaviconCloudinaryStorage(cloudinary);
+    }
+
+    @Bean
+    public ReplaceClinicFaviconUseCase replaceClinicFaviconUseCase(
+            ClinicRepository clinics, ClinicFaviconStorage faviconStorage) {
+        return new ReplaceClinicFaviconService(clinics, faviconStorage);
+    }
+
+    @Bean
     public ListPlatformClinicsUseCase listPlatformClinicsUseCase(PlatformClinicRepository clinics) {
         return new ListPlatformClinicsService(clinics);
     }
@@ -95,6 +130,20 @@ public class ClinicConfig {
             CredentialCipher cipher,
             GetClinicWhatsAppCredentialsUseCase cache) {
         return new SaveClinicWhatsAppCredentialsService(clinics, cipher, cache);
+    }
+
+    @Bean
+    public SaveClinicEmailCredentialsUseCase saveClinicEmailCredentialsUseCase(
+            PlatformClinicRepository clinics,
+            CredentialCipher cipher,
+            GetClinicEmailCredentialsUseCase cache) {
+        return new SaveClinicEmailCredentialsService(clinics, cipher, cache);
+    }
+
+    @Bean
+    public GetClinicEmailCredentialsUseCase getClinicEmailCredentialsUseCase(
+            ClinicRepository clinics, CredentialCipher cipher, Clock clock) {
+        return new GetClinicEmailCredentialsService(clinics, cipher, clock);
     }
 
     @Bean

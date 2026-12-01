@@ -20,8 +20,14 @@ public class ConfiguracionClinicaJpaEntity {
     @Column(name = "logo_oscuro_url", length = 500)
     private String logoDarkUrl;
 
+    @Column(name = "favicon_url", length = 500)
+    private String faviconUrl;
+
     @Column(name = "color_primario", length = 7)
     private String primaryColor;
+
+    @Column(name = "color_acento", length = 7)
+    private String accentColor;
 
     @Column(name = "descripcion_sitio", length = 300)
     private String siteDescription;
@@ -59,12 +65,28 @@ public class ConfiguracionClinicaJpaEntity {
         this.logoDarkUrl = logoDarkUrl;
     }
 
+    public String getFaviconUrl() {
+        return faviconUrl;
+    }
+
+    public void setFaviconUrl(String faviconUrl) {
+        this.faviconUrl = faviconUrl;
+    }
+
     public String getPrimaryColor() {
         return primaryColor;
     }
 
     public void setPrimaryColor(String primaryColor) {
         this.primaryColor = primaryColor;
+    }
+
+    public String getAccentColor() {
+        return accentColor;
+    }
+
+    public void setAccentColor(String accentColor) {
+        this.accentColor = accentColor;
     }
 
     public String getSiteDescription() {

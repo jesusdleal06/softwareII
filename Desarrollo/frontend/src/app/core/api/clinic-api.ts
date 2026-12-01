@@ -4,6 +4,8 @@ import { firstValueFrom, Observable } from 'rxjs';
 import { ApiError, toApiError } from './api-error';
 import {
   AvailabilityDto,
+  ClinicEmailDto,
+  ClinicEmailPayload,
   ClinicSettingsDto,
   ClinicWhatsAppDto,
   ClinicWhatsAppPayload,
@@ -322,6 +324,21 @@ export class ClinicApi {
   }
 
   /**
+   * Replaces the logo of the clinic as `multipart/form-data` (part `logo`) and answers with
+   * the URL it stored. The logo has its own column, so it travels on its own request instead
+   * of inside the settings payload. Needs an AUXILIAR token.
+   */
+  async uploadClinicLogo(file: File): Promise<{ logoUrl: string }> {
+    const body = new FormData();
+    body.append('logo', file);
+    return this.request(
+      this.http.put<{ logoUrl: string }>('/api/v1/clinic/settings/logo', body, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /**
    * Platform screens (S8): every clinic with its state and its domain. Needs a
    * PLATAFORMA token, which carries no clinic; the backend answers 403 to any other role.
    */
@@ -369,6 +386,18 @@ export class ClinicApi {
   ): Promise<ClinicWhatsAppDto> {
     return this.request(
       this.http.put<ClinicWhatsAppDto>(`/api/v1/platform/clinics/${id}/whatsapp`, payload, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /**
+   * Stores the SMTP mailbox of a clinic (S4); the answer never includes the application
+   * password, so the screen cannot show the stored secret again.
+   */
+  async saveClinicEmail(id: number, payload: ClinicEmailPayload): Promise<ClinicEmailDto> {
+    return this.request(
+      this.http.put<ClinicEmailDto>(`/api/v1/platform/clinics/${id}/email`, payload, {
         headers: this.auth(),
       }),
     );

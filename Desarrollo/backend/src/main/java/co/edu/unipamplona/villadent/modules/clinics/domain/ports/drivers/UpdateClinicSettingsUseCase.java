@@ -31,6 +31,7 @@ public interface UpdateClinicSettingsUseCase {
             String logoUrl,
             String logoDarkUrl,
             String primaryColor,
+            String accentColor,
             String siteDescription) {
     }
 

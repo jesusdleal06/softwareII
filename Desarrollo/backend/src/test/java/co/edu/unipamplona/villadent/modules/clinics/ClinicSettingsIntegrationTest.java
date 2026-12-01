@@ -80,6 +80,26 @@ class ClinicSettingsIntegrationTest {
                 """.formatted(name, timeZone, shifts, color);
     }
 
+    private static String bodyWithAccent(
+            String name, String timeZone, String color, String accent, String shifts) {
+        return """
+                {
+                  "name": "%s",
+                  "shortName": "Nombre corto",
+                  "address": "Cra. 1 #2-3",
+                  "phone": "+57 300 1112233",
+                  "timeZone": "%s",
+                  "countryCode": "57",
+                  "schedule": [
+                    {"dayOfWeek": 1, "shifts": %s}
+                  ],
+                  "branding": {"primaryColor": "%s", "accentColor": "%s", "siteDescription": "Sitio"},
+                  "privacyPolicy": "Política",
+                  "reminderTimes": {"dayBefore": "19:00", "sameDay": "09:00"}
+                }
+                """.formatted(name, timeZone, shifts, color, accent);
+    }
+
     private static final String ONE_SHIFT =
             "[{\"name\":\"Mañana\",\"start\":\"09:00\",\"end\":\"11:00\"}]";
     private static final String OVERLAPPING_SHIFTS =
@@ -172,6 +192,48 @@ class ClinicSettingsIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(
                         "La hora de fin debe ser posterior a la hora de inicio."));
+    }
+
+    @Test
+    @DisplayName("CP-RNF02-03: stores and exposes the accent colour next to the primary one")
+    void storesTheAccentColor() throws Exception {
+        long clinicId = clinic("settings-accent", "Clínica Acento");
+        String token = token(clinicId, "settings-accent", "AUXILIAR");
+        String bearer = TenantTestSupport.bearer(token);
+
+        mockMvc.perform(put("/api/v1/clinic/settings")
+                        .header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyWithAccent(
+                                "Clínica Acento", "America/Bogota", "#123456", "#ABCDEF", ONE_SHIFT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.branding.primaryColor").value("#123456"))
+                .andExpect(jsonPath("$.branding.accentColor").value("#ABCDEF"));
+
+        mockMvc.perform(get("/api/v1/clinic/settings")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.branding.accentColor").value("#ABCDEF"));
+
+        mockMvc.perform(get("/api/v1/public/clinic").header("X-Clinic-Slug", "settings-accent"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.branding.accentColor").value("#ABCDEF"));
+    }
+
+    @Test
+    @DisplayName("CP-RNF02-03: rejects an accent colour that is not #RRGGBB")
+    void invalidAccentColorAnswersBadRequest() throws Exception {
+        long clinicId = clinic("settings-accent-bad", "Clínica Acento Inválida");
+        String token = token(clinicId, "settings-accent-bad", "AUXILIAR");
+
+        mockMvc.perform(put("/api/v1/clinic/settings")
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyWithAccent(
+                                "Clínica Acento Inválida", "America/Bogota", "#123456", "azul", ONE_SHIFT)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(
+                        "El color de acento debe tener el formato #RRGGBB."));
     }
 
     @Test

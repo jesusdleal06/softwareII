@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.EmailCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
@@ -54,6 +55,12 @@ public interface PlatformClinicRepository {
     boolean releaseDomain(long clinicId, String domain, long releasedBy);
 
     void saveCredentials(long clinicId, WhatsAppCredentials credentials, Long createdBy);
+
+    /**
+     * Inserts or replaces the SMTP mailbox of the clinic. There is no uniqueness check to
+     * make: two clinics may share provider, host and user, so the clinic is the only key.
+     */
+    void saveEmailCredentials(long clinicId, EmailCredentials credentials, Long createdBy);
 
 
     record NewClinic(

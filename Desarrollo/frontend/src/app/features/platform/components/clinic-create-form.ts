@@ -7,14 +7,14 @@ import { TextField } from '../../../shared/ui/field';
 /**
  * Everything «Nueva clínica» asks for, which is exactly what
  * `POST /api/v1/platform/clinics` accepts (`CreateClinicRequest`): the identity of the
- * clinic and the account of its first auxiliary.
+ * clinic and the account of its first auxiliary. The scope of the project is national
+ * (S1), so the time zone and the phone prefix are no longer asked: the backend stores
+ * `America/Bogota` and `57` for every new clinic.
  */
 export interface ClinicCreateFormValue {
   slug: string;
   name: string;
   shortName: string;
-  timeZone: string;
-  countryCode: string;
   appointmentPrefix: string;
   assistantName: string;
   assistantEmail: string;
@@ -25,8 +25,6 @@ export interface ClinicCreateErrors {
   slug?: string;
   name?: string;
   shortName?: string;
-  timeZone?: string;
-  countryCode?: string;
   appointmentPrefix?: string;
   assistantName?: string;
   assistantEmail?: string;
@@ -37,23 +35,18 @@ export interface ClinicCreateErrors {
 export const MAX_CLINIC_SLUG_LENGTH = 63;
 export const MAX_CLINIC_NAME_LENGTH = 150;
 export const MAX_CLINIC_SHORT_NAME_LENGTH = 60;
-export const MAX_COUNTRY_CODE_LENGTH = 4;
 export const MAX_APPOINTMENT_PREFIX_LENGTH = 6;
 export const MAX_ASSISTANT_NAME_LENGTH = 255;
 export const MAX_ASSISTANT_EMAIL_LENGTH = 255;
 
 /** `CreateClinicRequest.slug` pattern: lowercase, digits and inner hyphens. */
 const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
-/** `ProvisionClinicService.requireCountry`: an optional `+` and one to four digits. */
-const COUNTRY_CODE_PATTERN = /^\+?\d{1,4}$/;
 
 export function emptyClinicCreateForm(): ClinicCreateFormValue {
   return {
     slug: '',
     name: '',
     shortName: '',
-    timeZone: '',
-    countryCode: '',
     appointmentPrefix: '',
     assistantName: '',
     assistantEmail: '',
@@ -88,14 +81,6 @@ export function validateClinicCreate(form: ClinicCreateFormValue): ClinicCreateE
     errors.shortName = 'El nombre corto no puede superar 60 caracteres.';
   }
 
-  if (!form.timeZone.trim()) errors.timeZone = 'La zona horaria de la clínica es obligatoria.';
-
-  const countryCode = form.countryCode.trim();
-  if (!countryCode) errors.countryCode = 'El código de país de la clínica es obligatorio.';
-  else if (countryCode.length > MAX_COUNTRY_CODE_LENGTH || !COUNTRY_CODE_PATTERN.test(countryCode)) {
-    errors.countryCode = 'El código de país no es válido.';
-  }
-
   const prefix = form.appointmentPrefix.trim();
   if (!prefix) errors.appointmentPrefix = 'El prefijo de la cita es obligatorio.';
   else if (prefix.length > MAX_APPOINTMENT_PREFIX_LENGTH) {
@@ -127,8 +112,6 @@ export function toCreateClinicPayload(form: ClinicCreateFormValue): CreateClinic
     slug: form.slug.trim(),
     name: form.name.trim(),
     shortName: form.shortName.trim(),
-    timeZone: form.timeZone.trim(),
-    countryCode: form.countryCode.trim(),
     appointmentPrefix: form.appointmentPrefix.trim(),
     firstAssistant: {
       name: form.assistantName.trim(),
@@ -196,29 +179,6 @@ export function toCreateClinicPayload(form: ClinicCreateFormValue): CreateClinic
             [value]="value().shortName"
             [error]="errors().shortName"
             (valueChange)="set('shortName', $event)"
-          />
-          <app-text-field
-            fieldId="nueva-zona-horaria"
-            label="Zona horaria"
-            placeholder="America/Bogota"
-            autocomplete="off"
-            [required]="true"
-            [value]="value().timeZone"
-            [error]="errors().timeZone"
-            (valueChange)="set('timeZone', $event)"
-          />
-          <app-text-field
-            fieldId="nueva-codigo-pais"
-            label="Código de país"
-            placeholder="57"
-            hint="Prefijo telefónico de la clínica."
-            inputMode="tel"
-            autocomplete="off"
-            [required]="true"
-            [maxLength]="MAX_COUNTRY_CODE_LENGTH"
-            [value]="value().countryCode"
-            [error]="errors().countryCode"
-            (valueChange)="set('countryCode', $event)"
           />
           <app-text-field
             fieldId="nueva-prefijo"
@@ -304,7 +264,6 @@ export class ClinicCreateForm {
   protected readonly MAX_CLINIC_SLUG_LENGTH = MAX_CLINIC_SLUG_LENGTH;
   protected readonly MAX_CLINIC_NAME_LENGTH = MAX_CLINIC_NAME_LENGTH;
   protected readonly MAX_CLINIC_SHORT_NAME_LENGTH = MAX_CLINIC_SHORT_NAME_LENGTH;
-  protected readonly MAX_COUNTRY_CODE_LENGTH = MAX_COUNTRY_CODE_LENGTH;
   protected readonly MAX_APPOINTMENT_PREFIX_LENGTH = MAX_APPOINTMENT_PREFIX_LENGTH;
   protected readonly MAX_ASSISTANT_NAME_LENGTH = MAX_ASSISTANT_NAME_LENGTH;
   protected readonly MAX_ASSISTANT_EMAIL_LENGTH = MAX_ASSISTANT_EMAIL_LENGTH;

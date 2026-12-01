@@ -41,6 +41,8 @@ const SERVER_FIELD_ERRORS: Readonly<Record<string, ClinicSettingsField>> = {
   'El logo no puede superar 500 caracteres.': 'logoUrl',
   'El logo oscuro no puede superar 500 caracteres.': 'logoDarkUrl',
   'El color primario debe tener el formato #RRGGBB.': 'primaryColor',
+  'El color de acento no puede superar 7 caracteres.': 'accentColor',
+  'El color de acento debe tener el formato #RRGGBB.': 'accentColor',
   'La descripción del sitio no puede superar 300 caracteres.': 'siteDescription',
   'La política de privacidad no puede superar 20000 caracteres.': 'privacyPolicy',
 };
@@ -92,8 +94,11 @@ const SAVED_NOTICE = 'Guardaste la configuración de la clínica.';
         [dirty]="dirty()"
         [notice]="notice()"
         [submitError]="submitError()"
+        [logoUploading]="logoUploading()"
+        [logoError]="logoError()"
         (valueChange)="onEdit($event)"
         (submitForm)="save()"
+        (logoFile)="uploadLogo($event)"
       />
     }
   `,
@@ -107,6 +112,8 @@ export class ClinicSettingsPage implements OnInit {
   protected readonly saving = signal(false);
   protected readonly notice = signal<string | null>(null);
   protected readonly submitError = signal<string | null>(null);
+  protected readonly logoUploading = signal(false);
+  protected readonly logoError = signal<string | null>(null);
   protected readonly errors = signal<ClinicSettingsErrors>({});
   protected readonly form = signal<ClinicSettingsFormValue>(emptyClinicSettingsForm());
   private readonly settings = signal<ClinicSettingsDto | null>(null);
@@ -185,6 +192,50 @@ export class ClinicSettingsPage implements OnInit {
     this.form.set(form);
     this.savedSnapshot.set(clinicSettingsSnapshot(form));
     this.errors.set({});
+    this.logoError.set(null);
+  }
+
+  /**
+   * Uploads the logo the auxiliary chose. The logo has its own endpoint and its own column, so
+   * it is stored right away; the form is reconciled with the URL that comes back instead of
+   * waiting for the settings save, and the other unsaved edits stay unsaved.
+   */
+  protected async uploadLogo(file: File): Promise<void> {
+    if (this.logoUploading()) return;
+    this.logoError.set(null);
+    this.notice.set(null);
+    this.logoUploading.set(true);
+    try {
+      const { logoUrl } = await this.api.uploadClinicLogo(file);
+      this.reconcileLogoUrl(logoUrl);
+    } catch (caught) {
+      this.logoError.set(
+        caught instanceof ApiError ? caught.message : 'No pudimos subir la imagen. Intenta de nuevo.',
+      );
+    } finally {
+      this.logoUploading.set(false);
+    }
+  }
+
+  /**
+   * Applies the stored logo to the form and to what counts as saved. Only the logo stops being
+   * an unsaved change: every other edit the auxiliary made stays pending, and the next save
+   * sends the new URL instead of restoring the previous one.
+   */
+  private reconcileLogoUrl(logoUrl: string): void {
+    const settings = this.settings();
+    if (!settings) return;
+    const branding = settings.branding ?? {
+      logoUrl: null,
+      logoDarkUrl: null,
+      primaryColor: null,
+      accentColor: null,
+      siteDescription: null,
+    };
+    const stored: ClinicSettingsDto = { ...settings, branding: { ...branding, logoUrl } };
+    this.settings.set(stored);
+    this.savedSnapshot.set(clinicSettingsSnapshot(clinicSettingsToForm(stored)));
+    this.form.set({ ...this.form(), logoUrl });
   }
 
   private focusFirstInvalid(): void {

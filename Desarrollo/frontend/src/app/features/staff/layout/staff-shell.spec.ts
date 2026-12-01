@@ -146,6 +146,25 @@ describe('StaffShell', () => {
     expect(router.url).toBe('/acceso-denegado?ruta=%2Fpanel%2Fpersonal');
   });
 
+  // E5/#10: the two administrative sections were the only ones without a mark, so the
+  // menu read as if they belonged to another group.
+  it('#10: every section of the menu carries its own icon, «Procedimientos» and «Personal» included', async () => {
+    const el = await open(ASSISTANT_SESSION, '/panel/agenda');
+    for (const label of ['Secciones del panel', 'Secciones del panel (móvil)']) {
+      const nav = el.querySelector(`nav[aria-label="${label}"]`) as HTMLElement;
+      const links = Array.from(nav.querySelectorAll('a'));
+      expect(links).toHaveLength(5);
+      // Exactly one decorative mark per entry: the icon never becomes part of the label.
+      expect(links.map((link) => link.querySelectorAll('svg[aria-hidden="true"]').length)).toEqual([
+        1, 1, 1, 1, 1,
+      ]);
+      const procedures = links.find((link) => text(link) === 'Procedimientos') as HTMLElement;
+      const staff = links.find((link) => text(link) === 'Personal') as HTMLElement;
+      expect(procedures.querySelector('svg')).not.toBeNull();
+      expect(staff.querySelector('svg')).not.toBeNull();
+    }
+  });
+
   it('labels the desktop and mobile navigation differently', async () => {
     const el = await open(ASSISTANT_SESSION, '/panel/agenda');
     const labels = Array.from(el.querySelectorAll('nav')).map((nav) => nav.getAttribute('aria-label'));

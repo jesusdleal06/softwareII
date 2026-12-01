@@ -10,6 +10,8 @@ import {
 import { ApiError } from '../../../core/api/api-error';
 import { ClinicApi } from '../../../core/api/clinic-api';
 import {
+  ClinicEmailDto,
+  ClinicEmailPayload,
   ClinicWhatsAppDto,
   ClinicWhatsAppPayload,
   CreateClinicPayload,
@@ -20,6 +22,7 @@ import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
 import { TextField } from '../../../shared/ui/field';
 import { ClinicCreateForm } from '../components/clinic-create-form';
+import { ClinicEmailForm } from '../components/clinic-email-form';
 import { ClinicWhatsAppForm } from '../components/clinic-whatsapp-form';
 
 const LOAD_ERROR = 'No pudimos cargar las clínicas. Intenta de nuevo.';
@@ -53,16 +56,16 @@ function publicSiteUrl(
 
 /**
  * Platform administration of the clinics (S8): the list, the creation of a clinic with
- * its first auxiliary, activating and deactivating, the custom domain and the WhatsApp
- * credentials.
+ * its first auxiliary, activating and deactivating, the custom domain, the WhatsApp
+ * credentials and the SMTP mailbox identity mail leaves through (S4).
  *
- * The page never keeps a WhatsApp token: the form is the only place it is typed, it is
- * sent once and the answer of the backend (`ClinicWhatsAppResponse`) has no token field,
- * so the approval summary below can only show the number and the templates.
+ * The page never keeps a WhatsApp token nor an application password: each form is the
+ * only place its secret is typed, it is sent once and the answer of the backend has no
+ * secret field, so the summaries below can only show the visible configuration.
  */
 @Component({
   selector: 'app-platform-clinics-page',
-  imports: [ClinicCreateForm, ClinicWhatsAppForm, TextField, BigButton, AlertMessage],
+  imports: [ClinicCreateForm, ClinicWhatsAppForm, ClinicEmailForm, TextField, BigButton, AlertMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Horizontal padding of its own: the platform screens live outside the staff shell, so
   // nothing else separates them from the edge of the window (S8).
@@ -149,6 +152,16 @@ function publicSiteUrl(
                 >
                   Credenciales de WhatsApp
                 </button>
+                <button
+                  type="button"
+                  appBigButton
+                  size="md"
+                  variant="secondary"
+                  [id]="'correo-accion-' + clinic.id"
+                  (click)="openEmail(clinic)"
+                >
+                  Credenciales de correo
+                </button>
               </div>
             </div>
 
@@ -195,6 +208,17 @@ function publicSiteUrl(
             } @else if (credentialsOf(clinic.id); as saved) {
               <p class="text-sm text-muted-foreground text-pretty">{{ credentialsLine(saved) }}</p>
             }
+
+            @if (emailFor() === clinic.id) {
+              <app-clinic-email-form
+                [clinicName]="clinic.name"
+                [saving]="saving()"
+                [submitError]="emailError()"
+                (submitForm)="saveEmail(clinic, $event)"
+              />
+            } @else if (emailOf(clinic.id); as savedEmail) {
+              <p class="text-sm text-muted-foreground text-pretty">{{ emailLine(savedEmail) }}</p>
+            }
           </li>
         }
       </ul>
@@ -222,6 +246,11 @@ export class PlatformClinicsPage implements OnInit {
   protected readonly whatsAppError = signal<string | null>(null);
   /** Credentials as the backend answered them: the token is not part of them. */
   private readonly credentials = signal<ReadonlyMap<number, ClinicWhatsAppDto>>(new Map());
+  /** Clinic whose SMTP form is open, with the error of its last save, if any (S4). */
+  protected readonly emailFor = signal<number | null>(null);
+  protected readonly emailError = signal<string | null>(null);
+  /** Mailbox as the backend answered it: the application password is not part of it. */
+  private readonly mailboxes = signal<ReadonlyMap<number, ClinicEmailDto>>(new Map());
 
   async ngOnInit(): Promise<void> {
     await this.load();
@@ -339,6 +368,51 @@ export class PlatformClinicsPage implements OnInit {
       `WhatsApp: ${saved.businessNumber} · número ${saved.phoneNumberId} · ` +
       `plantilla ${saved.reminderTemplate} (${saved.templateLanguage}). ` +
       'El token no se vuelve a mostrar.'
+    );
+  }
+
+  protected openEmail(clinic: PlatformClinicDto): void {
+    this.actionError.set(null);
+    this.notice.set(null);
+    this.emailError.set(null);
+    this.emailFor.set(clinic.id);
+  }
+
+  protected async saveEmail(
+    clinic: PlatformClinicDto,
+    payload: ClinicEmailPayload,
+  ): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.emailError.set(null);
+    this.notice.set(null);
+    try {
+      const saved = await this.api.saveClinicEmail(clinic.id, payload);
+      this.mailboxes.update((mailboxes) => new Map(mailboxes).set(clinic.id, saved));
+      // The form is unmounted with the credentials it held, including the typed secret.
+      this.emailFor.set(null);
+      this.notice.set(
+        `Guardamos las credenciales de correo de ${clinic.name}. El secreto no se vuelve a mostrar.`,
+      );
+    } catch (caught) {
+      this.emailError.set(this.messageOf(caught));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected emailOf(id: number): ClinicEmailDto | null {
+    return this.mailboxes().get(id) ?? null;
+  }
+
+  /** What the platform may read back: never the secret, only the mailbox it configured. */
+  protected emailLine(saved: ClinicEmailDto): string {
+    const sender = saved.senderName
+      ? `${saved.senderName} <${saved.sender}>`
+      : saved.sender;
+    return (
+      `Correo: ${sender} · ${saved.host}:${saved.port}. ` +
+      'El secreto no se vuelve a mostrar.'
     );
   }
 

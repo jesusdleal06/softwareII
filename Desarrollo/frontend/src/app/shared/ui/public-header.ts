@@ -3,7 +3,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 import { LucideLockKeyhole } from '@lucide/angular';
 import { ClinicConfigService } from '../../core/clinic/clinic-config.service';
 import { scheduleLines, whatsappLink } from '../../core/config/clinic';
-import { Logo } from './logo';
+import { Logo, NEUTRAL_LOGO, NEUTRAL_LOGO_DARK } from './logo';
 import { ThemeToggle } from './theme-toggle';
 
 /** Digits of a phone number, so the same number written two ways is still one number. */
@@ -42,7 +42,7 @@ export class PublicHeader {}
 
 @Component({
   selector: 'footer[appPublicFooter]',
-  imports: [Logo],
+  imports: [],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // The same card band as the header, so canvas, content and footer read as one page.
   host: { class: 'mt-auto border-t border-border bg-card' },
@@ -52,13 +52,12 @@ export class PublicHeader {}
     >
       <!-- Left: who the clinic is, then the invitation that closes the page. -->
       <div class="md:max-w-sm">
-        <!-- A8: the clinic's own mark, from the same component the header paints (so it
-             also gets the dark-ground asset). Only when the clinic uploaded one: with no
-             logo the footer keeps exactly the rows it had. -->
-        @if (hasLogo()) {
-          <app-logo class="mb-3" />
-        }
-        <p class="text-base font-semibold text-foreground">{{ clinic()?.name }}</p>
+        <!-- The same mark the header paints, so both ends of the page identify the clinic
+             the same way; the packaged one only fills the gap of a clinic without a logo.
+             Decorative: the clinic name is printed right below. -->
+        <img [src]="logoLight()" alt="" class="h-10 w-auto dark:hidden" />
+        <img [src]="logoDark()" alt="" class="hidden h-10 w-auto dark:block" />
+        <p class="mt-2 text-base font-semibold text-foreground">{{ clinic()?.name }}</p>
         <p class="mt-2 leading-relaxed text-pretty">
           ¡No dejes pasar la oportunidad de cuidar tu sonrisa!
         </p>
@@ -111,15 +110,18 @@ export class PublicHeader {}
 export class PublicFooter {
   /** Contact data of the clinic this host serves (S1), never a hardcoded one. */
   protected readonly clinic = inject(ClinicConfigService).clinic;
-  protected readonly whatsappNumber = computed(() => this.clinic()?.whatsapp ?? '');
   /**
-   * Whether this clinic has a logo of its own (A8). The packaged neutral mark never
-   * replaces the clinic name already printed below, so without one nothing is painted.
+   * The clinic mark, read from the loaded clinic (S7) instead of a bundled image: a host
+   * spans several clinics, so the footer can never print another clinic's brand. A clinic
+   * that uploaded no logo gets the packaged mark, the same one the header falls back to.
    */
-  protected readonly hasLogo = computed(() => {
-    const branding = this.clinic()?.branding;
-    return !!(branding?.logoUrl || branding?.logoDarkUrl);
-  });
+  protected readonly logoLight = computed(
+    () => this.clinic()?.branding.logoUrl || NEUTRAL_LOGO.src,
+  );
+  protected readonly logoDark = computed(
+    () => this.clinic()?.branding.logoDarkUrl || NEUTRAL_LOGO_DARK.src,
+  );
+  protected readonly whatsappNumber = computed(() => this.clinic()?.whatsapp ?? '');
   /**
    * Phone the footer publishes, next to the contact data it already prints. Empty when the
    * clinic has none, and when it is the WhatsApp number already printed above it: the same

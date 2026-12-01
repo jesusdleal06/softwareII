@@ -8,6 +8,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicSettingsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.PlatformClinicSummary;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicEmailCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdateClinicSettingsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdatePlatformClinicUseCase;
@@ -107,7 +108,7 @@ public interface ClinicWebMapper {
         }
         return new UpdateClinicSettingsUseCase.BrandingCommand(
                 branding.logoUrl(), branding.logoDarkUrl(),
-                branding.primaryColor(), branding.siteDescription());
+                branding.primaryColor(), branding.accentColor(), branding.siteDescription());
     }
 
     default UpdateClinicSettingsUseCase.TimeCommand toTimeCommand(
@@ -124,8 +125,6 @@ public interface ClinicWebMapper {
                 request.slug(),
                 request.name(),
                 request.shortName(),
-                request.timeZone(),
-                request.countryCode(),
                 request.appointmentPrefix(),
                 request.firstAssistant().name(),
                 request.firstAssistant().email(),
@@ -163,6 +162,20 @@ public interface ClinicWebMapper {
                 result.clinicId(), result.phoneNumberId(), result.businessNumber(),
                 result.reminderTemplate(), result.verificationTemplate(),
                 result.templateLanguage(), result.active());
+    }
+
+    default SaveClinicEmailCredentialsUseCase.SaveClinicEmailCredentialsCommand toEmailCommand(
+            ClinicEmailRequest request, Long createdBy) {
+        return new SaveClinicEmailCredentialsUseCase.SaveClinicEmailCredentialsCommand(
+                request.host(), request.port(), request.user(), request.secret(),
+                request.sender(), request.senderName(), createdBy);
+    }
+
+    default ClinicEmailResponse toEmailResponse(
+            SaveClinicEmailCredentialsUseCase.ClinicEmailCredentialsResult result) {
+        return new ClinicEmailResponse(
+                result.clinicId(), result.host(), result.port(), result.user(),
+                result.sender(), result.senderName(), result.active());
     }
 
     default String toSlug(ClinicSlug slug) {
