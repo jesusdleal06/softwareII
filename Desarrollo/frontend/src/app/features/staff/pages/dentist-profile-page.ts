@@ -490,7 +490,7 @@ export class DentistProfilePage implements OnInit {
 
   protected readonly initials = computed(() =>
     [this.form().firstName, this.form().firstSurname]
-      .map((part) => part.trim().charAt(0))
+      .map((part) => (part ?? '').trim().charAt(0))
       .join('')
       .toUpperCase(),
   );
@@ -513,7 +513,8 @@ export class DentistProfilePage implements OnInit {
 
   protected readonly completeness = computed(() => {
     const form = this.form();
-    const hasName = form.firstName.trim().length > 0 && form.firstSurname.trim().length > 0;
+    const hasName =
+      (form.firstName ?? '').trim().length > 0 && (form.firstSurname ?? '').trim().length > 0;
     const checks = [
       hasName,
       this.previewTitles().length > 0,
@@ -527,7 +528,10 @@ export class DentistProfilePage implements OnInit {
   protected readonly missingLabels = computed(() => {
     const form = this.form();
     const missing: string[] = [];
-    if (form.firstName.trim().length === 0 || form.firstSurname.trim().length === 0) {
+    if (
+      (form.firstName ?? '').trim().length === 0 ||
+      (form.firstSurname ?? '').trim().length === 0
+    ) {
       missing.push('Tu nombre completo');
     }
     if (this.previewTitles().length === 0) missing.push('Al menos un título académico');
@@ -689,9 +693,9 @@ export class DentistProfilePage implements OnInit {
 
   private snapshot(form: DentistProfileForm): string {
     return JSON.stringify({
-      firstName: form.firstName.trim(),
+      firstName: (form.firstName ?? '').trim(),
       secondName: form.secondName.trim(),
-      firstSurname: form.firstSurname.trim(),
+      firstSurname: (form.firstSurname ?? '').trim(),
       secondSurname: form.secondSurname.trim(),
       academicTitles: form.academicTitles.map((title) => title.trim()).filter((title) => title.length > 0),
       description: form.description.trim(),

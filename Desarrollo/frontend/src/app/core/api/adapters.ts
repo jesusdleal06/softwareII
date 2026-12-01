@@ -52,9 +52,11 @@ export function mapDentist(dto: DentistDto): Dentist {
 export function mapDentistProfile(dto: DentistProfileDto): DentistProfile {
   return {
     id: String(dto.id),
-    firstName: dto.firstName,
+    // Single-token legacy names arrive with a null first name or surname; the profile
+    // form and its previews treat them as text, so they must never reach it as null.
+    firstName: dto.firstName ?? '',
     secondName: dto.secondName,
-    firstSurname: dto.firstSurname,
+    firstSurname: dto.firstSurname ?? '',
     secondSurname: dto.secondSurname,
     fullName: dto.fullName,
     specialty: dto.specialty,

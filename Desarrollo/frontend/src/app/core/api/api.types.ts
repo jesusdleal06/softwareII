@@ -42,9 +42,11 @@ export interface EmailVerificationDto {
 /** GET/PUT /api/v1/dentists/me/profile. Absent optional values arrive as null. */
 export interface DentistProfileDto {
   id: number;
-  firstName: string;
+  /** Null for a single-token legacy name (e.g. "Ana") that has no first name. */
+  firstName: string | null;
   secondName: string | null;
-  firstSurname: string;
+  /** Null for a single-token legacy name (e.g. "Ana") that has no surname. */
+  firstSurname: string | null;
   secondSurname: string | null;
   fullName: string;
   specialty: string;
