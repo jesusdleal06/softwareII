@@ -18,6 +18,8 @@ import { settle, text } from '../../../shared/testing/dom';
 
 // The lazy components of the two routes opened here, loaded up front so the navigation
 // resolves within the harness instead of waiting on a dynamic import.
+import '../../public/pages/booking-page';
+import '../../public/pages/landing-page';
 import '../../staff/pages/login-page';
 import './platform-clinics-page';
 
@@ -106,5 +108,36 @@ describe('platform host routing', () => {
     expect(TestBed.inject(Router).url).toBe('/ingreso');
     expect(text(el)).toContain('Ingreso del personal');
     expect(el.querySelector('#login-email')).not.toBeNull();
+  });
+
+  // The platform host is the operator's, not a clinic's: the patient site must never
+  // render there, because «Agenda tu cita en 2 minutos» sells nothing to an operator and
+  // a booking flow has no business running on the host that holds the panel.
+  it('S8: the root of the platform host opens the panel, never the patient site', async () => {
+    boot(PLATFORM_SESSION);
+    await TestBed.inject(ClinicConfigService).load();
+
+    const el = await open('/');
+    expect(TestBed.inject(Router).url).toBe('/plataforma');
+    expect(text(el)).toContain('Clínicas de la plataforma');
+    expect(text(el)).not.toContain('Agenda tu cita en 2 minutos');
+  });
+
+  it('S8: the root of the platform host without a session lands on the sign-in', async () => {
+    boot(null);
+    await TestBed.inject(ClinicConfigService).load();
+
+    const el = await open('/');
+    expect(TestBed.inject(Router).url).toBe('/ingreso');
+    expect(text(el)).toContain('Ingreso del personal');
+  });
+
+  it('S8: the public booking routes do not render on the platform host', async () => {
+    boot(null);
+    await TestBed.inject(ClinicConfigService).load();
+
+    const el = await open('/agendar');
+    expect(TestBed.inject(Router).url).not.toBe('/agendar');
+    expect(text(el)).not.toContain('Elige tu horario');
   });
 });
