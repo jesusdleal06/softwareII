@@ -1,4 +1,5 @@
 export * from './appointment-code';
+export * from './assistant-profile';
 export * from './availability';
 export * from './catalog';
 export * from './constants';

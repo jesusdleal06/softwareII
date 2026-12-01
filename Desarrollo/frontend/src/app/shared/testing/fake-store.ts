@@ -1,7 +1,22 @@
 import { computed, signal } from '@angular/core';
 import { vi } from 'vitest';
-import { DentistProfilePayload, ReportDto, ReportHistoryDto } from '../../core/api/api.types';
-import { Appointment, CreateAppointmentResult, Dentist, DentistProfile, Procedure, RescheduleAppointmentResult, Session } from '../../core/models';
+import {
+  AssistantProfilePayload,
+  DentistProfilePayload,
+  ReportDto,
+  ReportHistoryDto,
+} from '../../core/api/api.types';
+import {
+  Appointment,
+  Assistant,
+  AssistantProfile,
+  CreateAppointmentResult,
+  Dentist,
+  DentistProfile,
+  Procedure,
+  RescheduleAppointmentResult,
+  Session,
+} from '../../core/models';
 import { AppStore } from '../../core/services/app-store.service';
 import { makeAppointment } from '../../core/testing/appointment.fixture';
 import { ASSISTANT_SESSION } from './session';
@@ -35,6 +50,23 @@ export const DENTISTS: Dentist[] = [
     academicTitles: ['Cirugía oral'],
   },
 ];
+/** Assistants of «Nuestro equipo» (S5): one with a photo and one that falls back to initials. */
+export const ASSISTANTS: Assistant[] = [
+  {
+    id: 'a1',
+    name: 'Ana María Rueda',
+    description: 'Te recibe en recepción y agenda tu cita.',
+    initials: 'AM',
+    photoUrl: 'https://example.test/ana.jpg',
+  },
+  {
+    id: 'a2',
+    name: 'Sofía Contreras',
+    description: 'Acompaña los tratamientos y resuelve tus dudas.',
+    initials: 'SC',
+    photoUrl: null,
+  },
+];
 export const PROCEDURES: Procedure[] = [
   { id: 'p1', name: 'Limpieza', durationMinutes: 30 },
   { id: 'p2', name: 'Calza (resina)', durationMinutes: 45 },
@@ -58,6 +90,7 @@ export function createFakeStore(options: { now?: Date; session?: Session | null;
     appointmentsState.update((list) => list.map((a) => (a.id === changed.id ? changed : a)));
   };
   const dentistsState = signal<Dentist[]>([...DENTISTS]);
+  const assistantsState = signal<Assistant[]>([...ASSISTANTS]);
   const proceduresState = signal<Procedure[]>([...PROCEDURES]);
   const sessionState = signal<Session | null>(options.session === undefined ? ASSISTANT_SESSION : options.session);
 
@@ -74,13 +107,26 @@ export function createFakeStore(options: { now?: Date; session?: Session | null;
     description: 'Acompaña a sus pacientes con tratamientos de ortodoncia y estética dental.',
   };
 
+  let assistantProfile: AssistantProfile = {
+    id: 'a1',
+    firstName: 'Ana',
+    secondName: 'María',
+    firstSurname: 'Rueda',
+    secondSurname: null,
+    fullName: 'Ana María Rueda',
+    photoUrl: 'https://example.test/ana.jpg',
+    description: 'Te recibe en recepción y agenda tu cita.',
+  };
+
   const store = {
     appointmentsState,
     dentistsState,
+    assistantsState,
     proceduresState,
     sessionState,
     appointments: appointmentsState.asReadonly(),
     dentists: dentistsState.asReadonly(),
+    assistants: assistantsState.asReadonly(),
     procedures: proceduresState.asReadonly(),
     session: sessionState.asReadonly(),
     isAuthenticated: computed(() => sessionState() !== null),
@@ -107,6 +153,25 @@ export function createFakeStore(options: { now?: Date; session?: Session | null;
     uploadDentistPhoto: vi.fn(async (): Promise<DentistProfile> => {
       profile = { ...profile, photoUrl: 'https://example.test/perfil.jpg' };
       return profile;
+    }),
+    assistantProfile: vi.fn(async (): Promise<AssistantProfile> => assistantProfile),
+    saveAssistantProfile: vi.fn(async (payload: AssistantProfilePayload): Promise<AssistantProfile> => {
+      assistantProfile = {
+        ...assistantProfile,
+        firstName: payload.firstName,
+        secondName: payload.secondName,
+        firstSurname: payload.firstSurname,
+        secondSurname: payload.secondSurname,
+        fullName: [payload.firstName, payload.secondName, payload.firstSurname, payload.secondSurname]
+          .filter((part): part is string => Boolean(part && part.trim()))
+          .join(' '),
+        description: payload.description,
+      };
+      return assistantProfile;
+    }),
+    uploadAssistantPhoto: vi.fn(async (): Promise<AssistantProfile> => {
+      assistantProfile = { ...assistantProfile, photoUrl: 'https://example.test/perfil-auxiliar.jpg' };
+      return assistantProfile;
     }),
     login: vi.fn(async () => sessionState()),
     logout: vi.fn(),

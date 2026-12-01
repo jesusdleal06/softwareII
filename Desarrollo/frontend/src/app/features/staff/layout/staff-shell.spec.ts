@@ -71,6 +71,7 @@ describe('StaffShell', () => {
       'Procedimientos',
       'Personal',
       'Configuración de la clínica',
+      'Mi perfil',
     ]);
     // Every section carries one, and no two sections share it: the nav stays legible.
     expect(new Set(icons.values()).size).toBe(icons.size);
@@ -85,6 +86,7 @@ describe('StaffShell', () => {
       'Procedimientos',
       'Personal',
       'Configuración de la clínica',
+      'Mi perfil',
     ]);
     expect(new Set(icons.values()).size).toBe(icons.size);
     // The same section shows the same mark at both widths.
@@ -102,6 +104,7 @@ describe('StaffShell', () => {
       'Procedimientos',
       'Personal',
       'Configuración de la clínica',
+      'Mi perfil',
     ]);
     const active = el.querySelector('nav a[aria-current="page"]');
     expect(active?.getAttribute('href')).toBe('/panel/agenda');
@@ -153,10 +156,10 @@ describe('StaffShell', () => {
     for (const label of ['Secciones del panel', 'Secciones del panel (móvil)']) {
       const nav = el.querySelector(`nav[aria-label="${label}"]`) as HTMLElement;
       const links = Array.from(nav.querySelectorAll('a'));
-      expect(links).toHaveLength(5);
+      expect(links).toHaveLength(6);
       // Exactly one decorative mark per entry: the icon never becomes part of the label.
       expect(links.map((link) => link.querySelectorAll('svg[aria-hidden="true"]').length)).toEqual([
-        1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1,
       ]);
       const procedures = links.find((link) => text(link) === 'Procedimientos') as HTMLElement;
       const staff = links.find((link) => text(link) === 'Personal') as HTMLElement;
@@ -185,7 +188,7 @@ describe('StaffShell', () => {
   // (474px in Firefox) and pushed the whole page sideways. jsdom has no layout, so this
   // pins the structural contract that keeps it inside the viewport: the bar may break into
   // rows, every item is sized from its own label and no label is truncated.
-  it('CP-RNF01-02: el menú móvil reparte las cinco secciones sin desbordar a 360 px', async () => {
+  it('CP-RNF01-02: el menú móvil reparte las seis secciones sin desbordar a 360 px', async () => {
     const el = await open(ASSISTANT_SESSION, '/panel/agenda');
     const nav = el.querySelector('nav[aria-label="Secciones del panel (móvil)"]') as HTMLElement;
     expect(nav).not.toBeNull();
@@ -199,6 +202,7 @@ describe('StaffShell', () => {
       'Procedimientos',
       'Personal',
       'Configuración de la clínica',
+      'Mi perfil',
     ]);
     for (const link of links) {
       // `flex: 1 1 0%` breaks on a zero base width and then keeps every item at its

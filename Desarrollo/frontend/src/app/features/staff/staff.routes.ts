@@ -63,7 +63,7 @@ export const STAFF_ROUTES: Routes = [
         path: 'mi-perfil',
         canActivate: [roleGuard],
         data: { [ROUTE_ROLES_KEY]: sectionRoles('mi-perfil') },
-        loadComponent: () => import('./pages/dentist-profile-page').then((m) => m.DentistProfilePage),
+        loadComponent: () => import('./pages/staff-profile-page').then((m) => m.StaffProfilePage),
       },
     ],
   },

@@ -2,6 +2,8 @@ import {
   Appointment,
   AppointmentOrigin,
   AppointmentStatus,
+  Assistant,
+  AssistantProfile,
   Dentist,
   DentistProfile,
   Procedure,
@@ -11,6 +13,8 @@ import {
 import {
   ApiOrigin,
   ApiStatus,
+  AssistantDto,
+  AssistantProfileDto,
   DentistDto,
   DentistProfileDto,
   ManagedAppointmentDto,
@@ -49,6 +53,17 @@ export function mapDentist(dto: DentistDto): Dentist {
   };
 }
 
+/** Public assistant card of «Nuestro equipo» (S5). */
+export function mapAssistant(dto: AssistantDto): Assistant {
+  return {
+    id: String(dto.id),
+    name: dto.name,
+    description: dto.description ?? '',
+    initials: initials(dto.name),
+    photoUrl: dto.photoUrl ?? null,
+  };
+}
+
 export function mapDentistProfile(dto: DentistProfileDto): DentistProfile {
   return {
     id: String(dto.id),
@@ -62,6 +77,21 @@ export function mapDentistProfile(dto: DentistProfileDto): DentistProfile {
     specialty: dto.specialty,
     photoUrl: dto.photoUrl,
     academicTitles: dto.academicTitles ?? [],
+    description: dto.description ?? '',
+  };
+}
+
+export function mapAssistantProfile(dto: AssistantProfileDto): AssistantProfile {
+  return {
+    id: String(dto.id),
+    // Single-token legacy names arrive with a null first name or surname; the profile
+    // form and its previews treat them as text, so they must never reach it as null.
+    firstName: dto.firstName ?? '',
+    secondName: dto.secondName,
+    firstSurname: dto.firstSurname ?? '',
+    secondSurname: dto.secondSurname,
+    fullName: dto.fullName,
+    photoUrl: dto.photoUrl,
     description: dto.description ?? '',
   };
 }

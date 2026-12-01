@@ -15,6 +15,15 @@ const profile = {
   description: 'Odontóloga especialista en ortodoncia.',
 };
 
+// RF11: the assistant profile has no academic titles and its own endpoints.
+const assistantProfile = {
+  firstName: 'Ana',
+  secondName: null,
+  firstSurname: 'Rueda',
+  secondSurname: null,
+  description: 'Te recibe en recepción y agenda tu cita.',
+};
+
 // S8: the auxiliary's settings screen writes the whole editable profile at once.
 const settings = {
   name: 'Centro Odontológico Villadent',
@@ -63,6 +72,13 @@ describe('ClinicApi', () => {
     ['GET', '/api/v1/dentists/me/profile', (a) => a.dentistProfile()],
     ['PUT', '/api/v1/dentists/me/profile', (a) => a.saveDentistProfile(profile)],
     ['PUT', '/api/v1/dentists/me/photo', (a) => a.uploadDentistPhoto(new File(['x'], 'foto.jpg', { type: 'image/jpeg' }))],
+    ['GET', '/api/v1/assistants/me/profile', (a) => a.assistantProfile()],
+    ['PUT', '/api/v1/assistants/me/profile', (a) => a.saveAssistantProfile(assistantProfile)],
+    [
+      'PUT',
+      '/api/v1/assistants/me/photo',
+      (a) => a.uploadAssistantPhoto(new File(['x'], 'foto.jpg', { type: 'image/jpeg' })),
+    ],
     ['GET', '/api/v1/clinic/settings', (a) => a.clinicSettings()],
     ['PUT', '/api/v1/clinic/settings', (a) => a.saveClinicSettings(settings)],
     [
@@ -98,6 +114,7 @@ describe('ClinicApi', () => {
   const publicCalls: [string, string, (a: ClinicApi) => Promise<unknown>][] = [
     ['POST', '/api/v1/auth/login', (a) => a.login('ana@villadent.co', 'secret')],
     ['GET', '/api/v1/public/dentists', (a) => a.dentists()],
+    ['GET', '/api/v1/public/assistants', (a) => a.assistants()],
     ['GET', '/api/v1/public/procedures', (a) => a.procedures()],
     ['GET', '/api/v1/public/availability', (a) => a.availability('1', '1', '2026-10-26')],
     ['POST', '/api/v1/public/appointments', (a) => a.bookPublic(booking)],
@@ -203,6 +220,18 @@ describe('ClinicApi', () => {
   it('uploads the profile photo as multipart with the photo part', async () => {    const file = new File(['x'], 'foto.jpg', { type: 'image/jpeg' });
     const pending = api.uploadDentistPhoto(file);
     const request = http.expectOne('/api/v1/dentists/me/photo');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toBeInstanceOf(FormData);
+    expect((request.request.body as FormData).get('photo')).toBe(file);
+    expect(request.request.headers.get('Authorization')).toBe('Bearer jwt-staff');
+    request.flush({});
+    await pending;
+  });
+
+  it('uploads the assistant photo as multipart with the photo part', async () => {
+    const file = new File(['x'], 'foto.jpg', { type: 'image/jpeg' });
+    const pending = api.uploadAssistantPhoto(file);
+    const request = http.expectOne('/api/v1/assistants/me/photo');
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toBeInstanceOf(FormData);
     expect((request.request.body as FormData).get('photo')).toBe(file);
