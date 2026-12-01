@@ -48,7 +48,7 @@ class AssistantMigrationBackfillIntegrationTest {
         Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas("probe_assistants")
-                .target(MigrationVersion.fromVersion("24"))
+                .target(MigrationVersion.fromVersion("26"))
                 .load()
                 .migrate();
 

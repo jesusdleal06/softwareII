@@ -205,7 +205,7 @@ class AssistantProfileIntegrationTest {
                 CROSS JOIN rf_assistants.roles AS role
                 WHERE role.nombre_rol = 'AUXILIAR'
                 """);
-        config.target(MigrationVersion.fromVersion("24")).load().migrate();
+        config.target(MigrationVersion.fromVersion("26")).load().migrate();
 
         assertThat(db.queryForList("""
                 SELECT concat_ws('|', primer_nombre, segundo_nombre, primer_apellido, segundo_apellido)
