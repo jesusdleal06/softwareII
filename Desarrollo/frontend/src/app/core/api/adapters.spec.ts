@@ -34,4 +34,12 @@ describe('mapDentistProfile', () => {
     expect(profile.description).toBe('Odontóloga especialista en ortodoncia.');
     expect(profile.academicTitles).toEqual(['Ortodoncia']);
   });
+
+  it('maps a single-token legacy name with null first name and surname to empty strings', () => {
+    // "Ana" migrated from a single-token legacy name: the API sends null for both.
+    const profile = mapDentistProfile({ ...MIGRATED, firstName: null, firstSurname: null });
+    expect(profile.firstName).toBe('');
+    expect(profile.firstSurname).toBe('');
+    expect(profile.fullName).toBe('Laura Villamizar');
+  });
 });

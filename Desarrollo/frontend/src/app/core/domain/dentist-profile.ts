@@ -18,10 +18,10 @@ export const ALLOWED_PHOTO_TYPES: readonly string[] = ['image/jpeg', 'image/png'
 /** Client-side rules for the dentist profile form; empty object when valid. */
 export function validateDentistProfile(input: DentistProfileInput): DentistProfileErrors {
   const errors: DentistProfileErrors = {};
-  if (!input.firstName.trim()) {
+  if (!(input.firstName ?? '').trim()) {
     errors.firstName = 'El primer nombre es obligatorio.';
   }
-  if (!input.firstSurname.trim()) {
+  if (!(input.firstSurname ?? '').trim()) {
     errors.firstSurname = 'El primer apellido es obligatorio.';
   }
   if (!input.academicTitles.some((title) => title.trim())) {
@@ -46,7 +46,7 @@ export function validateDentistPhoto(file: File | null): string | null {
 /** Full name with the present parts only, so absent surnames leave no double spaces. */
 export function composeFullName(input: DentistProfileInput): string {
   return [input.firstName, input.secondName, input.firstSurname, input.secondSurname]
-    .map((part) => part.trim())
+    .map((part) => (part ?? '').trim())
     .filter((part) => part.length > 0)
     .join(' ');
 }
