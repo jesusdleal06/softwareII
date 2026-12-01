@@ -64,6 +64,9 @@ services:
       PLATFORM_DB_PASSWORD: dev-platform-password
       # Dev compose only: demo data and demo staff users (see README).
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
+      # Public platform domain used to derive CORS origins. In local development
+      # it must be a loopback domain so `*.localhost` clinic hosts are allowed.
+      APP_PLATFORM_DOMAIN: ${APP_PLATFORM_DOMAIN:-localhost}
     ports:
       # Same port as `./gradlew bootRun` on the host: use one or the other.
       - "8080:8080"
