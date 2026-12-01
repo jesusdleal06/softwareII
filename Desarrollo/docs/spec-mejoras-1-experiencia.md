@@ -3,6 +3,7 @@
 **Alcance:** toda la interfaz del personal y del sitio público. Nada de backend salvo lo que aquí se dice.
 **Origen:** lista de 20 tareas del 29/11/2026, repartida con la spec B (`spec-mejoras-2-identidad-y-datos.md`).
 **Regla de convivencia:** este documento y el B tienen **listas de archivos disjuntas**. Lo único compartido son los contratos de la sección 2, y se cumplen en el orden que ahí se indica.
+**Rutas:** verificadas contra el árbol el 29/11/2026 con `find`. Si alguna no existe donde dice, el contrato es el **comportamiento y el número de línea** citados, no la ruta: detente y repórtalo antes de escribir fuera de la lista.
 
 ---
 
@@ -18,7 +19,7 @@ Desarrollo/frontend/src/app/features/public/components/booking-flow.ts          
 Desarrollo/frontend/src/app/features/public/components/dentist-detail-dialog.ts     (+ .spec)
 Desarrollo/frontend/src/app/features/public/pages/landing-page.ts                   (+ .spec)
 Desarrollo/frontend/src/app/core/clinic/clinic-branding.ts                          (+ .spec)
-Desarrollo/frontend/src/app/styles.css
+Desarrollo/frontend/src/styles.css
 Desarrollo/frontend/e2e/**
 ```
 
@@ -154,3 +155,65 @@ Tú produces el cambio; **B registra la fila de control** para no escribir dos p
 - **12** (E9) — desbordamiento horizontal por vista.
 
 Las tareas **3, 5, 8 y 10** (E3, E7, E6, E5) se cubren con las pruebas de componente que ya existen para cada archivo: no piden caso nuevo en el plan.
+
+---
+
+## 12. Estado al pausar (29/11/2026)
+
+**Rama:** `feat/mejoras-a-experiencia`, sobre `main`. Árbol limpio; lo único sin seguimiento es `Desarrollo/defectos.txt`, que es del equipo.
+
+### Cerradas y confirmadas
+
+| Tarea | Commit | Verificación |
+|---|---|---|
+| A8 — logo en el pie | `394459a` | 13 pruebas del pie + 13 de `markup.spec.ts` |
+| A10 — íconos del menú | `89fd40f` | 12 pruebas, ambas barras |
+| A5 + A15 — procedimiento destacado y solape de horas | `726de96` | 72 pruebas en tres archivos + 4 casos E2E contra la pila |
+| A3 — selector de color | `7143a8a` | 10 pruebas del formulario |
+
+E2E ejecutados contra la pila real: `CP-RF01-01`, `CP-RF01-02`, `CP-RF07-01`, `CP-RF07-02`, todos en verde.
+
+### En curso al pausar
+
+**A2 — pestañas.** Se detuvo el traspaso y sus dos archivos se devolvieron al estado de `7143a8a`, así que no queda trabajo a medias.
+
+**Al retomar, empieza por la prueba, no por el código:** «cambiar de pestaña no pierde lo editado». Es la que decide si el refactor es seguro. Y la segunda condición sigue en pie: un error de validación en una pestaña oculta no puede quedar invisible.
+
+### Pendientes
+
+- **A12** — convertir la auditoría responsive en prueba, extendiendo `CP-RNF01-02` a cada vista.
+- **A11** — auditoría de Procedimientos y Personal con las skills de diseño disponibles y axe, dejando constancia de cuáles se usaron.
+- **Cierre de 6, 18 y 19** — solo registro: tipografía, modal del doctor y responsividad de las tarjetas ya están hechas.
+
+### Bloqueadas por la spec B
+
+- **A1** (subida del logo) espera el endpoint multipart.
+- **A7** (colores corporativos) espera las columnas y su API.
+
+### Huecos de verificación que quedan abiertos
+
+1. **El selector de color no se probó arrastrando en un navegador real**: jsdom normaliza los valores de color. Merece una comprobación manual o un caso E2E.
+2. **La suite E2E completa no se reejecutó** desde el cruce con el PR #31; sí los casos de disponibilidad y agendamiento que estas tareas tocaban.
+
+### Decisiones tomadas que no conviene reabrir sin razón
+
+- El **campo hexadecimal** sigue siendo la fuente de verdad del color, porque la base también valida `#RRGGBB` (A3).
+- El **filtro de solape** vive en `overlapsRange`, exportado, y `availableSlots` lo usa: una sola implementación, no dos (A15).
+- **Íconos**: jeringa para Procedimientos y grupo de personas para Personal, distintos de los cinco existentes (A10).
+- Las **rutas de este documento se verificaron** contra el árbol; si alguna falta, el contrato es el comportamiento y el número de línea. Tres traspasos se detuvieron por rutas mías equivocadas, y fue lo correcto.
+
+---
+
+## 13. Cruce con `main` (29/11/2026)
+
+Se integró `origin/main` (29 commits, PR #35 a #43) en `feat/mejoras-a-experiencia`. Cinco archivos tenían conflicto real; los demás se resolvieron solos. Los dos lados implementaron por su cuenta algunas de las mismas tareas de esta spec, así que cada cruce se resolvió así:
+
+| Área | Quedó | Por qué |
+|---|---|---|
+| Solape de horas (A15, E8) | **Nuestra** (`chosenWindow` + `isStillOffered` sobre `overlapsRange`) | Cubre el caso sin procedimiento elegido, con `SLOT_INTERVAL_MINUTES`, y reusa el dominio ya exportado. `main` lo filtraba en línea con `startsOverlap`. |
+| Selector de color (A3, E3) | **Nuestra** plantilla, sin `pickerColor` | El `linkedSignal` duplicado murió al entrar el `pickColor` de `main`; el color lo pinta `swatchColor()`, que es el que la plantilla usa. Se conservó nuestra prueba de «el selector escribe y limpia el error» y las dos de `main` que cubren el texto inválido. |
+| Logo del pie (A8, E6) | **La de `main`** | Su versión pinta el logo claro y el oscuro con el sustituto neutro cuando la clínica no tiene uno; la nuestra no pintaba nada sin logo. **Se perdió nuestro enlace al inicio del pie**; `main` lo quitó a propósito. `hasLogo` quedó sin uso y se borró. |
+| Íconos del menú (A10) | **Los de `main`** | Ambas ramas dieron ícono a Procedimientos y Personal: `main` eligió estetoscopio y personas; nosotros jeringa y grupo. Los bloques `@case` quedaron duplicados y un `@switch` solo lee el primero, así que se borró el nuestro. La decisión de la sección 12 sobre la jeringa **ya no aplica**. |
+| Recordatorio del paso 2 (E7) | **El de `main`** | Su `#booking-eleccion` muestra procedimiento, duración, odontólogo, fecha y hora en una línea; el nuestro solo odontólogo y procedimiento, y además duplicaba la caja de recordatorio en el paso 2. Se borró el `dl`. |
+
+Antes de dar el cruce por cerrado: `pnpm test --watch=false`, `pnpm build` y `pnpm verify:csp` en `Desarrollo/frontend`.

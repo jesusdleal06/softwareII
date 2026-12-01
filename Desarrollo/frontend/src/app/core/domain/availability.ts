@@ -43,6 +43,21 @@ export interface SlotQuery {
 }
 
 /**
+ * Two half-open windows `[start, end)` and `[otherStart, otherEnd)` of the day, in minutes,
+ * overlap. `availableSlots` uses it to discard starts that hit a busy appointment; the picker
+ * uses the same predicate to hide the starts the chosen hour already occupies (A15), so both
+ * sides decide «these two windows collide» identically.
+ */
+export function overlapsRange(
+  start: number,
+  end: number,
+  otherStart: number,
+  otherEnd: number,
+): boolean {
+  return start < otherEnd && end > otherStart;
+}
+
+/**
  * Start times (`HH:MM`) where the whole procedure fits inside a window of that
  * date's day without overlapping another active appointment of the SAME dentist.
  * Each dentist has an independent agenda. Closed days, past dates and already-started
@@ -72,7 +87,7 @@ export function availableSlots(query: SlotQuery): string[] {
     ) {
       if (isToday && start <= nowMinutes) continue;
       const end = start + durationMinutes;
-      const overlaps = busy.some((a) => start < endOf(a) && end > toMinutes(a.time));
+      const overlaps = busy.some((a) => overlapsRange(start, end, toMinutes(a.time), endOf(a)));
       if (!overlaps) free.push(toHhmm(start));
     }
   }

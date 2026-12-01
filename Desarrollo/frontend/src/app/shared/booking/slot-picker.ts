@@ -12,9 +12,11 @@ import {
   longDayName,
   mondayOf,
   monthName,
+  overlapsRange,
   shortDayName,
-  startsOverlap,
+  SLOT_INTERVAL_MINUTES,
   toDateKey,
+  toMinutes,
   workWeek,
 } from '../../core/domain';
 import { Dentist, Procedure } from '../../core/models';
@@ -187,14 +189,12 @@ const EMPTY_HINT =
               "
             >
               <span class="text-sm font-medium">{{ p.name }}</span>
-              <span class="flex shrink-0 items-center gap-2">
+              <span class="flex items-center gap-3">
                 <span class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
                   <svg lucideClock class="size-4" aria-hidden="true"></svg> {{ p.durationMinutes }} min
                 </span>
-                <!-- The dentist card already answers with a check; the procedure is the other
-                     half of the same choice and answers the same way. -->
                 @if (active) {
-                  <svg lucideCheck class="size-5 shrink-0 text-primary" aria-hidden="true"></svg>
+                  <svg lucideCheck class="size-6 shrink-0 text-primary" aria-hidden="true"></svg>
                 }
               </span>
             </button>
@@ -422,17 +422,30 @@ export class SlotPicker implements OnInit {
 
   protected readonly slots = this.slotsState.asReadonly();
 
+  /** Window of the chosen hour on the day on screen, in minutes; null while none is chosen. */
+  private readonly chosenWindow = computed(() => {
+    const time = this.value().time;
+    if (!time) return null;
+    const duration = this.procedure()?.durationMinutes ?? SLOT_INTERVAL_MINUTES;
+    const start = toMinutes(time);
+    return { start, end: start + duration };
+  });
+
+  /**
+   * Whether the visitor can keep a start: the chosen hour stays on screen, every other start
+   * whose procedure would run into it goes. A 60-minute procedure chosen at 08:00 therefore
+   * stops offering 08:30, which the visitor could never hold (A15). The predicate is the one
+   * the availability domain already uses.
+   */
+  private isStillOffered(slot: string): boolean {
+    const chosen = this.chosenWindow();
+    if (!chosen || slot === this.value().time) return true;
+    const start = toMinutes(slot);
+    return !overlapsRange(start, start + (chosen.end - chosen.start), chosen.start, chosen.end);
+  }
+
   protected readonly slotGroups = computed(() => {
-    const chosen = this.value().time;
-    const duration = this.procedure()?.durationMinutes;
-    // Once an hour is chosen, the starts that would collide with it stop being options
-    // (E8, CP-RF04-06). The chosen hour itself stays so the patient can still see it.
-    const slots =
-      chosen && duration
-        ? this.slots().filter(
-            (slot) => slot === chosen || !startsOverlap(slot, chosen, duration),
-          )
-        : this.slots();
+    const slots = this.slots().filter((slot) => this.isStillOffered(slot));
     return [
       { title: 'Mañana', slots: slots.filter(isMorning) },
       { title: 'Tarde', slots: slots.filter((s) => !isMorning(s)) },

@@ -25,6 +25,8 @@ const MARGIN = 16;
 const TIME_AXIS_REM = 5;
 const SINGLE_LANE_MAX_REM = 30;
 export const SINGLETON_FRAME_CONTENT_WIDTH = `${TIME_AXIS_REM + SINGLE_LANE_MAX_REM}rem`;
+/** The cap of the frame, borders included, so the box never outgrows its column. */
+export const SINGLETON_FRAME_MAX_WIDTH = `calc(${SINGLETON_FRAME_CONTENT_WIDTH} + 2px)`;
 
 /**
  * The block keeps its proportional height, but spends 6px on each side on an invisible
@@ -108,7 +110,6 @@ interface Block {
     -->
     <div
       class="w-full overflow-x-auto rounded-xl border border-border bg-card"
-      [class.box-content]="singletonFrameMaxWidth() !== null"
       [style.max-width]="singletonFrameMaxWidth()"
     >
       @if (closed() && appointments().length === 0) {
@@ -313,10 +314,15 @@ export class DayAgenda {
     this.useTabs() ? this.dentists().filter((d) => d.id === this.mobileDentistId()) : this.dentists(),
   );
 
-  // A content-box cap lets the frame border sit outside the capped tracks.
+  /**
+   * The frame is capped including its two 1px borders: with `border-box` the cap is the
+   * content width of the tracks plus the borders, so the frame never grows past the
+   * column that holds it. A `content-box` cap added the borders on top of the cap and
+   * pushed the page 2px wider than the viewport on a 360px screen.
+   */
   protected readonly singletonFrameMaxWidth = computed(() =>
     this.appointments().length > 0 && this.visibleDentists().length === 1
-      ? SINGLETON_FRAME_CONTENT_WIDTH
+      ? SINGLETON_FRAME_MAX_WIDTH
       : null,
   );
 

@@ -4,6 +4,7 @@ import {
   isPastDate,
   isSlotAvailable,
   isWorkingDay,
+  overlapsRange,
   startsOverlap,
 } from './availability';
 import { makeAppointment } from '../testing/appointment.fixture';
@@ -165,5 +166,19 @@ describe('availability', () => {
     expect(isSlotAvailable({ ...base, time: '08:00' })).toBe(false);
     expect(isSlotAvailable({ ...base, time: '08:30' })).toBe(true);
     expect(isSlotAvailable({ ...base, time: '08:15' })).toBe(false);
+  });
+
+  // The predicate `availableSlots` uses to discard busy starts, now shared with the picker
+  // so both sides decide «these two windows collide» the same way.
+  it('reports two half-open [start, end) windows that collide', () => {
+    // 08:00-08:30 and 08:30-09:00 touch but do not overlap.
+    expect(overlapsRange(480, 510, 510, 540)).toBe(false);
+    expect(overlapsRange(510, 540, 480, 510)).toBe(false);
+    // One shared minute is a collision, in both directions.
+    expect(overlapsRange(480, 540, 510, 570)).toBe(true);
+    expect(overlapsRange(510, 570, 480, 540)).toBe(true);
+    // Identical and fully contained windows collide too.
+    expect(overlapsRange(480, 540, 480, 540)).toBe(true);
+    expect(overlapsRange(480, 570, 500, 520)).toBe(true);
   });
 });

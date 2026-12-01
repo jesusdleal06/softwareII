@@ -6,6 +6,7 @@ import {
   ClinicSettingsForm,
   ClinicSettingsFormValue,
   clinicSettingsToForm,
+  validateClinicSettings,
   formToClinicSettingsPayload,
 } from './clinic-settings-form';
 
@@ -75,6 +76,11 @@ describe('ClinicSettingsForm', () => {
 
   function field(fixture: ReturnType<typeof render>, id: string): HTMLInputElement {
     return (fixture.nativeElement as HTMLElement).querySelector(`#${id}`) as HTMLInputElement;
+  }
+
+  /** Interactive colour picker that sits next to the hexadecimal field of the brand. */
+  function picker(fixture: ReturnType<typeof render>): HTMLInputElement {
+    return field(fixture, 'config-color-primario-selector');
   }
 
   it('shows the identity, contact, hours, reminders, brand and privacy of the clinic', () => {
@@ -240,6 +246,28 @@ describe('ClinicSettingsForm', () => {
     clickTab(el, 'Identidad');
     fixture.detectChanges();
     expect(field(fixture, 'config-nombre').getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('writes the colour chosen in the picker into the hexadecimal field', () => {
+    const fixture = render(clinicSettingsToForm(SETTINGS), {
+      primaryColor: 'El color primario debe tener el formato #RRGGBB.',
+    });
+    const emitted: ClinicSettingsFormValue[] = [];
+    fixture.componentInstance.valueChange.subscribe((value) => emitted.push(value));
+
+    typeInto(picker(fixture), '#ff8800');
+
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0].primaryColor).toBe('#ff8800');
+
+    // The page feeds the emitted value back and validates it again.
+    fixture.componentRef.setInput('value', emitted[0]);
+    fixture.componentRef.setInput('errors', validateClinicSettings(emitted[0]));
+    fixture.detectChanges();
+
+    expect(field(fixture, 'config-color-primario').value).toBe('#ff8800');
+    expect(fixture.nativeElement.querySelector('#config-color-primario-error')).toBeNull();
+    expect(field(fixture, 'config-color-primario').getAttribute('aria-invalid')).toBe('false');
   });
 
   it('marks a closed day and reports it in Spanish', () => {

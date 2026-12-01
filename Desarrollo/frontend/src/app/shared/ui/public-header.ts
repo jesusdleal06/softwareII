@@ -42,6 +42,7 @@ export class PublicHeader {}
 
 @Component({
   selector: 'footer[appPublicFooter]',
+  imports: [],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // The same card band as the header, so canvas, content and footer read as one page.
   host: { class: 'mt-auto border-t border-border bg-card' },
