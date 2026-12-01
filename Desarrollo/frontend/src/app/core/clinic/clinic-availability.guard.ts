@@ -18,12 +18,20 @@ export const CLINIC_NOT_FOUND_PATH = 'clinica-no-encontrada';
  * the platform host (`platform`) is not a clinic site at all: its panel and its login are
  * the screens to reach there (S8).
  */
-export const clinicAvailabilityGuard: CanActivateChildFn = (child: ActivatedRouteSnapshot) => {
-  if (inject(ClinicConfigService).status() !== 'notFound') {
-    return true;
+export const clinicAvailabilityGuard: CanActivateChildFn = (child: ActivatedRouteSnapshot, target) => {
+  const clinic = inject(ClinicConfigService);
+  const router = inject(Router);
+  const check = () => clinic.status() !== 'notFound' || child.routeConfig?.path === CLINIC_NOT_FOUND_PATH
+    || router.createUrlTree([CLINIC_NOT_FOUND_PATH]);
+
+  // Bootstrap handles direct visits. On client navigation, switch context before
+  // checking availability so a booking page sees its schedule and the landing stays neutral.
+  if (router.navigated) {
+    const path = target.url.split(/[?#]/, 1)[0];
+    const previous = router.url.split(/[?#]/, 1)[0];
+    if ((path === '/') !== (previous === '/') && clinic.slug() === null && clinic.status() !== 'platform') {
+      return clinic.load(path).then(check);
+    }
   }
-  if (child.routeConfig?.path === CLINIC_NOT_FOUND_PATH) {
-    return true;
-  }
-  return inject(Router).createUrlTree([CLINIC_NOT_FOUND_PATH]);
+  return check();
 };

@@ -35,10 +35,8 @@ interface LandingSection {
         <a
           href="#inicio"
           class="inline-flex items-center gap-2.5 text-lg font-semibold whitespace-nowrap"
-          aria-label="AgendaPro, inicio"
         >
           <span
-            aria-hidden="true"
             class="grid size-[26px] place-items-center rounded-[7px] border-[1.5px] border-foreground text-[10px] tracking-[-0.04em]"
             >AP</span
           >
