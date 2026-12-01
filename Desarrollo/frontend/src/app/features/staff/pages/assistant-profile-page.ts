@@ -524,7 +524,11 @@ export class AssistantProfilePage implements OnInit {
     this.submitError.set(null);
     try {
       const profile = await this.store.uploadAssistantPhoto(file);
-      this.applyProfile(profile);
+      // Only the photo changed: the fields she is still editing survive the upload, so
+      // saving right after it does not drop what she just wrote.
+      this.photoUrl.set(profile.photoUrl);
+      this.photoPreview.set(null);
+      this.chosenPhoto.set(null);
       this.notice.set('Actualizaste tu foto de perfil.');
     } catch (caught) {
       this.photoPreview.set(null);

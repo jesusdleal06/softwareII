@@ -148,6 +148,27 @@ describe('AssistantProfilePage', () => {
     expect(el.querySelector('img')?.getAttribute('src')).toBe(PROFILE.photoUrl);
   });
 
+  it('CP-RF11-13: uploading the photo keeps the fields she is still editing', async () => {
+    store.uploadAssistantPhoto.mockResolvedValue({
+      ...PROFILE,
+      photoUrl: 'https://example.test/nueva.jpg',
+    });
+    const el = await render();
+    setValue(el, 'perfil-primer-apellido', 'Muelitas');
+    setValue(el, 'perfil-descripcion', 'Auxiliar de Doctor Muelitas.');
+    choosePhoto(el, photo('image/jpeg', 1024));
+    (Array.from(el.querySelectorAll('button')).find((b) => text(b) === 'Subir foto') as HTMLButtonElement).click();
+    await settle();
+    fixture.detectChanges();
+
+    expect(field(el, 'perfil-primer-apellido').value).toBe('Muelitas');
+    expect((el.querySelector('#perfil-descripcion') as HTMLTextAreaElement).value).toBe(
+      'Auxiliar de Doctor Muelitas.',
+    );
+    expect(el.querySelector('img')?.getAttribute('src')).toBe('https://example.test/nueva.jpg');
+    expect(text(el)).toContain('Actualizaste tu foto de perfil.');
+  });
+
   it('shows a server 400 message under its field', async () => {
     store.saveAssistantProfile.mockRejectedValue(
       new ApiError(400, null, 'La descripción no puede superar 500 caracteres.'),
