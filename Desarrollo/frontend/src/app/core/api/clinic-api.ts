@@ -189,6 +189,21 @@ export class ClinicApi {
     return this.request(this.http.get<AvailabilityDto>('/api/v1/public/availability', { params }));
   }
 
+  /**
+   * Same free slots as the public read, for the staff screens. It is its own endpoint
+   * because the public one carries a brake per client IP that the clinic's staff shares
+   * with its patients; the staff read needs the session and is not counted there.
+   */
+  async staffAvailability(dentistId: string, procedureId: string, date: string): Promise<AvailabilityDto> {
+    const params = new HttpParams()
+      .set('dentistId', dentistId)
+      .set('procedureId', procedureId)
+      .set('date', date);
+    return this.request(
+      this.http.get<AvailabilityDto>('/api/v1/appointments/availability', { params, headers: this.auth() }),
+    );
+  }
+
   /** Sends a WhatsApp code to the phone; the backend answers 202 with an empty body. */
   async requestPhoneCode(phone: string): Promise<void> {
     return this.request(this.http.post<void>('/api/v1/public/phone-verifications', { phone }));

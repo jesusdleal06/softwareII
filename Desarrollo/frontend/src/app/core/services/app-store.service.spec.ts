@@ -106,6 +106,7 @@ function createApi() {
     staffDentists: vi.fn(() => Promise.resolve([staffDentist, { ...staffDentist, id: 2, name: 'Dr. Andrés Peña', userId: null }])),
     procedures: vi.fn(() => Promise.resolve([procedure])),
     availability: vi.fn(() => Promise.resolve({ dentistId: 1, procedureId: 1, date: THURSDAY, slots: ['10:00', '10:30'] })),
+    staffAvailability: vi.fn(() => Promise.resolve({ dentistId: 1, procedureId: 1, date: THURSDAY, slots: ['10:00', '10:30'] })),
     agenda: vi.fn(() => Promise.resolve([staffAppointment])),
     bookPublic: vi.fn(() => Promise.resolve(publicAppointment)),
     bookStaff: vi.fn(() => Promise.resolve(staffAppointment)),
@@ -291,6 +292,13 @@ describe('AppStore', () => {
     const { store, api } = setup();
     await expect(store.availability('1', '1', THURSDAY)).resolves.toEqual(['10:00', '10:30']);
     expect(api.availability).toHaveBeenCalledWith('1', '1', THURSDAY);
+  });
+
+  it('asks the authenticated read for the staff availability', async () => {
+    const { store, api } = setup();
+    await expect(store.availability('1', '1', THURSDAY, true)).resolves.toEqual(['10:00', '10:30']);
+    expect(api.staffAvailability).toHaveBeenCalledWith('1', '1', THURSDAY);
+    expect(api.availability).not.toHaveBeenCalled();
   });
 
   it('loads the agenda and upserts staff mutations', async () => {

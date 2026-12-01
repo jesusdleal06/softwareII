@@ -4,7 +4,6 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.Ge
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAvailabilityUseCase.AvailabilityQuery;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAvailabilityUseCase.AvailabilityResult;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -14,8 +13,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/public/availability")
 public class PublicAvailabilityController {
-
-    private static final DateTimeFormatter SLOT_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final GetAvailabilityUseCase getAvailabilityUseCase;
 
@@ -30,10 +27,6 @@ public class PublicAvailabilityController {
             @RequestParam Long procedureId) {
         AvailabilityResult result = getAvailabilityUseCase.get(
                 new AvailabilityQuery(dentistId, date, procedureId));
-        return new AvailabilityResponse(
-                result.dentistId(),
-                result.date(),
-                result.procedureId(),
-                result.slots().stream().map(SLOT_FORMAT::format).toList());
+        return AvailabilityResponse.of(result);
     }
 }

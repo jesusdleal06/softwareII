@@ -331,6 +331,8 @@ export class SlotPicker implements OnInit {
   readonly fixedProcedure = input(false);
   /** Compact selects instead of cards (staff panel). */
   readonly compact = input(false);
+  /** Staff screens read the authenticated availability, not the throttled public one. */
+  readonly staff = input(false);
   readonly valueChange = output<SlotSelection>();
 
   protected readonly cn = cn;
@@ -477,7 +479,7 @@ export class SlotPicker implements OnInit {
       this.slotsError.set(false);
       this.slotsState.set([]);
       this.store
-        .availability(dentistId, procedureId, date)
+        .availability(dentistId, procedureId, date, this.staff())
         .then((slots) => {
           if (seq !== this.requestSeq) return;
           this.slotsState.set(slots);
