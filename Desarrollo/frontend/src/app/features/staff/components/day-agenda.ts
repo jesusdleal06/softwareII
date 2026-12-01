@@ -20,6 +20,12 @@ const DAY_START_FALLBACK = 8 * 60; // 8:00
 const DAY_END_FALLBACK = 18 * 60; // 18:00
 /** 30 min = 72px: enough for name + procedure without clipping. */
 const PX_PER_MINUTE = 2.4;
+/**
+ * The lunch break is one compact row instead of two hours of empty axis: the vertical
+ * scale skips the hours between the two windows and states them in that row, which is
+ * what makes the morning and the afternoon meet without a hole in the agenda.
+ */
+const BREAK_ROW_HEIGHT = 40;
 /** Room so the first and last hour labels are not clipped. */
 const MARGIN = 16;
 const TIME_AXIS_REM = 5;
@@ -40,8 +46,24 @@ const BLOCK_BASE =
   "absolute inset-x-1.5 rounded-md border text-left leading-tight outline-none transition-colors hover:brightness-95 active:brightness-90 after:absolute after:inset-x-0 after:-top-1.5 after:-bottom-1.5 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
 const BLOCK_CONTENT = 'absolute inset-0 flex flex-col gap-0.5 overflow-hidden px-2 sm:px-2.5';
 
-function positionFor(minutes: number, axisStart: number): number {
-  return (minutes - axisStart) * PX_PER_MINUTE + MARGIN;
+/** The hours a break removes from the scale: the clinic is closed between them. */
+interface LunchSpan {
+  start: number;
+  end: number;
+}
+
+/**
+ * Pixels the compressed break row takes out of the scale above this minute. Minutes
+ * before the break keep their proportional position, so the morning is untouched; the
+ * afternoon shifts up by the hours the break no longer occupies, minus its own row.
+ */
+function breakShrink(minutes: number, lunch: LunchSpan | null): number {
+  if (!lunch || minutes < lunch.end) return 0;
+  return (lunch.end - lunch.start) * PX_PER_MINUTE - BREAK_ROW_HEIGHT;
+}
+
+function positionFor(minutes: number, axisStart: number, lunch: LunchSpan | null): number {
+  return (minutes - axisStart) * PX_PER_MINUTE + MARGIN - breakShrink(minutes, lunch);
 }
 
 interface Block {
@@ -140,7 +162,7 @@ interface Block {
             La clínica no abre los {{ closedDayName() }}: solo se muestran las citas ya agendadas.
           </p>
         }
-        <div class="grid" [style.grid-template-columns]="gridColumns()">
+        <div class="relative grid" [style.grid-template-columns]="gridColumns()">
         <!-- Headers -->
         <div class="border-b border-border bg-card" aria-hidden="true"></div>
         @for (d of visibleDentists(); track d.id) {
@@ -188,16 +210,6 @@ interface Block {
                 aria-hidden="true"
               ></div>
             }
-            @if (lunchBreak(); as band) {
-              <div
-                class="absolute inset-x-0 flex items-center justify-center bg-muted/60"
-                [style.top.px]="top(band.start)"
-                [style.height.px]="band.height"
-                aria-hidden="true"
-              >
-                <span class="rounded-sm bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground">Descanso</span>
-              </div>
-            }
             @if (nowMinutes(); as minutes) {
               <div class="absolute inset-x-0 z-10 flex items-center" [style.top.px]="top(minutes)" aria-hidden="true">
                 <span class="-ml-1.5 size-3 rounded-full bg-destructive"></span>
@@ -239,6 +251,21 @@ interface Block {
             }
           </div>
         }
+        @if (lunchBreak(); as band) {
+          <!-- One row for the whole agenda: the lanes and the axis skip the hours the
+               clinic closes, and this row states them instead of two hours of empty grid. -->
+          <div
+            data-testid="descanso"
+            class="absolute inset-x-0 z-10 flex items-center gap-2 border-y border-border bg-muted"
+            [style.top.px]="band.top"
+            [style.height.px]="band.height"
+            [style.padding-left.rem]="axisRem + 0.75"
+            aria-hidden="true"
+          >
+            <span class="text-xs font-semibold text-foreground">Descanso</span>
+            <span class="text-xs tabular-nums text-muted-foreground">{{ band.range }}</span>
+          </div>
+        }
         </div>
       }
     </div>
@@ -256,6 +283,8 @@ export class DayAgenda {
   readonly selected = output<Appointment>();
 
   protected readonly cn = cn;
+  /** Width of the hour axis, so the break row's text lines up with the lanes. */
+  protected readonly axisRem = TIME_AXIS_REM;
   protected readonly formatTimeFromMinutes = formatTimeFromMinutes;
   private readonly clinicConfig = inject(ClinicConfigService);
 
@@ -277,25 +306,39 @@ export class DayAgenda {
    */
   private readonly axisStart = computed(() => this.windows()[0]?.start ?? DAY_START_FALLBACK);
   private readonly axisEnd = computed(() => this.windows().at(-1)?.end ?? DAY_END_FALLBACK);
-  protected readonly axisHeight = computed(
-    () => (this.axisEnd() - this.axisStart()) * PX_PER_MINUTE + MARGIN * 2,
-  );
-  protected readonly hours = computed(() =>
-    Array.from(
+  protected readonly axisHeight = computed(() => {
+    const span = (this.axisEnd() - this.axisStart()) * PX_PER_MINUTE;
+    const band = this.lunchBreak();
+    const skipped = band ? (band.end - band.start) * PX_PER_MINUTE - BREAK_ROW_HEIGHT : 0;
+    return span - skipped + MARGIN * 2;
+  });
+  protected readonly hours = computed(() => {
+    const band = this.lunchBreak();
+    return Array.from(
       { length: (this.axisEnd() - this.axisStart()) / 60 + 1 },
       (_, i) => this.axisStart() + i * 60,
-    ),
-  );
+    ).filter((h) => !band || h < band.start || h >= band.end);
+  });
   protected readonly halfHours = computed(() => this.hours().slice(0, -1));
 
-  /** The lunch band exists only between two windows; Sunday's single window has none. */
+  /**
+   * The lunch break, as the one row that replaces the two hours between the two windows.
+   * A day with a single window (Sunday) has no break at all.
+   */
   protected readonly lunchBreak = computed(() => {
     const [morning, afternoon] = this.windows();
-    return afternoon ? { start: morning.end, height: (afternoon.start - morning.end) * PX_PER_MINUTE } : null;
+    if (!afternoon) return null;
+    return {
+      start: morning.end,
+      end: afternoon.start,
+      top: positionFor(morning.end, this.axisStart(), null),
+      height: BREAK_ROW_HEIGHT,
+      range: `${formatTimeFromMinutes(morning.end)} a ${formatTimeFromMinutes(afternoon.start)}`,
+    };
   });
 
   protected top(minutes: number): number {
-    return positionFor(minutes, this.axisStart());
+    return positionFor(minutes, this.axisStart(), this.lunchBreak());
   }
 
   /** Narrow screens cannot fit several columns: one dentist at a time with tabs. */
@@ -337,22 +380,26 @@ export class DayAgenda {
   protected readonly nowMinutes = computed(() => {
     const now = this.now();
     const minutes = now.getHours() * 60 + now.getMinutes();
+    const band = this.lunchBreak();
+    // No working time to point at while the clinic is closed for the break.
+    if (band && minutes >= band.start && minutes < band.end) return null;
     return this.dateKey() === toDateKey(now) && minutes >= this.axisStart() && minutes <= this.axisEnd()
       ? minutes
       : null;
   });
 
-  protected readonly columns = computed(() =>
-    this.visibleDentists().map((dentist) => ({
+  protected readonly columns = computed(() => {
+    const lunch = this.lunchBreak();
+    return this.visibleDentists().map((dentist) => ({
       dentist,
       blocks: this.appointments()
         .filter((a) => a.dentistId === dentist.id)
-        .map((a) => toBlock(a, this.axisStart())),
-    })),
-  );
+        .map((a) => toBlock(a, this.axisStart(), lunch)),
+    }));
+  });
 }
 
-function toBlock(appointment: Appointment, axisStart: number): Block {
+function toBlock(appointment: Appointment, axisStart: number, lunch: LunchSpan | null): Block {
   const start = toMinutes(appointment.time);
   const end = endOf(appointment);
   const procedureName = appointment.procedureName;
@@ -368,7 +415,7 @@ function toBlock(appointment: Appointment, axisStart: number): Block {
     statusLabel,
     range: `${formatTime(appointment.time)}-${formatTimeFromMinutes(end)}`,
     phone: formatPhone(appointment.patientPhone),
-    top: positionFor(start, axisStart),
+    top: positionFor(start, axisStart, lunch),
     height,
     compact,
     tall: height >= 100,

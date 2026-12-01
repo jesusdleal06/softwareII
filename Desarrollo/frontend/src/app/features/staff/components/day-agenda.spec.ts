@@ -49,7 +49,8 @@ const APPOINTMENTS: Appointment[] = [
     time: '08:30',
     patientName: 'Gloria Mantilla',
   }),
-  // 14:00 Exodoncia (60 min) → top (360 × 2.4) + 18 = 882px, height 144 − 4 = 140px.
+  // 14:00 Exodoncia (60 min): the break is one 40px row instead of 2 h × 2.4,
+  // so top (360 × 2.4) + 16 − 248 + 2 = 634px, height 144 − 4 = 140px.
   makeAppointment({
     id: 'a2',
     dentistId: 'd1',
@@ -152,11 +153,41 @@ describe('DayAgenda', () => {
     expect((el.querySelector('.grid') as HTMLElement).style.gridTemplateColumns).toBe(
       '5rem repeat(3, minmax(0, 1fr))',
     );
-    expect((cols[0] as HTMLElement).style.height).toBe('1472px');
+    // 08:00-18:00 with the two hours of break compressed into a single 40px row:
+    // 480 × 2.4 − 248 + 2 × 16 = 1224px.
+    expect((cols[0] as HTMLElement).style.height).toBe('1224px');
     expect(text(el)).toContain('8:00 AM');
     expect(text(el)).toContain('6:00 PM');
-    expect(text(cols[0])).toContain('Descanso');
+    expect(el.querySelector('[data-testid="descanso"]')).not.toBeNull();
     expect(frame().style.maxWidth).toBe('');
+  });
+
+  it('collapses the lunch break into one compact row with its range', () => {
+    render();
+    const row = el.querySelector('[data-testid="descanso"]') as HTMLElement;
+    // 12:00 is 240 min after the axis start: (240 × 2.4) + 16.
+    expect(row.style.top).toBe('592px');
+    // Two hours of break spend one row of 40px, not the 288px they take on the axis.
+    expect(row.style.height).toBe('40px');
+    expect(text(row)).toContain('Descanso');
+    expect(text(row)).toContain('12:00 PM a 2:00 PM');
+    // One row for the whole agenda, never one badge per dentist.
+    expect(el.querySelectorAll('[data-testid="descanso"]')).toHaveLength(1);
+    for (const column of Array.from(columns())) {
+      expect(text(column)).not.toContain('Descanso');
+    }
+    // The hours the break covers are stated by the row, not repeated on the axis.
+    expect(axisLabels()).toEqual([
+      '8:00 AM',
+      '9:00 AM',
+      '10:00 AM',
+      '11:00 AM',
+      '2:00 PM',
+      '3:00 PM',
+      '4:00 PM',
+      '5:00 PM',
+      '6:00 PM',
+    ]);
   });
 
   it('positions and sizes each block by start time and duration', () => {
@@ -165,7 +196,7 @@ describe('DayAgenda', () => {
     expect(morning.style.top).toBe('90px');
     expect(morning.style.height).toBe('68px');
     const afternoon = block('Rosa Jaimes');
-    expect(afternoon.style.top).toBe('882px');
+    expect(afternoon.style.top).toBe('634px');
     expect(afternoon.style.height).toBe('140px');
     expect(text(afternoon)).toContain('Exodoncia · 2:00 PM-3:00 PM');
     // Blocks of 100px or more also show the phone.
@@ -324,6 +355,9 @@ describe('DayAgenda', () => {
     const line = el.querySelector('.bg-destructive.h-0\\.5')?.parentElement as HTMLElement;
     // 09:10 → (70 × 2.4) + 16 = 184px.
     expect(line.style.top).toBe('184px');
+    // Inside the break there is no working time to point at.
+    render(new Date(2026, 9, 14, 13, 0));
+    expect(el.querySelector('.bg-destructive.h-0\\.5')).toBeNull();
     render(new Date(2026, 9, 15, 9, 10));
     expect(el.querySelector('.bg-destructive.h-0\\.5')).toBeNull();
   });
