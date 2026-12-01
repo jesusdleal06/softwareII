@@ -12,6 +12,7 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.Platfor
 import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
+import java.time.Clock;
 import java.util.Set;
 
 /**
@@ -35,10 +36,13 @@ public class ProvisionClinicService implements ProvisionClinicUseCase {
 
     private final PlatformClinicRepository clinics;
     private final PasswordHasher passwordHasher;
+    private final Clock clock;
 
-    public ProvisionClinicService(PlatformClinicRepository clinics, PasswordHasher passwordHasher) {
+    public ProvisionClinicService(
+            PlatformClinicRepository clinics, PasswordHasher passwordHasher, Clock clock) {
         this.clinics = clinics;
         this.passwordHasher = passwordHasher;
+        this.clock = clock;
     }
 
     @Override
@@ -51,11 +55,16 @@ public class ProvisionClinicService implements ProvisionClinicUseCase {
         if (clinics.existsBySlug(slug.value())) {
             throw new ClinicSlugTakenException();
         }
-        User assistant = User.create(
+        // Exempt from the email verification rule (T4): the clinic is created before any
+        // mailbox exists, so its first auxiliary is born verified with the moment stated
+        // here instead of a condition hidden in the creation flow.
+        User assistant = User.createVerified(
                 command.assistantName(),
                 requireEmail(command.assistantEmail()),
                 passwordHasher.hash(requirePassword(command.assistantPassword())),
-                Role.AUXILIAR);
+                Role.AUXILIAR,
+                null,
+                clock.instant());
         Clinic created = clinics.provision(new PlatformClinicRepository.NewClinic(
                 slug.value(),
                 requireText(command.name(), "El nombre de la clínica es obligatorio.", 150),

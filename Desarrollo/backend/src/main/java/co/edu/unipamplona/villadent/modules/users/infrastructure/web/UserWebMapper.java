@@ -5,6 +5,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseC
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase.LoginResult;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.RegisterUserUseCase.RegisterUserCommand;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.UserSummary;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.VerifyEmailUseCase.VerifiedEmail;
 import co.edu.unipamplona.villadent.shared.config.CentralMapperConfig;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -23,6 +24,9 @@ public interface UserWebMapper {
     LoginResponse toLoginResponse(LoginResult result);
 
     UserResponse toUserResponse(UserSummary summary);
+
+    @Mapping(target = "verified", constant = "true")
+    VerifyEmailResponse toVerifyEmailResponse(VerifiedEmail result);
 
     @Mapping(target = "id", expression = "java(user.id())")
     @Mapping(target = "name", expression = "java(user.name())")

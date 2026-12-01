@@ -37,6 +37,10 @@ public class UserJpaEntity {
     @Column(name = "activo", nullable = false)
     private boolean active;
 
+    /** Null while the account must still confirm its address. */
+    @Column(name = "correo_verificado_en")
+    private Instant emailVerifiedAt;
+
     @CreationTimestamp
     @Column(name = "creado_en", nullable = false, updatable = false)
     private Instant createdAt;
@@ -91,6 +95,14 @@ public class UserJpaEntity {
 
     public boolean isActive() {
         return active;
+    }
+
+    public Instant getEmailVerifiedAt() {
+        return emailVerifiedAt;
+    }
+
+    public void setEmailVerifiedAt(Instant emailVerifiedAt) {
+        this.emailVerifiedAt = emailVerifiedAt;
     }
 
     public Long getClinicId() {

@@ -22,7 +22,8 @@ import org.springframework.stereotype.Repository;
 public class PlatformUserJdbcAdapter {
 
     private static final String SELECT_PLATFORM_USERS = """
-            select u.id_usuario, u.nombre, u.correo, u.password_hash, u.activo, r.nombre_rol
+            select u.id_usuario, u.nombre, u.correo, u.password_hash, u.activo, r.nombre_rol,
+                   u.correo_verificado_en
               from usuarios u
               join roles r on r.id_rol = u.id_rol
              where u.id_clinica is null
@@ -38,8 +39,9 @@ public class PlatformUserJdbcAdapter {
             """;
 
     private static final String INSERT = """
-            insert into usuarios (nombre, correo, password_hash, id_rol, activo, id_clinica)
-            values (?, ?, ?, (select id_rol from roles where nombre_rol = ?), ?, null)
+            insert into usuarios (nombre, correo, password_hash, id_rol, activo, id_clinica,
+                                  correo_verificado_en)
+            values (?, ?, ?, (select id_rol from roles where nombre_rol = ?), ?, null, ?)
             returning id_usuario
             """;
 
@@ -50,6 +52,7 @@ public class PlatformUserJdbcAdapter {
                    password_hash = ?,
                    id_rol = (select id_rol from roles where nombre_rol = ?),
                    activo = ?,
+                   correo_verificado_en = ?,
                    actualizado_en = now()
              where id_usuario = ?
                and id_clinica is null
@@ -65,7 +68,8 @@ public class PlatformUserJdbcAdapter {
         List<User> matches = platformJdbc.query(
                 SELECT_PLATFORM_USERS + " and lower(u.correo) = lower(?)",
                 (row, rowNumber) -> toDomain(row.getLong(1), row.getString(2), row.getString(3),
-                        row.getString(4), row.getBoolean(5), row.getString(6)),
+                        row.getString(4), row.getBoolean(5), row.getString(6),
+                        row.getTimestamp(7) == null ? null : row.getTimestamp(7).toInstant()),
                 email);
         return matches.stream().findFirst();
     }
@@ -74,7 +78,8 @@ public class PlatformUserJdbcAdapter {
         List<User> matches = platformJdbc.query(
                 SELECT_PLATFORM_USERS + " and u.id_usuario = ?",
                 (row, rowNumber) -> toDomain(row.getLong(1), row.getString(2), row.getString(3),
-                        row.getString(4), row.getBoolean(5), row.getString(6)),
+                        row.getString(4), row.getBoolean(5), row.getString(6),
+                        row.getTimestamp(7) == null ? null : row.getTimestamp(7).toInstant()),
                 id);
         return matches.stream().findFirst();
     }
@@ -87,15 +92,25 @@ public class PlatformUserJdbcAdapter {
     public User save(User user) {
         if (user.id() == null) {
             Long id = platformJdbc.queryForObject(INSERT, Long.class,
-                    user.name(), user.email(), user.passwordHash(), user.role().name(), user.isActive());
-            return new User(id, user.name(), user.email(), user.passwordHash(), user.role(), user.isActive(), null);
+                    user.name(), user.email(), user.passwordHash(), user.role().name(), user.isActive(),
+                    timestamp(user.emailVerifiedAt()));
+            return new User(id, user.name(), user.email(), user.passwordHash(), user.role(), user.isActive(),
+                    null, user.emailVerifiedAt());
         }
         platformJdbc.update(UPDATE,
-                user.name(), user.email(), user.passwordHash(), user.role().name(), user.isActive(), user.id());
-        return new User(user.id(), user.name(), user.email(), user.passwordHash(), user.role(), user.isActive(), null);
+                user.name(), user.email(), user.passwordHash(), user.role().name(), user.isActive(),
+                timestamp(user.emailVerifiedAt()), user.id());
+        return new User(user.id(), user.name(), user.email(), user.passwordHash(), user.role(), user.isActive(),
+                null, user.emailVerifiedAt());
     }
 
-    private static User toDomain(long id, String name, String email, String passwordHash, boolean active, String role) {
-        return new User(id, name, email, passwordHash, Role.valueOf(role), active, null);
+    private static java.sql.Timestamp timestamp(java.time.Instant instant) {
+        return instant == null ? null : java.sql.Timestamp.from(instant);
+    }
+
+    private static User toDomain(
+            long id, String name, String email, String passwordHash, boolean active, String role,
+            java.time.Instant emailVerifiedAt) {
+        return new User(id, name, email, passwordHash, Role.valueOf(role), active, null, emailVerifiedAt);
     }
 }

@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.users.application;
 
+import co.edu.unipamplona.villadent.modules.users.domain.error.EmailNotVerifiedException;
 import co.edu.unipamplona.villadent.modules.users.domain.error.InvalidCredentialsException;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase;
@@ -50,6 +51,12 @@ public class LoginService implements LoginUseCase {
                 .orElseThrow(InvalidCredentialsException::new);
         if (!passwordHasher.matches(command.password(), user.passwordHash())) {
             throw new InvalidCredentialsException();
+        }
+        // Only the state of the account is read here, never the mailbox of the clinic:
+        // the account is born verified when its clinic cannot deliver a link, so there is
+        // no second path that could lock somebody out.
+        if (!user.isEmailVerified()) {
+            throw new EmailNotVerifiedException();
         }
         IssuedToken token = tokenGenerator.issue(user);
         return new LoginResult(token.token(), token.expiresInSeconds(), user);

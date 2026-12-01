@@ -2,22 +2,39 @@ package co.edu.unipamplona.villadent.modules.users.application;
 
 import co.edu.unipamplona.villadent.modules.users.domain.error.EmailAlreadyExistsException;
 import co.edu.unipamplona.villadent.modules.users.domain.error.PlatformRoleNotAssignableException;
+import co.edu.unipamplona.villadent.modules.users.domain.model.EmailVerificationPolicy;
 import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.RegisterUserUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SendEmailVerificationUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.UserSummary;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
+import java.time.Instant;
+import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Creates a staff account. It is the single place where the email verification rule is
+ * applied: the {@link EmailVerificationPolicy} decides, the factory states the answer, and
+ * a pending account gets its confirmation link.
+ */
 public class RegisterUserService implements RegisterUserUseCase {
 
     private final UserRepository users;
     private final PasswordHasher passwordHasher;
+    private final EmailVerificationPolicy verificationPolicy;
+    private final SendEmailVerificationUseCase verificationLink;
 
-    public RegisterUserService(UserRepository users, PasswordHasher passwordHasher) {
+    public RegisterUserService(
+            UserRepository users,
+            PasswordHasher passwordHasher,
+            EmailVerificationPolicy verificationPolicy,
+            SendEmailVerificationUseCase verificationLink) {
         this.users = users;
         this.passwordHasher = passwordHasher;
+        this.verificationPolicy = verificationPolicy;
+        this.verificationLink = verificationLink;
     }
 
     @Override
@@ -33,12 +50,18 @@ public class RegisterUserService implements RegisterUserUseCase {
         if (users.existsByClinicAndEmail(email)) {
             throw new EmailAlreadyExistsException();
         }
-        User user = User.create(
-                command.name(),
-                email,
-                passwordHasher.hash(command.password()),
-                command.role());
-        return toSummary(users.save(user));
+        String passwordHash = passwordHasher.hash(command.password());
+        Optional<Instant> verifiedAt = verificationPolicy.emailVerifiedAtForNewAccount();
+        User user = verifiedAt
+                .map(moment -> User.createVerified(
+                        command.name(), email, passwordHash, command.role(), null, moment))
+                .orElseGet(() -> User.createPending(
+                        command.name(), email, passwordHash, command.role(), null));
+        User saved = users.save(user);
+        if (verifiedAt.isEmpty()) {
+            verificationLink.sendTo(saved);
+        }
+        return toSummary(saved);
     }
 
     static UserSummary toSummary(User user) {
