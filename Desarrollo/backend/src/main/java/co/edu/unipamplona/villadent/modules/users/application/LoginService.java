@@ -2,27 +2,43 @@ package co.edu.unipamplona.villadent.modules.users.application;
 
 import co.edu.unipamplona.villadent.modules.users.domain.error.EmailNotVerifiedException;
 import co.edu.unipamplona.villadent.modules.users.domain.error.InvalidCredentialsException;
+import co.edu.unipamplona.villadent.modules.users.domain.model.MfaPolicy;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.IssuedToken;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.MfaChallengeTokens;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TokenGenerator;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * First step of the login: the password.
+ *
+ * <p>When the account has an active second factor, or when it is mandatory for its role
+ * and the switch is on, the answer is the short challenge instead of the session token.
+ * The rule itself lives in {@link MfaPolicy}, so it is one place and it can be read
+ * without the login in the way.
+ */
 public class LoginService implements LoginUseCase {
 
     private final UserRepository users;
     private final PasswordHasher passwordHasher;
     private final TokenGenerator tokenGenerator;
+    private final MfaPolicy mfaPolicy;
+    private final MfaChallengeTokens challenges;
 
     public LoginService(
             UserRepository users,
             PasswordHasher passwordHasher,
-            TokenGenerator tokenGenerator) {
+            TokenGenerator tokenGenerator,
+            MfaPolicy mfaPolicy,
+            MfaChallengeTokens challenges) {
         this.users = users;
         this.passwordHasher = passwordHasher;
         this.tokenGenerator = tokenGenerator;
+        this.mfaPolicy = mfaPolicy;
+        this.challenges = challenges;
     }
 
     /**
@@ -58,7 +74,12 @@ public class LoginService implements LoginUseCase {
         if (!user.isEmailVerified()) {
             throw new EmailNotVerifiedException();
         }
+        // The second factor stops the episode here: the challenge is not a session, it
+        // only says that this account proved its password a moment ago.
+        if (mfaPolicy.requiresChallenge(user)) {
+            return LoginResult.challenge(challenges.issue(user));
+        }
         IssuedToken token = tokenGenerator.issue(user);
-        return new LoginResult(token.token(), token.expiresInSeconds(), user);
+        return new LoginResult(token.token(), token.expiresInSeconds(), user, null);
     }
 }

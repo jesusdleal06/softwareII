@@ -41,6 +41,21 @@ public class UserJpaEntity {
     @Column(name = "correo_verificado_en")
     private Instant emailVerifiedAt;
 
+    /**
+     * Second factor (V23). Read only from Hibernate's point of view: the column is
+     * written by {@code MfaJdbcAdapter} with its own conditional statements, so a use
+     * case that saves the identity of an account can never overwrite the factor with a
+     * stale copy of it.
+     */
+    @Column(name = "totp_secret_cifrado", insertable = false, updatable = false)
+    private byte[] mfaSecretCiphertext;
+
+    @Column(name = "totp_activado_en", insertable = false, updatable = false)
+    private Instant mfaActivatedAt;
+
+    @Column(name = "totp_ultimo_paso", insertable = false, updatable = false)
+    private Long mfaLastStep;
+
     @CreationTimestamp
     @Column(name = "creado_en", nullable = false, updatable = false)
     private Instant createdAt;
@@ -103,6 +118,18 @@ public class UserJpaEntity {
 
     public void setEmailVerifiedAt(Instant emailVerifiedAt) {
         this.emailVerifiedAt = emailVerifiedAt;
+    }
+
+    public byte[] getMfaSecretCiphertext() {
+        return mfaSecretCiphertext;
+    }
+
+    public Instant getMfaActivatedAt() {
+        return mfaActivatedAt;
+    }
+
+    public Long getMfaLastStep() {
+        return mfaLastStep;
     }
 
     public Long getClinicId() {

@@ -225,9 +225,15 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 
 | Método | Ruta | Acceso |
 | --- | --- | --- |
-| `POST` | `/api/v1/auth/login` | Público |
+| `POST` | `/api/v1/auth/login` | Público; primer paso, responde el token o el desafío del segundo factor |
+| `POST` | `/api/v1/auth/login/mfa` | Público; segundo paso, canjea el desafío y el código por el token |
+| `POST` | `/api/v1/auth/mfa/enroll` | Cualquier rol del personal; configura el segundo factor y entrega los diez códigos de recuperación |
+| `POST` | `/api/v1/auth/mfa/activate` | Cualquier rol del personal; activa el factor con un código válido |
+| `DELETE` | `/api/v1/auth/mfa` | Cualquier rol del personal; desactiva el propio factor con un código |
 | `POST` | `/api/v1/auth/verify-email` | Público; confirma el correo del personal con el token del enlace |
 | `POST` | `/api/v1/staff/{id}/verify-email` | `AUXILIAR`; reenvía el enlace de verificación de un usuario de su clínica |
+| `POST` | `/api/v1/staff/{id}/mfa/reset` | `AUXILIAR`; borra el segundo factor de un usuario de su clínica |
+| `POST` | `/api/v1/platform/clinics/{id}/staff/{userId}/mfa/reset` | `PLATAFORMA`; borra el segundo factor de un usuario de cualquier clínica |
 | `GET` | `/api/v1/public/dentists` | Público, solo activos |
 | `GET` | `/api/v1/public/procedures` | Público, solo activos |
 | `GET` | `/api/v1/public/availability?dentistId=&date=&procedureId=` | Público; devuelve solo franjas libres |
@@ -301,6 +307,8 @@ El número emisor, el token, la plantilla y el idioma del recordatorio salen de 
 | `app.rate-limit.enabled` (`APP_RATE_LIMIT_ENABLED`) | `true` (por defecto) aplica el freno a los públicos; `false` lo apaga por completo |
 | `app.rate-limit.appointments-per-hour` (`APP_RATE_LIMIT_APPOINTMENTS_PER_HOUR`) | Reservas por IP y por hora en `POST /api/v1/public/appointments`; por defecto `10` |
 | `app.rate-limit.availability-per-hour` (`APP_RATE_LIMIT_AVAILABILITY_PER_HOUR`) | Consultas por IP y por hora en `GET /api/v1/public/availability`; por defecto `120` |
+| `app.rate-limit.mfa-challenge-per-minute` (`APP_RATE_LIMIT_MFA_CHALLENGE_PER_MINUTE`) | Intentos por IP y por minuto en `POST /api/v1/auth/login/mfa`; por defecto `10`. Es la familia nueva del mismo freno, con ventana de un minuto (ver «Segundo factor del personal») |
+| `app.mfa.enforced` (`APP_MFA_ENFORCED`) | `false` (por defecto) deja el segundo factor como opcional; `true` lo exige a `AUXILIAR` y `PLATAFORMA` que todavía no lo tienen activo. Un factor **ya activo** se pide siempre, con el interruptor en cualquier posición |
 
 `APP_CREDENTIALS_KEY` también es obligatoria en local: agrégala al archivo `.env` de `Desarrollo/backend` (ignorado por git) con un valor largo y aleatorio, por ejemplo `APP_CREDENTIALS_KEY=$(openssl rand -base64 32)`. Cambiarla deja ilegibles las credenciales ya cifradas, así que conserva la misma mientras dure la base de datos local.
 
@@ -333,6 +341,60 @@ El enlace sale por el buzón SMTP de la clínica de la cuenta (`SmtpEmailClient`
 - **El enlace** apunta a la página de confirmación del frontend, `APP_EMAIL_VERIFICATION_URL`, con el token en la query (`?token=...`).
 - **Si el envío falla**, la cuenta queda pendiente y el error se propaga: el correo sale *después* del commit de la cuenta, así que un buzón que rechaza el mensaje no borra lo que la clínica acaba de crear. La respuesta es `502` `EMAIL_DELIVERY_FAILED` «No se pudo enviar el correo. Intenta de nuevo.» y el reenvío de un `AUXILIAR` vuelve a intentarlo.
 
+### Segundo factor del personal (2FA)
+
+El personal —y solo el personal: el paciente nunca inicia sesión— puede proteger su cuenta con un segundo factor **TOTP** (aplicación autenticadora, RFC 6238: seis dígitos, paso de 30 segundos, ventana de ±1 paso). El algoritmo, HMAC-SHA1 y base32 incluidos, vive en `shared/mfa` sin dependencias nuevas y está verificado contra los vectores del RFC 4226 y del RFC 6238.
+
+**Nadie se queda fuera del sistema.** La regla tiene dos mitades y las dos importan:
+
+| Estado de la cuenta | `APP_MFA_ENFORCED=false` (por defecto) | `APP_MFA_ENFORCED=true` |
+| --- | --- | --- |
+| Factor **activo** | El login pide el desafío y el código | Igual: el desafío se pide siempre |
+| Sin factor, rol `AUXILIAR` o `PLATAFORMA` | Entra como siempre | Se le pide el desafío |
+| Sin factor, rol `ODONTOLOGO` | Entra como siempre | Entra como siempre: para su rol es opcional |
+
+El interruptor nace apagado **porque la pantalla de activación del personal es de otra entrega**: mientras no exista, encenderlo dejaría a un `AUXILIAR` o a un `PLATAFORMA` sin factor en un desafío que no puede resolver (no tiene secreto que producir un código). Se enciende sin desplegar código cuando la pantalla esté publicada. Un factor ya activo, en cambio, se pide siempre: un factor que se puede saltar no es un factor. Las tres columnas del esquema son nuevas y opcionales (`usuarios.totp_secret_cifrado`, `totp_activado_en`, `totp_ultimo_paso`, migración `V23__staff_mfa.sql`), así que ninguna cuenta existente cambia de comportamiento al desplegar esto.
+
+**El flujo, en dos pasos:**
+
+1. `POST /api/v1/auth/login` con `{email, password}`. Sin factor que pedir, la respuesta es la de siempre: `{token, tokenType, expiresInSeconds, user, mfaRequired: false}`. Cuando hay que pedir el factor, responde `200` con **solo** `{mfaRequired: true, challenge: "<jwt>"}`: no hay token de sesión, ni `user`, ni caducidad de sesión en esa respuesta.
+2. `POST /api/v1/auth/login/mfa` con `{challenge, code}`, donde `code` es el código de la aplicación **o** uno de los diez códigos de recuperación. La respuesta es la del primer paso cuando no hay factor: `{token, tokenType, expiresInSeconds, user, mfaRequired: false}`.
+
+**El desafío** es un JWT de **5 minutos** firmado con la misma clave (`JWT_SECRET`) y el mismo emisor (`agendapro`) que el token de sesión: no hay una segunda criptografía que mantener. Lleva la cuenta, su clínica y la marca `mfa: "challenge"`, y el servidor de recursos **rechaza** esa marca: un desafío no abre ninguna ruta de la API, solo se canjea en `/api/v1/auth/login/mfa`, y muere ahí. Un desafío vencido, alterado o que no sea un desafío responde `401` `INVALID_MFA_CHALLENGE` «El paso del segundo factor venció. Ingresa de nuevo con tu correo y contraseña.».
+
+**El secreto se guarda cifrado** (AES-GCM con `APP_CREDENTIALS_KEY`, `CredentialCipher`, el mismo de las credenciales de WhatsApp y del buzón SMTP): la columna nunca contiene el secreto en claro. Los **diez códigos de recuperación** se entregan una sola vez, en la respuesta de la configuración, y en la base solo queda su hash SHA-256; se aceptan escribiéndolos con o sin guion y en mayúsculas o minúsculas. Cada código sirve **una sola vez**, y un código de la aplicación tampoco se acepta dos veces: el paso usado queda en `usuarios.totp_ultimo_paso` mediante una actualización condicional, así que dos peticiones simultáneas con el mismo código abren una sola sesión.
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/login/mfa` | Público | `{challenge, code}`. `401` `INVALID_MFA_CODE` «El código no es válido o ya venció.» si el código es incorrecto, ya se usó o el factor dejó de estar activo; `401` `INVALID_MFA_CHALLENGE` si el desafío venció o fue manipulado; `400` `VALIDATION_ERROR` «El código es obligatorio.» / «El paso del segundo factor es obligatorio.»; `429` `RATE_LIMITED` al superar el cupo |
+| `POST` | `/api/v1/auth/mfa/enroll` | Cualquier rol del personal | Sin cuerpo. Responde `{secret, otpauthUrl, recoveryCodes: [...10...]}`. No activa nada: el factor solo existe cuando se prueba un código. `409` `MFA_ALREADY_ACTIVE` «El segundo factor ya está activo. Desactívalo antes de configurarlo de nuevo.» |
+| `POST` | `/api/v1/auth/mfa/activate` | Cualquier rol del personal | `{code}`. Activa solo con un código válido y responde `{active: true}`; si no, `400` `INVALID_MFA_CODE` y **nada** queda activo. `409` `MFA_NOT_ENROLLED` si no hay nada configurado |
+| `DELETE` | `/api/v1/auth/mfa` | Cualquier rol del personal | `{code}`, de la aplicación o de recuperación. `204` al desactivar; `400` `INVALID_MFA_CODE` si el código no sirve; `409` `MFA_NOT_ACTIVE` si no había factor. Borra secreto, activación y códigos de recuperación pendientes |
+| `POST` | `/api/v1/staff/{id}/mfa/reset` | `AUXILIAR` | `204`; borra el factor de un usuario de **su** clínica (el suyo incluido). `404` si la cuenta no es de su clínica; un `ODONTOLOGO` recibe `403` |
+| `POST` | `/api/v1/platform/clinics/{id}/staff/{userId}/mfa/reset` | `PLATAFORMA` | `204`; borra el factor de un usuario de cualquier clínica, con la clínica en la ruta. `404` si el usuario no es de esa clínica |
+
+`otpauthUrl` viene lista para dibujar el QR (`otpauth://totp/AgendaPro:{correo}?secret=...&issuer=AgendaPro&algorithm=SHA1&digits=6&period=30`).
+
+**Anti fuerza bruta.** `/api/v1/auth/login/mfa` es la familia nueva del freno que ya existe (`shared/ratelimit`, el mismo contador en memoria, no un contador duplicado): **10 intentos por IP y por minuto** (`APP_RATE_LIMIT_MFA_CHALLENGE_PER_MINUTE`), con su ventana de un minuto y su propio contador, independiente del de reservas y disponibilidad y del login con contraseña. Al superarlo responde `429` `RATE_LIMITED` con `Retry-After`, igual que las otras dos familias. `app.rate-limit.enabled=false` apaga las tres.
+
+**Pendiente de esta entrega:** el segundo canal de respaldo por **correo** (enviar el código por el buzón de la clínica cuando se pierde el teléfono) queda fuera; el respaldo de hoy son los diez códigos de recuperación y los dos reinicios de arriba. Tampoco hay reinicio del factor de un administrador de plataforma por otro administrador: las dos rutas de reinicio son para cuentas de clínica.
+
+### Lo que la pantalla del personal debe construir
+
+Esta entrega es el contrato y la API; la pantalla es de la otra entrega. Lo que hay que construir, con los nombres exactos:
+
+1. **Ingreso (`/ingresar`).** Sigue enviando `{email, password}` a `POST /api/v1/auth/login`. Mira `mfaRequired` en la respuesta:
+   - `false`: usa `token` como hoy, sin ningún cambio.
+   - `true`: guarda `challenge` (en memoria o en el `sessionStorage`, **no** en `localStorage`) y muestra un campo para el código. Envía `{challenge, code}` a `POST /api/v1/auth/login/mfa`; con `200` usa el `token` de esa respuesta y olvida el desafío. Si responde `401` `INVALID_MFA_CHALLENGE`, vuelve al formulario de correo y contraseña y avisa con el `detail`. Si responde `401` `INVALID_MFA_CODE`, muestra el `detail` y deja reintentar (el desafío sigue sirviendo hasta los 5 minutos). Si responde `429`, muestra el `detail` y respeta `Retry-After`.
+   - El mismo campo acepta el código de 6 dígitos **o** un código de recuperación: no hay que distinguirlos en la pantalla, el backend prueba los dos.
+2. **Activación del segundo factor** (pantalla de seguridad de la cuenta, alcanzable con sesión iniciada, cualquier rol):
+   - `POST /api/v1/auth/mfa/enroll` sin cuerpo. Dibuja el QR desde `otpauthUrl` (o muestra `secret` para escribirlo a mano).
+   - Muestra `recoveryCodes` **una sola vez**, con botón de copiar o descargar, y avisa de que no se pueden volver a ver.
+   - Pide el código de 6 dígitos de la aplicación y envía `{code}` a `POST /api/v1/auth/mfa/activate`. Con `{active: true}`, la activación terminó; con `400`, el mensaje del `detail` y el usuario sigue en la pantalla (nada se activó).
+3. **Desactivación** (misma pantalla): pide un código y envía `DELETE /api/v1/auth/mfa` con `{code}`. `204` significa hecho; `400` código inválido; `409` no había factor. Recuerda que el origen de CORS ya admite `DELETE`.
+4. **Reinicio por un administrador.** En la lista de personal del `AUXILIAR`, un botón «Reiniciar segundo factor» que llama `POST /api/v1/staff/{id}/mfa/reset`; en el panel de plataforma, `POST /api/v1/platform/clinics/{clinicId}/staff/{userId}/mfa/reset`. Ambas responden `204` sin cuerpo. No piden código: son el camino de vuelta para quien perdió el teléfono y los códigos.
+5. **Si `APP_MFA_ENFORCED=true` y una cuenta sin factor recibe `mfaRequired: true`**, el desafío no se puede resolver: la pantalla debe explicarlo («pídele a un auxiliar que reinicie tu segundo factor») en vez de dejar al usuario reintentando un código que no tiene. Con el interruptor apagado —el valor por defecto— ese caso no existe.
+
 ### Verificación del celular por WhatsApp
 
 El paciente no tiene cuenta: antes de agendar desde el sitio público debe demostrar que el celular es suyo. El flujo tiene tres pasos.
@@ -359,6 +421,8 @@ La IP del cliente sale de `HttpServletRequest#getRemoteAddr()` por defecto. Cuan
 Los dos puntos de entrada que un bot puede llamar sin cuenta tienen cupo por IP y por hora, en ventanas deslizantes: **10 reservas por hora** en `POST /api/v1/public/appointments` y **120 consultas por hora** en `GET /api/v1/public/availability`. Cada uno lleva su propio contador, así que agotar las reservas no bloquea la disponibilidad que un paciente real necesita, y ninguna otra ruta pública se ve afectada. La IP es la misma que usa la verificación del celular (`APP_VERIFICATION_CLIENT_IP_HEADER`).
 
 Al superar el cupo la respuesta es `429` con el mismo cuerpo `ProblemDetail` de la API (`code` y `title` `RATE_LIMITED`, mensaje «Demasiadas solicitudes. Espera un momento e intenta de nuevo.») y la cabecera `Retry-After` con los segundos que faltan para que la ventana suelte un hueco.
+
+Una tercera familia, `POST /api/v1/auth/login/mfa`, se cuenta **por minuto** y tiene su propio contador (ver «Segundo factor del personal»).
 
 El conteo vive **en memoria de cada instancia** y no en la base: la disponibilidad se consulta muy seguido y contarla en PostgreSQL costaría una escritura por cada visita al sitio público. Como el despliegue de la API es una sola instancia, el estado se comparte; con varias instancias cada una aplicaría su propio cupo (el límite efectivo se multiplica por el número de instancias) y un reinicio reinicia todas las ventanas. La tabla de contadores tiene un tope fijo de claves (las IP viejas se olvidan o se sueltan al llenarse), de modo que no crece con el número de direcciones vistas. Los tres valores salen de `APP_RATE_LIMIT_ENABLED`, `APP_RATE_LIMIT_APPOINTMENTS_PER_HOUR` y `APP_RATE_LIMIT_AVAILABILITY_PER_HOUR`. El perfil `e2e` sube ambos cupos a `1000` porque la suite agenda y consulta disponibilidad muchas veces desde una sola IP, igual que ya hace con `app.verification.max-codes-*`; el perfil `e2e` nunca se activa en producción.
 

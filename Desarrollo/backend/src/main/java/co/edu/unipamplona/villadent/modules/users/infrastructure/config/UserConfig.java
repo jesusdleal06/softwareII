@@ -1,14 +1,19 @@
 package co.edu.unipamplona.villadent.modules.users.infrastructure.config;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicEmailCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.users.application.EmailVerificationService;
 import co.edu.unipamplona.villadent.modules.users.application.FindUserService;
 import co.edu.unipamplona.villadent.modules.users.application.ListUsersService;
 import co.edu.unipamplona.villadent.modules.users.application.LoginService;
+import co.edu.unipamplona.villadent.modules.users.application.MfaChallengeService;
+import co.edu.unipamplona.villadent.modules.users.application.MfaEnrollmentService;
 import co.edu.unipamplona.villadent.modules.users.application.RegisterUserService;
 import co.edu.unipamplona.villadent.modules.users.application.SetUserActiveService;
 import co.edu.unipamplona.villadent.modules.users.application.UpdateUserIdentityService;
+import co.edu.unipamplona.villadent.modules.users.application.UserMfaResetService;
 import co.edu.unipamplona.villadent.modules.users.domain.model.EmailVerificationPolicy;
+import co.edu.unipamplona.villadent.modules.users.domain.model.MfaPolicy;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.FindUserUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ListUsersUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase;
@@ -16,13 +21,19 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.RegisterU
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SendEmailVerificationUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SetUserActiveUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.UpdateUserIdentityUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.VerifyMfaLoginUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.AfterCommitExecutor;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.ClinicMailbox;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationSecrets;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationSender;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationTokenRepository;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.MfaChallengeTokens;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.MfaStore;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PlatformMfaReset;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.RecoveryCodeFactory;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TokenGenerator;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TotpAuthenticator;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.email.SmtpEmailVerificationSender;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.security.SecureEmailVerificationSecrets;
@@ -40,8 +51,61 @@ public class UserConfig {
     public LoginUseCase loginUseCase(
             UserRepository users,
             PasswordHasher passwordHasher,
-            TokenGenerator tokenGenerator) {
-        return new LoginService(users, passwordHasher, tokenGenerator);
+            TokenGenerator tokenGenerator,
+            MfaPolicy mfaPolicy,
+            MfaChallengeTokens challenges) {
+        return new LoginService(users, passwordHasher, tokenGenerator, mfaPolicy, challenges);
+    }
+
+    /**
+     * Whether the second factor is mandatory, from {@code app.mfa.enforced}. It ships off
+     * because the staff screen that configures the factor is built separately: with it
+     * off the login answers exactly like before for every account without an active
+     * factor, and a factor that is already active is asked for anyway.
+     */
+    @Bean
+    public MfaPolicy mfaPolicy(@Value("${app.mfa.enforced:false}") boolean enforced) {
+        return new MfaPolicy(enforced);
+    }
+
+    /**
+     * One bean for the three self-service operations of the factor: configuring it,
+     * activating it with a proven code and removing it.
+     */
+    @Bean
+    public MfaEnrollmentService mfaEnrollmentService(
+            UserRepository users,
+            MfaStore store,
+            TotpAuthenticator totp,
+            RecoveryCodeFactory recoveryCodes,
+            CredentialCipher cipher,
+            Clock clock) {
+        return new MfaEnrollmentService(users, store, totp, recoveryCodes, cipher, clock);
+    }
+
+    /** Second step of the login: the challenge plus a code. */
+    @Bean
+    public VerifyMfaLoginUseCase verifyMfaLoginUseCase(
+            UserRepository users,
+            MfaChallengeTokens challenges,
+            MfaStore store,
+            TotpAuthenticator totp,
+            RecoveryCodeFactory recoveryCodes,
+            CredentialCipher cipher,
+            TokenGenerator tokenGenerator,
+            Clock clock) {
+        return new MfaChallengeService(
+                users, challenges, store, totp, recoveryCodes, cipher, tokenGenerator, clock);
+    }
+
+    /**
+     * Reset of somebody else's factor: the auxiliary inside their clinic and the platform
+     * administrator for any clinic. One class, two driver ports.
+     */
+    @Bean
+    public UserMfaResetService userMfaResetService(
+            UserRepository users, MfaStore store, PlatformMfaReset platformReset) {
+        return new UserMfaResetService(users, store, platformReset);
     }
 
     @Bean

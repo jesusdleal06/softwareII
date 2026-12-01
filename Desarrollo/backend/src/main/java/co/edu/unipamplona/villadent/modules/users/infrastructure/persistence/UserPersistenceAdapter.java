@@ -54,6 +54,19 @@ public class UserPersistenceAdapter implements UserRepository {
                 : users.findByIdAndClinicId(id, clinicId).map(this::toDomain);
     }
 
+    /**
+     * The clinic comes as an argument instead of from the request because the second
+     * step of the login knows it from the signed challenge. A null clinic is a platform
+     * account, which the clinic pool cannot see.
+     */
+    @Override
+    public Optional<User> findByClinicAndId(Long clinicId, Long id) {
+        if (clinicId == null) {
+            return platformUsers.findById(id);
+        }
+        return users.findByIdAndClinicId(id, clinicId).map(this::toDomain);
+    }
+
     @Override
     public List<User> findAll() {
         Long clinicId = scopedClinicId();
