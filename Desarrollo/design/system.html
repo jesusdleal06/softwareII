@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Villadent AgendaPro · Sistema de diseño</title>
+<style>
+  :root{
+    --bg:#fff; --surface:#f4f4f4; --ink:#171717; --muted:#6b6b6b;
+    --inv-bg:#171717; --inv-surface:#242424; --inv-ink:#fff; --inv-muted:#9e9e9e;
+    --line:#e5e5e5; --r-sm:8px; --r-md:12px; --r-lg:20px;
+    --t-label:13px; --t-small:14px; --t-body:16px; --t-card:18px; --t-h3:24px;
+    --t-h2:clamp(30px,1.72vw + 23.3px,48px); --t-h1:clamp(38px,3.24vw + 25.4px,72px);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:var(--t-body);line-height:1.55}
+  .wrap{max-width:1440px;margin:0 auto;padding:64px 48px 96px}
+  h1{font-size:var(--t-h1);line-height:1.04;letter-spacing:-0.038em;font-weight:500;margin:0 0 12px}
+  h2{font-size:var(--t-h2);line-height:1.1;letter-spacing:-0.03em;font-weight:500;margin:64px 0 24px}
+  p.lead{font-size:var(--t-card);color:var(--muted);max-width:60ch;margin:0}
+  .label{font-size:var(--t-label);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
+  .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+  .sw{border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+  .sw .chip{height:88px;border-bottom:1px solid var(--line)}
+  .sw .meta{padding:12px 14px;font-size:var(--t-label);color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+  .sw .meta code{color:var(--ink)}
+  table{width:100%;border-collapse:collapse;font-size:var(--t-small)}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:500}
+  .type div{display:flex;align-items:baseline;gap:24px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .type .sample{flex:1}
+  .type .tok{font-size:var(--t-label);color:var(--muted);white-space:nowrap}
+  .row{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+  .btn{border:0;border-radius:var(--r-sm);background:#171717;color:#fff;height:44px;padding:0 20px;
+    font:500 14px/1 'Inter',system-ui,sans-serif;cursor:pointer}
+  .btn.secondary{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .btn:focus-visible,.card:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:20px;max-width:320px}
+  .band{background:var(--inv-bg);color:var(--inv-ink);border-radius:var(--r-lg);padding:32px;margin-top:16px}
+  .band p{color:var(--inv-muted);margin:8px 0 0}
+  .radii{display:flex;gap:16px}
+  .radii div{width:120px;height:72px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;font-size:var(--t-label);color:var(--muted)}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <p class="label">Sistema de diseño · sincronizado desde el código</p>
+  <h1>Villadent AgendaPro</h1>
+  <p class="lead">Blanco, tinta casi negra y el acento igual a la tinta. La app es monocroma a propósito: el color de marca lo aporta cada clínica en tiempo de ejecución, nunca el sistema.</p>
+
+  <h2>Color</h2>
+  <div class="swatches">
+    <div class="sw"><div class="chip" style="background:#fff"></div><div class="meta"><code>--p-bg</code><span>#ffffff</span></div></div>
+    <div class="sw"><div class="chip" style="background:#f4f4f4"></div><div class="meta"><code>--p-surface</code><span>#f4f4f4</span></div></div>
+    <div class="sw"><div class="chip" style="background:#171717"></div><div class="meta"><code>--p-ink</code><span>#171717</span></div></div>
+    <div class="sw"><div class="chip" style="background:#6b6b6b"></div><div class="meta"><code>--p-muted</code><span>#6b6b6b</span></div></div>
+    <div class="sw"><div class="chip" style="background:#242424"></div><div class="meta"><code>--p-inv-surface</code><span>#242424</span></div></div>
+    <div class="sw"><div class="chip" style="background:#e5e5e5"></div><div class="meta"><code>borde</code><span>#e5e5e5</span></div></div>
+  </div>
+
+  <h2>Tipografía</h2>
+  <div class="type">
+    <div><span class="sample" style="font-size:var(--t-h1);line-height:1.04;letter-spacing:-0.038em">Titular de portada</span><span class="tok">--t-h1</span></div>
+    <div><span class="sample" style="font-size:var(--t-h2);line-height:1.1">Título de sección</span><span class="tok">--t-h2</span></div>
+    <div><span class="sample" style="font-size:var(--t-h3)">Subtítulo de bloque</span><span class="tok">--t-h3 · 24</span></div>
+    <div><span class="sample" style="font-size:var(--t-body)">Cuerpo de lectura de un párrafo normal.</span><span class="tok">--t-body · 16/1.55</span></div>
+    <div><span class="sample" style="font-size:var(--t-small);color:var(--muted)">Texto secundario y notas al pie.</span><span class="tok">--t-small · 14</span></div>
+    <div><span class="sample" style="font-size:var(--t-label);letter-spacing:.08em;text-transform:uppercase">Etiqueta</span><span class="tok">--t-label · 13</span></div>
+  </div>
+
+  <h2>Radios y controles</h2>
+  <div class="radii">
+    <div style="border-radius:var(--r-sm)">--r-sm · 8</div>
+    <div style="border-radius:var(--r-md)">--r-md · 12</div>
+    <div style="border-radius:var(--r-lg)">--r-lg · 20</div>
+  </div>
+  <div class="row" style="margin-top:24px">
+    <button class="btn" type="button">Agendar una demostración</button>
+    <button class="btn secondary" type="button">Ver cómo funciona</button>
+  </div>
+
+  <h2>Componentes</h2>
+  <div class="row">
+    <div class="card">
+      <p style="margin:0;font-size:var(--t-card);line-height:1.3">Tarjeta</p>
+      <p style="margin:8px 0 0;font-size:var(--t-small);color:var(--muted)">Fondo de superficie, borde de 1 px, sin sombra: la app separa con líneas, no con elevación.</p>
+    </div>
+    <div class="band" style="flex:1;min-width:280px">
+      <p style="margin:0;font-size:var(--t-card);color:var(--inv-ink)">Banda de tinta</p>
+      <p>Máximo una por página. Sirve para el cierre o la cifra que resume el argumento.</p>
+    </div>
+  </div>
+
+  <h2>Escala de espacio</h2>
+  <table>
+    <tr><th>Token</th><th>Valor</th><th>Uso</th></tr>
+    <tr><td><code>espaciado</code></td><td>4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 · 96</td><td>Múltiplos de 4; sin valores intermedios</td></tr>
+    <tr><td><code>contenedor</code></td><td>máx. 1600 px, relleno 16/24 px</td><td>El mismo de la app</td></tr>
+    <tr><td><code>foco</code></td><td>2 px, offset 2 px</td><td>Nunca <code>outline:none</code></td></tr>
+  </table>
+</main>
+</body>
+</html>

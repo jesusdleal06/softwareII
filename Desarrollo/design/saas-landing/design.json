@@ -1,0 +1,27 @@
+{
+  "title": "Landing del SaaS (producto AgendaPro)",
+  "brief": "Página pública del producto para que un dueño de clínica odontológica entienda el servicio, se reconozca como público objetivo, vea las funcionalidades y el impacto en su negocio, con tokens neutros del sistema (sin color de ninguna clínica). Servida localmente, sin dominio propio.",
+  "artboards": [
+    {
+      "file": "01-editorial.html",
+      "title": "Documento editorial",
+      "tradeoff": "Máxima credibilidad y lectura cómoda en escritorio; tirón emocional bajo, sin mostrar el producto",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-antes-despues.html",
+      "title": "Antes y después",
+      "tradeoff": "Convenza a quien compara el dolor operativo de hoy; más densa y seca, pide lectura",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-producto-en-uso.html",
+      "title": "Producto en uso",
+      "tradeoff": "Muestra el panel desde el primer segundo y convence por evidencia; más markup que mantener y riesgo de parecer una captura",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

@@ -1,3 +1,9 @@
+/**
+ * The public site is the site of one clinic, so the host must name one: on a bare host
+ * (`localhost`) the router serves the product page, which `product-host-routing.spec` owns.
+ *
+ * @vitest-environment-options {"url": "http://villadent.localhost/"}
+ */
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
