@@ -420,6 +420,19 @@ export class ClinicApi {
     );
   }
 
+  /**
+   * Reissues the confirmation link of a clinic's pending first auxiliary (S5). The recovery
+   * path of a clinic created from this panel: it resolves the pending account from the clinic
+   * id alone, so a creation answered with `invitationDelivered: false` can be recovered.
+   */
+  async resendAssistantVerification(id: number): Promise<void> {
+    return this.request(
+      this.http.post<void>(`/api/v1/platform/clinics/${id}/assistant/verification`, {}, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
   /** Activates or deactivates a clinic; the PATCH carries only the new state. */
   async setClinicActive(id: number, active: boolean): Promise<PlatformClinicDto> {
     return this.request(

@@ -96,6 +96,7 @@ class ProvisionClinicWithoutMailboxIntegrationTest {
                                 }
                                 """.formatted(slug, email, PASSWORD)))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.invitationDelivered").value(true))
                 .andReturn();
         long clinicId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.id")).longValue();
 

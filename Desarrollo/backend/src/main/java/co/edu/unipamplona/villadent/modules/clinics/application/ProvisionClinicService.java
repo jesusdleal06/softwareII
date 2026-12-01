@@ -6,7 +6,6 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSlug;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
-import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.PlatformClinicSummary;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.PlatformClinicRepository;
 import co.edu.unipamplona.villadent.modules.users.domain.model.EmailVerificationPolicy;
@@ -32,8 +31,17 @@ import java.util.Set;
  * when there is none, so an account is never created that can neither sign in nor
  * confirm its address. The confirmation link leaves after the clinic has committed, and
  * its token is written under the tenant of the new clinic.
+ *
+ * <p>The delivery is reported, never fatal: the clinic, its settings, its schedule and its
+ * assistant are one committed transaction, so a mailbox that refuses the message or a
+ * token store that is down afterwards must not turn a created clinic into a failed
+ * request. That failure is logged with the clinic and reported as
+ * {@link ProvisionClinicResult#invitationDelivered() invitationDelivered = false}, so the
+ * platform panel knows it has to resend the invitation for the clinic it just received.
  */
 public class ProvisionClinicService implements ProvisionClinicUseCase {
+
+    private static final System.Logger LOG = System.getLogger(ProvisionClinicService.class.getName());
 
     private static final Set<String> RESERVED_SLUGS = Set.of("admin", "www", "localhost", "api");
 
@@ -65,7 +73,7 @@ public class ProvisionClinicService implements ProvisionClinicUseCase {
     }
 
     @Override
-    public PlatformClinicSummary provision(ProvisionClinicCommand command) {
+    public ProvisionClinicResult provision(ProvisionClinicCommand command) {
         ClinicSlug slug = new ClinicSlug(command.slug());
         if (RESERVED_SLUGS.contains(slug.value())) {
             throw new InvalidClinicSettingsException(
@@ -98,10 +106,38 @@ public class ProvisionClinicService implements ProvisionClinicUseCase {
                 command.createdBy()));
         if (verifiedAt.isEmpty()) {
             // After the commit of the clinic: the token belongs to the new clinic and the
-            // link leaves from the mailbox that can write for it.
-            assistantLink.sendToFirstAssistant(created.id(), assistantEmail);
+            // link leaves from the mailbox that can write for it. This is the only step
+            // that can fail once the clinic exists, so it is contained here.
+            boolean delivered = deliverInvitation(created, assistantEmail, slug.value());
+            return new ProvisionClinicResult(PlatformClinicSummaries.of(created, null), delivered);
         }
-        return PlatformClinicSummaries.of(created, null);
+        // Nothing to deliver: an account born verified has no invitation, so the panel has
+        // nothing pending to resend either.
+        return new ProvisionClinicResult(PlatformClinicSummaries.of(created, null), true);
+    }
+
+    /**
+     * Issues and delivers the invitation, turning any failure into a reported status.
+     *
+     * <p>Both failures the platform panel can provoke land here: the mailbox refusing the
+     * message and the token store not answering. The clinic and its pending auxiliary are
+     * already committed, so propagating would answer an error for a clinic that exists and
+     * push the caller to retry a creation that now hits the taken-slug check. The clinic is
+     * logged with its slug and the cause, and the caller gets the created clinic with
+     * {@code invitationDelivered = false} so it can resend with the id it already has.
+     */
+    private boolean deliverInvitation(Clinic created, String assistantEmail, String slug) {
+        try {
+            assistantLink.sendToFirstAssistant(created.id(), assistantEmail);
+            return true;
+        } catch (RuntimeException failure) {
+            LOG.log(System.Logger.Level.WARNING,
+                    "La clínica " + slug + " (id " + created.id() + ") quedó creada pero su invitación "
+                            + "no salió; reenvíala en POST /api/v1/platform/clinics/" + created.id()
+                            + "/assistant/verification",
+                    failure);
+            return false;
+        }
     }
 
     private String requireEmail(String email) {

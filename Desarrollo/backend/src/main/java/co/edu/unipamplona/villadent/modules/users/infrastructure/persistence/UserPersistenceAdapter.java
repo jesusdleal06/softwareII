@@ -68,8 +68,19 @@ public class UserPersistenceAdapter implements UserRepository {
     }
 
     @Override
-    public List<User> findAll() {
-        Long clinicId = scopedClinicId();
+    public Optional<User> findPendingAssistant(Long clinicId) {
+        return users.findFirstByClinicIdAndRoleIdAndEmailVerifiedAtIsNullOrderByIdAsc(
+                        clinicId, roleId(Role.AUXILIAR))
+                .map(this::toDomain);
+    }
+
+    @Override
+    public boolean existsAssistant(Long clinicId) {
+        return users.existsByClinicIdAndRoleId(clinicId, roleId(Role.AUXILIAR));
+    }
+
+    @Override
+    public List<User> findAll() {        Long clinicId = scopedClinicId();
         return clinicId == null
                 ? List.of()
                 : users.findAllByClinicId(clinicId).stream().map(this::toDomain).toList();

@@ -162,6 +162,16 @@ function publicSiteUrl(
                 >
                   Credenciales de correo
                 </button>
+                <button
+                  type="button"
+                  appBigButton
+                  size="md"
+                  variant="secondary"
+                  [id]="'invitacion-accion-' + clinic.id"
+                  (click)="resendInvitation(clinic)"
+                >
+                  Reenviar invitación
+                </button>
               </div>
             </div>
 
@@ -306,6 +316,26 @@ export class PlatformClinicsPage implements OnInit {
     await this.change(clinic, () => this.api.setClinicActive(clinic.id, !clinic.active));
   }
 
+  /**
+   * Reissues the confirmation link of the clinic's pending first auxiliary (S5). It is the
+   * only way back for a clinic whose invitation failed to leave or expired: the staff resend
+   * needs a signed-in auxiliary, and a new clinic only has the pending one.
+   */
+  protected async resendInvitation(clinic: PlatformClinicDto): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.actionError.set(null);
+    this.notice.set(null);
+    try {
+      await this.api.resendAssistantVerification(clinic.id);
+      this.notice.set(`Reenviamos la invitación al auxiliar de ${clinic.name}.`);
+    } catch (caught) {
+      this.actionError.set(this.messageOf(caught));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
   protected openDomain(clinic: PlatformClinicDto): void {
     this.actionError.set(null);
     this.notice.set(null);
@@ -420,9 +450,12 @@ export class PlatformClinicsPage implements OnInit {
   private createdMessage(clinic: PlatformClinicDto): string {
     const created = `Creamos la clínica ${clinic.name}.`;
     const site = publicSiteUrl(this.host, clinic.slug);
-    return site
+    const address = site
       ? `${created} Su sitio público es ${site}.`
       : `${created} Su sitio público se publica con el identificador ${clinic.slug}.`;
+    return clinic.invitationDelivered
+      ? address
+      : `${address} La invitación del auxiliar no salió: reenvíala con «Reenviar invitación».`;
   }
 
   /** Applies one change of a clinic and keeps the row in step with the answer. */

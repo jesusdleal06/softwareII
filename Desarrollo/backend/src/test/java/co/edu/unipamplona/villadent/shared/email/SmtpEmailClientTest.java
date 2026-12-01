@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import jakarta.mail.Address;
+import jakarta.mail.BodyPart;
 import jakarta.mail.Message;
+import jakarta.mail.Multipart;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import java.util.ArrayList;
@@ -53,6 +55,22 @@ class SmtpEmailClientTest {
         assertThat(message.getContent()).isEqualTo("Tu código es 123456.");
         assertThat(((InternetAddress) message.getFrom()[0]).getAddress()).isEqualTo("citas@villadent.test");
         assertThat(((InternetAddress) message.getFrom()[0]).getPersonal()).contains("Villadent");
+    }
+
+    @Test
+    @DisplayName("An HTML alternative travels as multipart/alternative with the plain text first")
+    void sendsAnHtmlAlternative() throws Exception {
+        RecordingSenderFactory factory = new RecordingSenderFactory();
+
+        new SmtpEmailClient(factory).send(
+                CLINIC_MAILBOX, "paciente@example.test", "Confirma tu correo", "Texto plano", "<p>HTML</p>");
+
+        MimeMessage message = factory.sent.get(0);
+        assertThat(message.getContent()).isInstanceOf(Multipart.class);
+        Multipart multipart = (Multipart) message.getContent();
+        assertThat(multipart.getCount()).isEqualTo(2);
+        assertThat(partText(multipart, "text/plain")).isEqualTo("Texto plano");
+        assertThat(partText(multipart, "text/html")).contains("<p>HTML</p>");
     }
 
     @Test
@@ -117,6 +135,16 @@ class SmtpEmailClientTest {
         return String.join(",", java.util.Arrays.stream(addresses).map(Address::toString).toList());
     }
 
+    private static String partText(Multipart multipart, String mimeType) throws Exception {
+        for (int i = 0; i < multipart.getCount(); i++) {
+            BodyPart part = multipart.getBodyPart(i);
+            if (part.isMimeType(mimeType)) {
+                return String.valueOf(part.getContent());
+            }
+        }
+        return "";
+    }
+
     /** Builds a real sender, so the message is a real {@link MimeMessage}, but never connects. */
     private static final class RecordingSenderFactory implements JavaMailSenderFactory {
 
@@ -128,6 +156,11 @@ class SmtpEmailClientTest {
             last = new JavaMailSenderImpl() {
                 @Override
                 public void send(MimeMessage mimeMessage) {
+                    try {
+                        mimeMessage.saveChanges();
+                    } catch (jakarta.mail.MessagingException exception) {
+                        throw new MailSendException("cannot save", exception);
+                    }
                     sent.add(mimeMessage);
                 }
             };

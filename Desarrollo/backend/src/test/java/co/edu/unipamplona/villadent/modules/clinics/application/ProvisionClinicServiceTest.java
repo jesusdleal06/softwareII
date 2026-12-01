@@ -2,12 +2,14 @@ package co.edu.unipamplona.villadent.modules.clinics.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSlug;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase.ProvisionClinicCommand;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.PlatformClinicRepository;
 import co.edu.unipamplona.villadent.modules.users.domain.model.EmailVerificationPolicy;
@@ -16,6 +18,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SendFirstAssistantVerificationUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.ClinicMailbox;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
+import co.edu.unipamplona.villadent.shared.email.EmailDeliveryException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -85,7 +88,7 @@ class ProvisionClinicServiceTest {
     void theFirstAssistantIsBornPendingWhenAMailboxExists() {
         theClinicIsCreated();
 
-        service(true).provision(command());
+        ProvisionClinicUseCase.ProvisionClinicResult result = service(true).provision(command());
 
         User assistant = createdClinic().firstAssistant();
         assertThat(assistant.role()).isEqualTo(Role.AUXILIAR);
@@ -95,6 +98,7 @@ class ProvisionClinicServiceTest {
                 .isFalse();
         // The link needs the account of the new clinic, which only exists after the insert.
         verify(assistantLink).sendToFirstAssistant(NEW_CLINIC_ID, "auxiliar@nueva.test");
+        assertThat(result.invitationDelivered()).isTrue();
     }
 
     @Test
@@ -102,7 +106,7 @@ class ProvisionClinicServiceTest {
     void theFirstAssistantIsBornVerifiedWithoutAnyMailbox() {
         theClinicIsCreated();
 
-        service(false).provision(command());
+        ProvisionClinicUseCase.ProvisionClinicResult result = service(false).provision(command());
 
         User assistant = createdClinic().firstAssistant();
         assertThat(assistant.isEmailVerified())
@@ -110,5 +114,39 @@ class ProvisionClinicServiceTest {
                 .isTrue();
         assertThat(assistant.emailVerifiedAt()).isEqualTo(NOW);
         verify(assistantLink, never()).sendToFirstAssistant(any(), any());
+        assertThat(result.invitationDelivered())
+                .as("no hay ninguna invitación pendiente que el panel tenga que reenviar")
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("R3: un enlace que el buzón rechaza no convierte el alta en un error")
+    void aRefusedInvitationDoesNotFailTheCreation() {
+        theClinicIsCreated();
+        doThrow(new EmailDeliveryException("No se pudo enviar el correo. Intenta de nuevo."))
+                .when(assistantLink).sendToFirstAssistant(NEW_CLINIC_ID, "auxiliar@nueva.test");
+
+        ProvisionClinicUseCase.ProvisionClinicResult result = service(true).provision(command());
+
+        assertThat(result.clinic().id())
+                .as("la clínica ya está creada: el fallo de la entrega no puede borrarla ni ocultarla")
+                .isEqualTo(NEW_CLINIC_ID);
+        assertThat(result.clinic().slug()).isEqualTo("nueva-clinica");
+        assertThat(result.invitationDelivered())
+                .as("creada, invitación pendiente de reenvío")
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("R4: un almacén de tokens caído tampoco pierde la clínica ya creada")
+    void aTokenStoreOutageDoesNotFailTheCreation() {
+        theClinicIsCreated();
+        doThrow(new IllegalStateException("el almacén de tokens no responde"))
+                .when(assistantLink).sendToFirstAssistant(NEW_CLINIC_ID, "auxiliar@nueva.test");
+
+        ProvisionClinicUseCase.ProvisionClinicResult result = service(true).provision(command());
+
+        assertThat(result.clinic().id()).isEqualTo(NEW_CLINIC_ID);
+        assertThat(result.invitationDelivered()).isFalse();
     }
 }

@@ -105,15 +105,19 @@ public class PlatformClinicController {
     }
 
     /**
-     * Reissues the confirmation link of an assistant that has not verified its address yet.
+     * Reissues the confirmation link of a clinic's pending auxiliary.
      *
      * <p>It is the recovery path of a clinic created from this panel: the staff resend needs an
      * assistant already signed in, and a new clinic only has the pending one, so without this
-     * an expired or never delivered invitation would leave that clinic without access.
+     * an expired, never delivered or failed invitation would leave that clinic without access.
+     * The auxiliary is resolved from the clinic itself, so the caller only needs the {@code id}
+     * the creation answered with — even when that answer reported {@code invitationDelivered:
+     * false}. {@code 404} when the clinic has no auxiliary at all, {@code 409} when the account
+     * already verified its address.
      */
-    @PostMapping("/{id}/assistants/{userId}/verification")
+    @PostMapping("/{id}/assistant/verification")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void resendAssistantVerification(@PathVariable long id, @PathVariable long userId) {
-        assistantVerification.resendToAssistant(id, userId);
+    public void resendAssistantVerification(@PathVariable long id) {
+        assistantVerification.resendToPendingAssistant(id);
     }
 }
