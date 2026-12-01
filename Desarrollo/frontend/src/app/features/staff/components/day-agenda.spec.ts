@@ -238,13 +238,14 @@ describe('DayAgenda', () => {
     }
   });
 
-  it('caps the populated singleton frame at the time axis plus the existing lane cap, before borders', () => {
+  it('caps the populated singleton frame at the time axis plus the existing lane cap, borders included', () => {
     render(undefined, { dentists: [DENTISTS[0]] });
     expect((el.querySelector('.grid') as HTMLElement).style.gridTemplateColumns).toBe('5rem minmax(0, 30rem)');
     expect(text(frame())).toContain('8:00 AM');
     expect(text(frame())).toContain('6:00 PM');
-    expect(frame().style.maxWidth).toBe('35rem');
-    expect(frame().classList.contains('box-content')).toBe(true);
+    // The cap is the border-box width, so the frame never grows past its column.
+    expect(frame().style.maxWidth).toBe('calc(2px + 35rem)');
+    expect(frame().classList.contains('box-content')).toBe(false);
   });
 
   it('keeps a 15-minute block proportional while its touch area reaches 44px', () => {
@@ -297,8 +298,9 @@ describe('DayAgenda', () => {
     stubNarrow(true);
     render();
     expect(columns()).toHaveLength(1);
-    expect(frame().style.maxWidth).toBe('35rem');
-    expect(frame().classList.contains('box-content')).toBe(true);
+    // The cap is the border-box width, so the frame never grows past its column.
+    expect(frame().style.maxWidth).toBe('calc(2px + 35rem)');
+    expect(frame().classList.contains('box-content')).toBe(false);
   });
 
   it('falls back to the first dentist when the visible one leaves the list', () => {

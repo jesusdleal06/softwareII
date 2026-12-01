@@ -5,7 +5,7 @@ import { AppStore } from '../../../core/services/app-store.service';
 import { StatusBadge } from '../../../shared/ui/status-badge';
 import { AppointmentDetail } from '../components/appointment-detail';
 import { DateNav } from '../components/date-nav';
-import { DayAgenda, SINGLETON_FRAME_CONTENT_WIDTH } from '../components/day-agenda';
+import { DayAgenda, SINGLETON_FRAME_MAX_WIDTH } from '../components/day-agenda';
 
 /** Read-only agenda of the logged-in dentist (prototype `MiAgendaView`, container). */
 @Component({
@@ -27,7 +27,7 @@ import { DayAgenda, SINGLETON_FRAME_CONTENT_WIDTH } from '../components/day-agen
     </div>
 
     <div
-      class="grid gap-4 lg:items-start lg:grid-cols-[minmax(0,var(--timeline-track,1fr))_22rem]"
+      class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:items-start lg:grid-cols-[minmax(0,var(--timeline-track,1fr))_22rem]"
       [style.--timeline-track]="own().length ? singletonTrackWidth : null"
     >
       <app-day-agenda
@@ -85,8 +85,8 @@ export class MyAgendaPage {
   protected readonly formatPhone = formatPhone;
   protected readonly now = this.store.now();
   protected readonly today = toDateKey(this.now);
-  // The shared content-box cap excludes the two 1px borders on the frame.
-  protected readonly singletonTrackWidth = `calc(${SINGLETON_FRAME_CONTENT_WIDTH} + 2px)`;
+  // The track is the frame's own cap, so the column and the agenda cannot drift apart.
+  protected readonly singletonTrackWidth = SINGLETON_FRAME_MAX_WIDTH;
 
   protected readonly date = signal(this.today);
   protected readonly selectedId = signal<string | null>(null);
