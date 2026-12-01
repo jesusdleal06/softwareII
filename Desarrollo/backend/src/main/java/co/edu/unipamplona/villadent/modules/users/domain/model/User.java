@@ -11,6 +11,13 @@ import java.util.Objects;
  * <p>It carries the state of its email address: {@code emailVerifiedAt == null} means the
  * account was created while its clinic could deliver the confirmation link and its owner
  * has not opened it yet, so the account cannot sign in.
+ *
+ * <p>It also carries the state of its second factor: the shared secret, encrypted with
+ * the credential key (never in clear text), the moment it became active and the last
+ * TOTP step accepted for it. The factor is only active when the secret and the
+ * activation moment are both present. Those three values are written by their own
+ * adapter, not by {@code UserRepository#save}, so a use case that saves the identity of
+ * an account can never roll them back by accident; here they are read-only state.
  */
 public final class User {
 
@@ -31,9 +38,12 @@ public final class User {
     private final boolean active;
     private final Long clinicId;
     private final Instant emailVerifiedAt;
+    private final byte[] mfaSecretCiphertext;
+    private final Instant mfaActivatedAt;
+    private final Long mfaLastStep;
 
     public User(Long id, String name, String email, String passwordHash, Role role, boolean active) {
-        this(id, name, email, passwordHash, role, active, null, UNKNOWN_VERIFICATION_MOMENT);
+        this(id, name, email, passwordHash, role, active, null, UNKNOWN_VERIFICATION_MOMENT, null, null, null);
     }
 
     public User(
@@ -44,7 +54,7 @@ public final class User {
             Role role,
             boolean active,
             Long clinicId) {
-        this(id, name, email, passwordHash, role, active, clinicId, UNKNOWN_VERIFICATION_MOMENT);
+        this(id, name, email, passwordHash, role, active, clinicId, UNKNOWN_VERIFICATION_MOMENT, null, null, null);
     }
 
     public User(
@@ -56,6 +66,21 @@ public final class User {
             boolean active,
             Long clinicId,
             Instant emailVerifiedAt) {
+        this(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt, null, null, null);
+    }
+
+    public User(
+            Long id,
+            String name,
+            String email,
+            String passwordHash,
+            Role role,
+            boolean active,
+            Long clinicId,
+            Instant emailVerifiedAt,
+            byte[] mfaSecretCiphertext,
+            Instant mfaActivatedAt,
+            Long mfaLastStep) {
         this.id = id;
         this.name = requireName(name);
         this.email = normalizeEmail(email);
@@ -64,6 +89,9 @@ public final class User {
         this.active = active;
         this.clinicId = clinicId;
         this.emailVerifiedAt = emailVerifiedAt;
+        this.mfaSecretCiphertext = mfaSecretCiphertext;
+        this.mfaActivatedAt = mfaActivatedAt;
+        this.mfaLastStep = mfaLastStep;
     }
 
     /** An account born verified: the clinic has no mailbox that could prove the address. */
@@ -98,16 +126,19 @@ public final class User {
     }
 
     public User changeActive(boolean active) {
-        return new User(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt);
+        return new User(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt,
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep);
     }
 
     public User changeIdentity(String name, String email) {
-        return new User(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt);
+        return new User(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt,
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep);
     }
 
     public User markEmailVerified(Instant verifiedAt) {
         return new User(id, name, email, passwordHash, role, active, clinicId,
-                Objects.requireNonNull(verifiedAt, "verifiedAt is required"));
+                Objects.requireNonNull(verifiedAt, "verifiedAt is required"),
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep);
     }
 
     public static String normalizeEmail(String email) {
@@ -166,5 +197,29 @@ public final class User {
 
     public boolean isEmailVerified() {
         return emailVerifiedAt != null;
+    }
+
+    /** The TOTP secret encrypted with the credential key; null when there is no factor. */
+    public byte[] mfaSecretCiphertext() {
+        return mfaSecretCiphertext;
+    }
+
+    /** The moment the second factor started being required, or null while it is only configured. */
+    public Instant mfaActivatedAt() {
+        return mfaActivatedAt;
+    }
+
+    /** The last RFC 6238 step accepted for this account; null before its first code. */
+    public Long mfaLastStep() {
+        return mfaLastStep;
+    }
+
+    public boolean hasMfaSecret() {
+        return mfaSecretCiphertext != null && mfaSecretCiphertext.length > 0;
+    }
+
+    /** Configured <em>and</em> proven once: from now on the login always asks for a code. */
+    public boolean isMfaActive() {
+        return hasMfaSecret() && mfaActivatedAt != null;
     }
 }

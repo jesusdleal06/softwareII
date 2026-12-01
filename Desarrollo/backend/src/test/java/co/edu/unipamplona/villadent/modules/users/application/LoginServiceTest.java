@@ -11,7 +11,9 @@ import co.edu.unipamplona.villadent.modules.users.domain.error.EmailNotVerifiedE
 import co.edu.unipamplona.villadent.modules.users.domain.error.InvalidCredentialsException;
 import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
+import co.edu.unipamplona.villadent.modules.users.domain.model.MfaPolicy;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase.LoginCommand;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.MfaChallengeTokens;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.IssuedToken;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TokenGenerator;
@@ -37,11 +39,20 @@ class LoginServiceTest {
     @Mock
     private TokenGenerator tokenGenerator;
 
+    /**
+     * The login of every case here runs without a second factor and with the switch off:
+     * the factor rules have their own test ({@link LoginServiceMfaTest}), and this one
+     * keeps proving that the password step alone still hands out a token.
+     */
+    @Mock
+    private MfaChallengeTokens challenges;
+
     private LoginService service;
 
     @BeforeEach
     void setUp() {
-        service = new LoginService(users, passwordHasher, tokenGenerator);
+        service = new LoginService(
+                users, passwordHasher, tokenGenerator, new MfaPolicy(false), challenges);
     }
 
     @Test

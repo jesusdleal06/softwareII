@@ -10,6 +10,11 @@ import org.mapstruct.MappingTarget;
 @Mapper(config = CentralMapperConfig.class)
 public interface UserPersistenceMapper {
 
+    /**
+     * The second factor columns (V23) are ignored on purpose: they are read only from
+     * Hibernate's side and written by {@code MfaJdbcAdapter}, so saving the identity of
+     * an account never writes them back from a stale copy.
+     */
     @Mapping(target = "id", expression = "java(user.id())")
     @Mapping(target = "name", expression = "java(user.name())")
     @Mapping(target = "email", expression = "java(user.email())")
@@ -18,6 +23,9 @@ public interface UserPersistenceMapper {
     @Mapping(target = "emailVerifiedAt", expression = "java(user.emailVerifiedAt())")
     @Mapping(target = "roleId", source = "roleId")
     @Mapping(target = "clinicId", ignore = true)
+    @Mapping(target = "mfaSecretCiphertext", ignore = true)
+    @Mapping(target = "mfaActivatedAt", ignore = true)
+    @Mapping(target = "mfaLastStep", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     void updateEntity(User user, Long roleId, @MappingTarget UserJpaEntity entity);
@@ -31,6 +39,9 @@ public interface UserPersistenceMapper {
                 role,
                 entity.isActive(),
                 entity.getClinicId(),
-                entity.getEmailVerifiedAt());
+                entity.getEmailVerifiedAt(),
+                entity.getMfaSecretCiphertext(),
+                entity.getMfaActivatedAt(),
+                entity.getMfaLastStep());
     }
 }

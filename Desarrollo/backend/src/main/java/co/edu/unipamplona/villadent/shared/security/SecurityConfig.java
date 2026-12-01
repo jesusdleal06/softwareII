@@ -50,7 +50,12 @@ public class SecurityConfig {
     private static final String CATALOGS = "/api/v1/users/**";
     private static final Set<String> LOOPBACK_DOMAINS = Set.of("localhost", "127.0.0.1");
     private static final String ISSUER = "agendapro";
+    private static final String CLINIC_CLAIM = "clinicId";
+    private static final String MFA_CLAIM = "mfa";
+    private static final String MFA_CHALLENGE = "challenge";
     private static final OAuth2TokenValidator<Jwt> CLINIC_CLAIM_VALIDATOR = SecurityConfig::validateClinicClaim;
+    private static final OAuth2TokenValidator<Jwt> NOT_A_CHALLENGE = SecurityConfig::rejectChallengeTokens;
+    private static final OAuth2TokenValidator<Jwt> IS_A_CHALLENGE = SecurityConfig::requireChallengeClaim;
 
     @Value("${JWT_SECRET:local-dev-jwt-secret-at-least-32-bytes-long-enough}")
     private String jwtSecret;
@@ -60,8 +65,43 @@ public class SecurityConfig {
         NimbusJwtDecoder decoder =
                 NimbusJwtDecoder.withSecretKey(secretKey()).macAlgorithm(MacAlgorithm.HS256).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(ISSUER), CLINIC_CLAIM_VALIDATOR));
+                JwtValidators.createDefaultWithIssuer(ISSUER), CLINIC_CLAIM_VALIDATOR, NOT_A_CHALLENGE));
         return decoder;
+    }
+
+    /**
+     * Decoder of the five minute challenge of the second factor, and only of it: same key
+     * and same issuer as the session token, wrapped in a validator that refuses anything
+     * without the challenge claim. Two separate decoders is what keeps a challenge from
+     * being used as a session token and a session token from being used as a challenge.
+     */
+    @Bean
+    public JwtDecoder mfaChallengeJwtDecoder() {
+        NimbusJwtDecoder decoder =
+                NimbusJwtDecoder.withSecretKey(secretKey()).macAlgorithm(MacAlgorithm.HS256).build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(ISSUER), IS_A_CHALLENGE));
+        return decoder;
+    }
+
+    /**
+     * A challenge proves a password, not a session: the resource server refuses it, so
+     * holding one never reaches a protected endpoint without the second step.
+     */
+    private static OAuth2TokenValidatorResult rejectChallengeTokens(Jwt jwt) {
+        if (MFA_CHALLENGE.equals(jwt.getClaimAsString(MFA_CLAIM))) {
+            return OAuth2TokenValidatorResult.failure(new OAuth2Error(
+                    "invalid_token", "El paso del segundo factor no es una sesión.", null));
+        }
+        return OAuth2TokenValidatorResult.success();
+    }
+
+    private static OAuth2TokenValidatorResult requireChallengeClaim(Jwt jwt) {
+        if (MFA_CHALLENGE.equals(jwt.getClaimAsString(MFA_CLAIM))) {
+            return OAuth2TokenValidatorResult.success();
+        }
+        return OAuth2TokenValidatorResult.failure(new OAuth2Error(
+                "invalid_token", "El token no es un paso del segundo factor.", null));
     }
 
     /** Staff tokens must name their clinic; only platform administrators may omit it. */
@@ -126,7 +166,7 @@ public class SecurityConfig {
         patterns.addAll(verifiedClinicDomains(clinics));
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOriginPatterns(patterns);
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setExposedHeaders(List.of("Location", "Content-Disposition"));
         configuration.setAllowCredentials(true);
@@ -181,8 +221,8 @@ public class SecurityConfig {
                     // Security re-checks that dispatch, so blocking it would turn every error
                     // on a public path into a 401. The original request was already authorized.
                     .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                    .requestMatchers("/api/v1/public/**", "/api/v1/auth/login", "/api/v1/auth/verify-email",
-                            "/actuator/health").permitAll()
+                    .requestMatchers("/api/v1/public/**", "/api/v1/auth/login", "/api/v1/auth/login/mfa",
+                            "/api/v1/auth/verify-email", "/actuator/health").permitAll()
                     .requestMatchers("/api/v1/platform/**").hasRole("PLATAFORMA")
                     .requestMatchers("/api/v1/clinic/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/reports/**").hasRole("AUXILIAR")

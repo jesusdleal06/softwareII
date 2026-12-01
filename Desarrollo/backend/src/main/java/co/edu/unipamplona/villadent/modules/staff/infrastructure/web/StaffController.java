@@ -6,6 +6,7 @@ import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.RegisterS
 import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.SetStaffActiveUseCase;
 import co.edu.unipamplona.villadent.modules.staff.domain.ports.drivers.UpdateStaffUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ResendEmailVerificationUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ResetUserMfaUseCase;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -31,17 +32,20 @@ public class StaffController {
     private final UpdateStaffUseCase updateStaff;
     private final SetStaffActiveUseCase setStaffActive;
     private final ResendEmailVerificationUseCase resendEmailVerification;
+    private final ResetUserMfaUseCase resetUserMfa;
     private final StaffWebMapper mapper;
 
     public StaffController(ListStaffUseCase listStaff, RegisterStaffUseCase registerStaff,
                            UpdateStaffUseCase updateStaff, SetStaffActiveUseCase setStaffActive,
                            ResendEmailVerificationUseCase resendEmailVerification,
+                           ResetUserMfaUseCase resetUserMfa,
                            StaffWebMapper mapper, CurrentUser currentUser) {
         this.listStaff = listStaff;
         this.registerStaff = registerStaff;
         this.updateStaff = updateStaff;
         this.setStaffActive = setStaffActive;
         this.resendEmailVerification = resendEmailVerification;
+        this.resetUserMfa = resetUserMfa;
         this.mapper = mapper;
         this.currentUser = currentUser;
     }
@@ -80,6 +84,17 @@ public class StaffController {
     public ResendEmailVerificationResponse resendEmailVerification(@PathVariable Long id) {
         return mapper.toResponse(
                 resendEmailVerification.resend(id, currentUser.userId()));
+    }
+
+    /**
+     * Removes the second factor of a staff member of the clinic of the session, the way
+     * back in for somebody that lost the phone and the recovery codes. The account is
+     * looked up inside that clinic, so another clinic's account answers 404.
+     */
+    @PostMapping("/{id}/mfa/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetMfa(@PathVariable Long id) {
+        resetUserMfa.reset(id);
     }
 
 }

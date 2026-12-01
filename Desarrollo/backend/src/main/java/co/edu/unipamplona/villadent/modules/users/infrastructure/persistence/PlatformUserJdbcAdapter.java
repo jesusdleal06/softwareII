@@ -23,7 +23,7 @@ public class PlatformUserJdbcAdapter {
 
     private static final String SELECT_PLATFORM_USERS = """
             select u.id_usuario, u.nombre, u.correo, u.password_hash, u.activo, r.nombre_rol,
-                   u.correo_verificado_en
+                   u.correo_verificado_en, u.totp_secret_cifrado, u.totp_activado_en, u.totp_ultimo_paso
               from usuarios u
               join roles r on r.id_rol = u.id_rol
              where u.id_clinica is null
@@ -67,9 +67,7 @@ public class PlatformUserJdbcAdapter {
     public Optional<User> findByEmail(String email) {
         List<User> matches = platformJdbc.query(
                 SELECT_PLATFORM_USERS + " and lower(u.correo) = lower(?)",
-                (row, rowNumber) -> toDomain(row.getLong(1), row.getString(2), row.getString(3),
-                        row.getString(4), row.getBoolean(5), row.getString(6),
-                        row.getTimestamp(7) == null ? null : row.getTimestamp(7).toInstant()),
+                (row, rowNumber) -> toDomain(row),
                 email);
         return matches.stream().findFirst();
     }
@@ -77,9 +75,7 @@ public class PlatformUserJdbcAdapter {
     public Optional<User> findById(Long id) {
         List<User> matches = platformJdbc.query(
                 SELECT_PLATFORM_USERS + " and u.id_usuario = ?",
-                (row, rowNumber) -> toDomain(row.getLong(1), row.getString(2), row.getString(3),
-                        row.getString(4), row.getBoolean(5), row.getString(6),
-                        row.getTimestamp(7) == null ? null : row.getTimestamp(7).toInstant()),
+                (row, rowNumber) -> toDomain(row),
                 id);
         return matches.stream().findFirst();
     }
@@ -95,22 +91,38 @@ public class PlatformUserJdbcAdapter {
                     user.name(), user.email(), user.passwordHash(), user.role().name(), user.isActive(),
                     timestamp(user.emailVerifiedAt()));
             return new User(id, user.name(), user.email(), user.passwordHash(), user.role(), user.isActive(),
-                    null, user.emailVerifiedAt());
+                    null, user.emailVerifiedAt(), user.mfaSecretCiphertext(), user.mfaActivatedAt(),
+                    user.mfaLastStep());
         }
+        // The second factor columns are not written here: MfaJdbcAdapter owns them, so a
+        // save of the identity cannot roll back an activation.
         platformJdbc.update(UPDATE,
                 user.name(), user.email(), user.passwordHash(), user.role().name(), user.isActive(),
                 timestamp(user.emailVerifiedAt()), user.id());
         return new User(user.id(), user.name(), user.email(), user.passwordHash(), user.role(), user.isActive(),
-                null, user.emailVerifiedAt());
+                null, user.emailVerifiedAt(), user.mfaSecretCiphertext(), user.mfaActivatedAt(),
+                user.mfaLastStep());
     }
 
     private static java.sql.Timestamp timestamp(java.time.Instant instant) {
         return instant == null ? null : java.sql.Timestamp.from(instant);
     }
 
-    private static User toDomain(
-            long id, String name, String email, String passwordHash, boolean active, String role,
-            java.time.Instant emailVerifiedAt) {
-        return new User(id, name, email, passwordHash, Role.valueOf(role), active, null, emailVerifiedAt);
+    private static User toDomain(java.sql.ResultSet row) throws java.sql.SQLException {
+        java.sql.Timestamp activatedAt = row.getTimestamp(9);
+        long lastStep = row.getLong(10);
+        boolean noLastStep = row.wasNull();
+        return new User(
+                row.getLong(1),
+                row.getString(2),
+                row.getString(3),
+                row.getString(4),
+                Role.valueOf(row.getString(6)),
+                row.getBoolean(5),
+                null,
+                row.getTimestamp(7) == null ? null : row.getTimestamp(7).toInstant(),
+                row.getBytes(8),
+                activatedAt == null ? null : activatedAt.toInstant(),
+                noLastStep ? null : lastStep);
     }
 }
