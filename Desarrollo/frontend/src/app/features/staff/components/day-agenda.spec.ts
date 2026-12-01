@@ -39,7 +39,7 @@ function withShortProcedure<T>(run: () => T): T {
 }
 
 const APPOINTMENTS: Appointment[] = [
-  // 08:30 Limpieza (30 min) → top (30 × 2.4) + 16 + 2 = 90px, height 72 − 4 = 68px.
+  // 08:30 Limpieza (30 min) → top (30 × 2.4) + 2 = 74px, height 72 − 4 = 68px.
   makeAppointment({
     id: 'a1',
     dentistId: 'd1',
@@ -50,7 +50,7 @@ const APPOINTMENTS: Appointment[] = [
     patientName: 'Gloria Mantilla',
   }),
   // 14:00 Exodoncia (60 min): the break is one 40px row instead of 2 h × 2.4,
-  // so top (360 × 2.4) + 16 − 248 + 2 = 634px, height 144 − 4 = 140px.
+  // so top (360 × 2.4) − 248 + 2 = 618px, height 144 − 4 = 140px.
   makeAppointment({
     id: 'a2',
     dentistId: 'd1',
@@ -154,20 +154,52 @@ describe('DayAgenda', () => {
     expect((el.querySelector('.grid') as HTMLElement).style.gridTemplateColumns).toBe(
       '5rem repeat(3, minmax(0, 1fr))',
     );
-    // 08:00-18:00 with the two hours of break compressed into a single 40px row:
-    // 480 × 2.4 − 248 + 2 × 16 = 1224px.
-    expect((cols[0] as HTMLElement).style.height).toBe('1224px');
+    // 08:00-18:00 with the two hours of break compressed into a single 40px row and no
+    // outer margin: 480 × 2.4 − 248 = 1192px.
+    expect((cols[0] as HTMLElement).style.height).toBe('1192px');
     expect(text(el)).toContain('8:00 AM');
     expect(text(el)).toContain('6:00 PM');
     expect(el.querySelector('[data-testid="descanso"]')).not.toBeNull();
     expect(frame().style.maxWidth).toBe('');
   });
 
+  it('starts and ends the timeline on the first and last hour, with no outer bands', () => {
+    render();
+    const rules = Array.from(columns()[0].querySelectorAll<HTMLElement>('.border-border'));
+    // The opening hour sits on the header's edge and the closing one on the bottom edge.
+    expect(rules[0].style.top).toBe('0px');
+    expect(rules[rules.length - 1].style.top).toBe('1192px');
+
+    const labels = Array.from(el.querySelectorAll<HTMLElement>('span.right-2'));
+    // The first and last labels hang from their own line instead of being centred on it,
+    // which is what the margin used to buy.
+    expect(labels[0].style.top).toBe('0px');
+    expect(labels[0].className).not.toContain('-translate-y-1/2');
+    expect(labels[labels.length - 1].className).toContain('-translate-y-full');
+    // The hour that closes the break shares its line with the bottom of that row: centred,
+    // the top half of the label would be painted over.
+    const afterBreak = labels.find((label) => text(label) === '2:00 PM') as HTMLElement;
+    expect(afterBreak.className).not.toContain('-translate-y-1/2');
+  });
+
+  it('anchors the break row and the lanes in the same coordinate system', () => {
+    render();
+    const strip = el.querySelector('[data-testid="descanso"]') as HTMLElement;
+    const holder = strip.parentElement as HTMLElement;
+    // The row is positioned against the container that also holds the lane grid, so its
+    // top is the hour itself and not the hour plus the header.
+    expect(holder.className).toContain('relative');
+    expect(holder.querySelectorAll('[aria-label^="Agenda de "]')).toHaveLength(3);
+    expect(holder.querySelector('.grid')?.getAttribute('style')).toContain(
+      'grid-template-columns',
+    );
+  });
+
   it('collapses the lunch break into one compact row with its range', () => {
     render();
     const row = el.querySelector('[data-testid="descanso"]') as HTMLElement;
-    // 12:00 is 240 min after the axis start: (240 × 2.4) + 16.
-    expect(row.style.top).toBe('592px');
+    // 12:00 is 240 min after the axis start: 240 × 2.4.
+    expect(row.style.top).toBe('576px');
     // Two hours of break spend one row of 40px, not the 288px they take on the axis.
     expect(row.style.height).toBe('40px');
     expect(text(row)).toContain('Descanso');
@@ -203,10 +235,10 @@ describe('DayAgenda', () => {
   it('positions and sizes each block by start time and duration', () => {
     render();
     const morning = block('Gloria Mantilla');
-    expect(morning.style.top).toBe('90px');
+    expect(morning.style.top).toBe('74px');
     expect(morning.style.height).toBe('68px');
     const afternoon = block('Rosa Jaimes');
-    expect(afternoon.style.top).toBe('634px');
+    expect(afternoon.style.top).toBe('618px');
     expect(afternoon.style.height).toBe('140px');
     expect(text(afternoon)).toContain('Exodoncia · 2:00 PM-3:00 PM');
     // Blocks of 100px or more also show the phone.
@@ -440,10 +472,10 @@ describe('DayAgenda', () => {
     // 08:00-13:00: the afternoon is not part of the day.
     expect(axisLabels()).toEqual(['8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '1:00 PM']);
     expect(text(el)).not.toContain('Descanso');
-    // 300 min × 2.4 + 2 × 16 = 752px.
-    expect((columns()[0] as HTMLElement).style.height).toBe('752px');
-    // 12:30 → (270 × 2.4) + 16 + 2 = 666px; height 30 × 2.4 − 4 = 68px.
-    expect(block('Ana Beltrán').style.top).toBe('666px');
+    // 300 min × 2.4 = 720px, no outer margin.
+    expect((columns()[0] as HTMLElement).style.height).toBe('720px');
+    // 12:30 → (270 × 2.4) + 2 = 650px; height 30 × 2.4 − 4 = 68px.
+    expect(block('Ana Beltrán').style.top).toBe('650px');
     expect(block('Ana Beltrán').style.height).toBe('68px');
   });
 
@@ -458,7 +490,7 @@ describe('DayAgenda', () => {
     const legacy = makeAppointment({ id: 'sat1', dentistId: 'd1', time: '10:00', patientName: 'Rosa Jaimes' });
     render({ dateKey: SATURDAY, appointments: [legacy] });
     expect(block('Rosa Jaimes')).not.toBeNull();
-    expect(block('Rosa Jaimes').style.top).toBe('306px');
+    expect(block('Rosa Jaimes').style.top).toBe('290px');
     expect(text(el)).toContain('La clínica no abre los sábados');
   });
 

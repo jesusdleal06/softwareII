@@ -25,8 +25,6 @@ const PX_PER_MINUTE = 2.4;
  * what makes the morning and the afternoon meet without a hole in the agenda.
  */
 const BREAK_ROW_HEIGHT = 40;
-/** Room so the first and last hour labels are not clipped. */
-const MARGIN = 16;
 const TIME_AXIS_REM = 5;
 const SINGLE_LANE_MAX_REM = 30;
 export const SINGLETON_FRAME_CONTENT_WIDTH = `${TIME_AXIS_REM + SINGLE_LANE_MAX_REM}rem`;
@@ -67,8 +65,14 @@ function breakShrink(minutes: number, lunch: LunchSpan | null): number {
   return (lunch.end - lunch.start) * PX_PER_MINUTE - BREAK_ROW_HEIGHT;
 }
 
+/**
+ * The timeline starts exactly on the first hour and ends on the last one: no outer margin,
+ * so no empty band shows up above the opening hour or under the closing one. The first and
+ * last labels are anchored to their own line instead of centred on it, which is what the
+ * margin used to buy.
+ */
 function positionFor(minutes: number, axisStart: number, lunch: LunchSpan | null): number {
-  return (minutes - axisStart) * PX_PER_MINUTE + MARGIN - breakShrink(minutes, lunch);
+  return (minutes - axisStart) * PX_PER_MINUTE - breakShrink(minutes, lunch);
 }
 
 /**
@@ -282,11 +286,21 @@ interface AgendaRow {
           </div>
         }
 
+        <!-- Everything under the headers shares one coordinate system: the axis, the lanes
+             and the break row, so the row lands on its hour instead of on the header. -->
+        <div class="relative [grid-column:1/-1]">
+        <div class="grid" [style.grid-template-columns]="gridColumns()">
         <!-- Hour axis: the selected day's own windows. -->
         <div class="relative" [style.height.px]="axisHeight()">
-          @for (h of hours(); track h) {
+          @for (h of hours(); track h; let first = $first, last = $last) {
             <span
-              class="absolute right-2 -translate-y-1/2 text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap"
+              [class]="
+                cn(
+                  'absolute right-2 text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap',
+                  anchorsToTop(h, first) || last ? '' : '-translate-y-1/2',
+                  last && !anchorsToTop(h, first) ? '-translate-y-full' : ''
+                )
+              "
               [style.top.px]="top(h)"
             >
               {{ formatTimeFromMinutes(h) }}
@@ -347,6 +361,7 @@ interface AgendaRow {
             }
           </div>
         }
+        </div>
         @if (lunchBreak(); as band) {
           <!-- One row for the whole agenda: the lanes and the axis skip the hours the
                clinic closes, and this row states them instead of two hours of empty grid. -->
@@ -370,6 +385,7 @@ interface AgendaRow {
             </span>
           </div>
         }
+        </div>
         </div>
         }
       }
@@ -416,7 +432,7 @@ export class DayAgenda {
     const span = (this.axisEnd() - this.axisStart()) * PX_PER_MINUTE;
     const band = this.lunchBreak();
     const skipped = band ? (band.end - band.start) * PX_PER_MINUTE - BREAK_ROW_HEIGHT : 0;
-    return span - skipped + MARGIN * 2;
+    return span - skipped;
   });
   protected readonly hours = computed(() => {
     const band = this.lunchBreak();
@@ -445,6 +461,16 @@ export class DayAgenda {
 
   protected top(minutes: number): number {
     return positionFor(minutes, this.axisStart(), this.lunchBreak());
+  }
+
+  /**
+   * Whether the hour label hangs from its own line instead of being centred on it: the
+   * first hour has no room above, and the hour that closes the break shares its line with
+   * the bottom edge of the break row, which would cover the top half of a centred label.
+   */
+  protected anchorsToTop(minutes: number, first: boolean): boolean {
+    const band = this.lunchBreak();
+    return first || (band !== null && minutes === band.end);
   }
 
   /** Narrow screens cannot fit several columns: one dentist at a time with tabs. */
