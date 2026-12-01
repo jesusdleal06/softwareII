@@ -190,7 +190,7 @@ class AssistantProfileIntegrationTest {
     }
 
     @Test
-    @DisplayName("V24: the migration backfills an existing assistant account name")
+    @DisplayName("V26: the migration backfills an existing assistant account name")
     void backfillsLegacyAccountNames() throws Exception {
         var config = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())

@@ -14,7 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * V24 sobre una base que ya tiene auxiliares: un nombre de una palabra deja el apellido nulo,
+ * V26 sobre una base que ya tiene auxiliares: un nombre de una palabra deja el apellido nulo,
  * uno largo reparte lo de en medio en el segundo nombre y una cuenta desactivada nace con el
  * perfil desactivado (S1, S2).
  */
@@ -26,7 +26,7 @@ class AssistantMigrationBackfillIntegrationTest {
     @Autowired PostgreSQLContainer postgres;
 
     @Test
-    @DisplayName("V24: backfills one-token, five-token and deactivated assistant accounts")
+    @DisplayName("V26: backfills one-token, five-token and deactivated assistant accounts")
     void backfillsEdgeCases() {
         Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
