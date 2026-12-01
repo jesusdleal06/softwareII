@@ -38,10 +38,20 @@ interface LandingSection {
           href="#inicio"
           class="inline-flex items-center gap-2.5 text-lg font-semibold whitespace-nowrap"
         >
-          <span
-            class="grid size-[26px] place-items-center rounded-[7px] border-[1.5px] border-foreground text-[10px] tracking-[-0.04em]"
-            >AP</span
-          >
+          <img
+            src="brand/agendapro-logo.svg"
+            alt=""
+            width="18"
+            height="26"
+            class="h-[26px] w-auto shrink-0 dark:hidden"
+          />
+          <img
+            src="brand/agendapro-logo-dark.svg"
+            alt=""
+            width="18"
+            height="26"
+            class="hidden h-[26px] w-auto shrink-0 dark:block"
+          />
           <span>AgendaPro</span>
         </a>
         <nav class="hidden items-center gap-6 sm:flex" aria-label="Navegación principal">
