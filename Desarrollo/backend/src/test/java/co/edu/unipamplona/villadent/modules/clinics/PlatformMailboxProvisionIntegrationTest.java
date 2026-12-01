@@ -189,4 +189,49 @@ class PlatformMailboxProvisionIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty());
     }
+
+    @Test
+    @DisplayName("R1/R3/R4: la invitación caducada se reemite desde el panel y la clínica no queda sin acceso")
+    void thePlatformReissuesAnInvitationThatExpired() throws Exception {
+        String slug = "rec-" + UUID.randomUUID().toString().substring(0, 8);
+        String email = "auxiliar-" + UUID.randomUUID() + "@nueva.test";
+
+        MvcResult created = createClinic(slug, email).andExpect(status().isCreated()).andReturn();
+        long clinicId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.id")).longValue();
+        Long userId = db.queryForObject("SELECT id_usuario FROM usuarios WHERE correo = ?", Long.class, email);
+
+        // La invitación original se perdió: su enlace caducó antes de abrirse.
+        db.update("UPDATE tokens_verificacion_correo SET expira_en = now() - interval '1 hour' "
+                + "WHERE id_clinica = ?", clinicId);
+        String expired = transport.latestTokenTo(email).orElseThrow();
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .header("X-Clinic-Slug", slug)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"%s\"}".formatted(expired)))
+                .andExpect(status().isBadRequest());
+
+        // La única salida es el panel de plataforma: sin él, la clínica no tendría a nadie dentro.
+        mockMvc.perform(post("/api/v1/platform/clinics/%d/assistants/%d/verification"
+                        .formatted(clinicId, userId))
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(platformToken)))
+                .andExpect(status().isNoContent());
+
+        assertThat(tokensOf(clinicId)).isEqualTo(2);
+        String fresh = transport.latestTokenTo(email).orElseThrow();
+        assertThat(fresh).isNotEqualTo(expired);
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .header("X-Clinic-Slug", slug)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"%s\"}".formatted(fresh)))
+                .andExpect(status().isOk());
+
+        loginAttempt(slug, email).andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
+
+        // Reemitir para una cuenta ya confirmada no tiene sentido y se rechaza.
+        mockMvc.perform(post("/api/v1/platform/clinics/%d/assistants/%d/verification"
+                        .formatted(clinicId, userId))
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(platformToken)))
+                .andExpect(status().isConflict());
+    }
 }

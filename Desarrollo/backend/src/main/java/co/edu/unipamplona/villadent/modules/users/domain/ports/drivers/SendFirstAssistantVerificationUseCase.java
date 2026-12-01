@@ -16,4 +16,13 @@ public interface SendFirstAssistantVerificationUseCase {
      * @param email the address of the first auxiliary, already normalized by its factory.
      */
     void sendToFirstAssistant(Long clinicId, String email);
+
+    /**
+     * Issues a new link for an assistant that has not confirmed its address yet, so a lost,
+     * expired or never delivered invitation can be recovered without recreating the clinic.
+     *
+     * @param clinicId the clinic the account belongs to.
+     * @param userId the assistant to reissue the link for; it must still be pending.
+     */
+    void resendToAssistant(Long clinicId, Long userId);
 }

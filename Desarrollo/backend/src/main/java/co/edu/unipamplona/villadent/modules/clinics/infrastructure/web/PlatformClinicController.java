@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SendFirstAssistantVerificationUseCase;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -33,6 +34,7 @@ public class PlatformClinicController {
     private final SaveClinicEmailCredentialsUseCase saveEmailCredentials;
     private final ClinicWebMapper mapper;
     private final CurrentUser currentUser;
+    private final SendFirstAssistantVerificationUseCase assistantVerification;
 
     public PlatformClinicController(
             ListPlatformClinicsUseCase listClinics,
@@ -42,7 +44,8 @@ public class PlatformClinicController {
             SaveClinicWhatsAppCredentialsUseCase saveCredentials,
             SaveClinicEmailCredentialsUseCase saveEmailCredentials,
             ClinicWebMapper mapper,
-            CurrentUser currentUser) {
+            CurrentUser currentUser,
+            SendFirstAssistantVerificationUseCase assistantVerification) {
         this.listClinics = listClinics;
         this.provisionClinic = provisionClinic;
         this.updateClinic = updateClinic;
@@ -51,6 +54,7 @@ public class PlatformClinicController {
         this.saveEmailCredentials = saveEmailCredentials;
         this.mapper = mapper;
         this.currentUser = currentUser;
+        this.assistantVerification = assistantVerification;
     }
 
     @GetMapping
@@ -98,5 +102,18 @@ public class PlatformClinicController {
             @PathVariable long id, @Valid @RequestBody ClinicEmailRequest request) {
         return mapper.toEmailResponse(saveEmailCredentials.save(
                 id, mapper.toEmailCommand(request, currentUser.userId())));
+    }
+
+    /**
+     * Reissues the confirmation link of an assistant that has not verified its address yet.
+     *
+     * <p>It is the recovery path of a clinic created from this panel: the staff resend needs an
+     * assistant already signed in, and a new clinic only has the pending one, so without this
+     * an expired or never delivered invitation would leave that clinic without access.
+     */
+    @PostMapping("/{id}/assistants/{userId}/verification")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendAssistantVerification(@PathVariable long id, @PathVariable long userId) {
+        assistantVerification.resendToAssistant(id, userId);
     }
 }
