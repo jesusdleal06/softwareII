@@ -49,8 +49,8 @@ const APPOINTMENTS: Appointment[] = [
     time: '08:30',
     patientName: 'Gloria Mantilla',
   }),
-  // 14:00 Exodoncia (60 min): the two hours the clinic closes are not on the scale,
-  // so top (360 × 2.4) − 288 + 2 = 578px, height 144 − 4 = 140px.
+  // 14:00 Exodoncia (60 min): the two hours the clinic closes only keep the 40px divider,
+  // so top (360 × 2.4) − 248 + 2 = 618px, height 144 − 4 = 140px.
   makeAppointment({
     id: 'a2',
     dentistId: 'd1',
@@ -154,9 +154,9 @@ describe('DayAgenda', () => {
     expect((el.querySelector('.grid') as HTMLElement).style.gridTemplateColumns).toBe(
       '5rem repeat(3, minmax(0, 1fr))',
     );
-    // 08:00-18:00 without the two hours the clinic closes and without an outer margin:
-    // 600 min × 2.4 − 288 = 1152px.
-    expect((cols[0] as HTMLElement).style.height).toBe('1152px');
+    // 08:00-18:00 with the closed hours reduced to the 40px divider and no outer margin:
+    // 600 min × 2.4 − 248 = 1192px.
+    expect((cols[0] as HTMLElement).style.height).toBe('1192px');
     expect(text(el)).toContain('8:00 AM');
     expect(text(el)).toContain('6:00 PM');
     expect(el.querySelector('[data-testid="descanso"]')).toBeNull();
@@ -168,7 +168,7 @@ describe('DayAgenda', () => {
     const rules = Array.from(columns()[0].querySelectorAll<HTMLElement>('.border-border'));
     // The opening hour sits on the header's edge and the closing one on the bottom edge.
     expect(rules[0].style.top).toBe('0px');
-    expect(rules[rules.length - 1].style.top).toBe('1152px');
+    expect(rules[rules.length - 1].style.top).toBe('1192px');
 
     const labels = Array.from(el.querySelectorAll<HTMLElement>('span.right-2'));
     // The first and last labels hang from their own line instead of being centred on it,
@@ -185,7 +185,7 @@ describe('DayAgenda', () => {
     expect(morning.style.top).toBe('74px');
     expect(morning.style.height).toBe('68px');
     const afternoon = block('Rosa Jaimes');
-    expect(afternoon.style.top).toBe('578px');
+    expect(afternoon.style.top).toBe('618px');
     expect(afternoon.style.height).toBe('140px');
     expect(text(afternoon)).toContain('Exodoncia · 2:00 PM-3:00 PM');
     // Blocks of 100px or more also show the phone.
@@ -344,13 +344,33 @@ describe('DayAgenda', () => {
     expect(el.querySelector('.bg-destructive.h-0\\.5')).toBeNull();
   });
 
-  it('draws no break row, in either view', () => {
+  it('draws a divider where the clinic closes, with 12:00 above it and 2:00 below', () => {
     render();
-    expect(el.querySelector('[data-testid="descanso"]')).toBeNull();
-    expect(text(el)).not.toContain('Descanso');
-    render({ compact: true });
-    expect(el.querySelector('[data-testid="descanso"]')).toBeNull();
-    expect(text(el)).not.toContain('Descanso');
+    const divider = el.querySelector('[data-testid="divisor"]') as HTMLElement;
+    // 12:00 is 240 min after the axis start: 240 × 2.4 = 576px, one row of 40px.
+    expect(divider.style.top).toBe('576px');
+    expect(divider.style.height).toBe('40px');
+    // No word on the band: the axis states the hours it covers.
+    expect(text(divider)).toBe('');
+
+    const labels = Array.from(el.querySelectorAll<HTMLElement>('span.right-2'));
+    const noon = labels.find((label) => text(label) === '12:00 PM') as HTMLElement;
+    const afternoon = labels.find((label) => text(label) === '2:00 PM') as HTMLElement;
+    // 12:00 hangs above the band and 2:00 PM below it, so neither is painted over.
+    expect(noon.style.top).toBe('576px');
+    expect(noon.className).toContain('-translate-y-full');
+    expect(afternoon.style.top).toBe('616px');
+    expect(afternoon.className).not.toContain('-translate-y');
+  });
+
+  it('leaves no half-hour rule inside the divider', () => {
+    render();
+    const rules = Array.from(columns()[0].querySelectorAll<HTMLElement>('.border-border\\/60'));
+    const tops = rules.map((rule) => Number.parseInt(rule.style.top, 10));
+    // 12:30 and 13:30 do not exist: those minutes are the band itself.
+    expect(tops).not.toContain(648);
+    expect(tops).not.toContain(792);
+    expect(tops).toContain(504);
   });
 
   describe('compact view', () => {
@@ -414,6 +434,12 @@ describe('DayAgenda', () => {
       render({ compact: false });
       expect(el.querySelector('[data-testid="agenda-compacta"]')).toBeNull();
       expect(columns()).toHaveLength(3);
+    });
+
+    it('draws no divider in the compact table', () => {
+      render({ compact: true });
+      expect(el.querySelector('[data-testid="divisor"]')).toBeNull();
+      expect(rows()).toEqual(['8:00 AM', '10:00 AM', '2:00 PM']);
     });
 
     it('keeps the empty and closed states untouched', () => {

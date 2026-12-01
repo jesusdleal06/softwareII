@@ -19,6 +19,13 @@ const DAY_START_FALLBACK = 8 * 60; // 8:00
 const DAY_END_FALLBACK = 18 * 60; // 18:00
 /** 30 min = 72px: enough for name + procedure without clipping. */
 const PX_PER_MINUTE = 2.4;
+/**
+ * Height of the divider the agenda draws where the clinic closes between turns. The two
+ * hours do not keep their proportional space, but they are not dropped either: the band
+ * carries the hour that starts it above and the hour that resumes the day below, so 11:00
+ * never jumps straight to 2:00 PM.
+ */
+const BREAK_ROW_HEIGHT = 40;
 const TIME_AXIS_REM = 5;
 const SINGLE_LANE_MAX_REM = 30;
 export const SINGLETON_FRAME_CONTENT_WIDTH = `${TIME_AXIS_REM + SINGLE_LANE_MAX_REM}rem`;
@@ -50,13 +57,12 @@ interface LunchSpan {
 }
 
 /**
- * Pixels the break takes out of the scale above this minute. The agenda draws no row for
- * it: the morning and the afternoon simply meet, without the two hours the clinic closes
- * in between. Minutes before the break keep their proportional position.
+ * Pixels the break takes out of the scale above this minute: the hours the clinic closes
+ * keep only the divider row. Minutes before the break keep their proportional position.
  */
 function breakShrink(minutes: number, lunch: LunchSpan | null): number {
   if (!lunch || minutes < lunch.end) return 0;
-  return (lunch.end - lunch.start) * PX_PER_MINUTE;
+  return (lunch.end - lunch.start) * PX_PER_MINUTE - BREAK_ROW_HEIGHT;
 }
 
 /**
@@ -257,16 +263,7 @@ interface AgendaRow {
         <!-- Hour axis: the selected day's own windows. -->
         <div class="relative" [style.height.px]="axisHeight()">
           @for (h of hours(); track h; let first = $first, last = $last) {
-            <span
-              [class]="
-                cn(
-                  'absolute right-2 text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap',
-                  anchorsToTop(h, first) || last ? '' : '-translate-y-1/2',
-                  last && !anchorsToTop(h, first) ? '-translate-y-full' : ''
-                )
-              "
-              [style.top.px]="top(h)"
-            >
+            <span [class]="labelClass(h, first, last)" [style.top.px]="top(h)">
               {{ formatTimeFromMinutes(h) }}
             </span>
           }
@@ -325,6 +322,15 @@ interface AgendaRow {
             }
           </div>
         }
+        @if (breakSpan(); as band) {
+          <div
+            data-testid="divisor"
+            class="absolute inset-x-0 border-y border-border bg-muted"
+            [style.top.px]="top(band.start)"
+            [style.height.px]="breakRowHeight"
+            aria-hidden="true"
+          ></div>
+        }
         </div>
         </div>
         </div>
@@ -370,7 +376,7 @@ export class DayAgenda {
   protected readonly axisHeight = computed(() => {
     const span = (this.axisEnd() - this.axisStart()) * PX_PER_MINUTE;
     const band = this.breakSpan();
-    const skipped = band ? (band.end - band.start) * PX_PER_MINUTE : 0;
+    const skipped = band ? (band.end - band.start) * PX_PER_MINUTE - BREAK_ROW_HEIGHT : 0;
     return span - skipped;
   });
   protected readonly hours = computed(() => {
@@ -378,30 +384,45 @@ export class DayAgenda {
     return Array.from(
       { length: (this.axisEnd() - this.axisStart()) / 60 + 1 },
       (_, i) => this.axisStart() + i * 60,
-    ).filter((h) => !band || h < band.start || h >= band.end);
+    ).filter((h) => !band || h <= band.start || h >= band.end);
   });
-  protected readonly halfHours = computed(() => this.hours().slice(0, -1));
+  /** Half-hour rules, never inside the divider: those minutes are not on the scale. */
+  protected readonly halfHours = computed(() => {
+    const band = this.breakSpan();
+    return this.hours()
+      .slice(0, -1)
+      .filter((h) => !band || !(h + 30 > band.start && h + 30 < band.end));
+  });
 
   /**
    * The hours the clinic closes between the two windows. The agenda draws no row for
    * them: the scale skips them, so the morning and the afternoon meet. A day with a
    * single window (Sunday) has none.
    */
-  private readonly breakSpan = computed(() => {
+  protected readonly breakSpan = computed(() => {
     const [morning, afternoon] = this.windows();
     return afternoon ? { start: morning.end, end: afternoon.start } : null;
   });
+
+  protected readonly breakRowHeight = BREAK_ROW_HEIGHT;
 
   protected top(minutes: number): number {
     return positionFor(minutes, this.axisStart(), this.breakSpan());
   }
 
   /**
-   * Whether the hour label hangs from its own line instead of being centred on it: the
-   * first hour has no room above it.
+   * Where each hour label sits against its own line. The first hour has no room above it;
+   * the last has none below. The hour that opens the divider hangs above the band and the
+   * one that closes it hangs below, so 12:00 and 2:00 PM never collide with the row.
    */
-  protected anchorsToTop(minutes: number, first: boolean): boolean {
-    return first || minutes === this.axisStart();
+  protected labelClass(minutes: number, first: boolean, last: boolean): string {
+    const band = this.breakSpan();
+    const below = first || (band !== null && minutes === band.end);
+    const above = last || (band !== null && minutes === band.start);
+    return cn(
+      'absolute right-2 text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap',
+      below ? '' : above ? '-translate-y-full' : '-translate-y-1/2',
+    );
   }
 
   /** Narrow screens cannot fit several columns: one dentist at a time with tabs. */
