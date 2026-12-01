@@ -1,6 +1,9 @@
 package co.edu.unipamplona.villadent.modules.webhooks.infrastructure.web;
 
+import co.edu.unipamplona.villadent.modules.webhooks.domain.model.InboundWhatsAppMessage;
+import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.WhatsAppInboundMessageReader;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.WhatsAppWebhookReader;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -8,10 +11,10 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Parses the verified webhook body with the application {@link ObjectMapper}.
  * A body that is not the JSON Meta documents is not an error: it carries no phone
- * number id, so the event is acknowledged and ignored (CP-RF14-11).
+ * number id and no messages, so the event is acknowledged and ignored (CP-RF14-11).
  */
 @Component
-public class JacksonWhatsAppWebhookReader implements WhatsAppWebhookReader {
+public class JacksonWhatsAppWebhookReader implements WhatsAppWebhookReader, WhatsAppInboundMessageReader {
 
     private final ObjectMapper objectMapper;
 
@@ -21,11 +24,25 @@ public class JacksonWhatsAppWebhookReader implements WhatsAppWebhookReader {
 
     @Override
     public Optional<String> phoneNumberId(byte[] rawBody) {
+        return payload(rawBody).flatMap(WhatsAppWebhookPayload::firstPhoneNumberId);
+    }
+
+    @Override
+    public List<InboundWhatsAppMessage> textMessages(byte[] rawBody) {
+        return payload(rawBody)
+                .map(WhatsAppWebhookPayload::textMessages)
+                .orElseGet(List::of)
+                .stream()
+                .map(message -> new InboundWhatsAppMessage(message.from(), message.text().body()))
+                .toList();
+    }
+
+    private Optional<WhatsAppWebhookPayload> payload(byte[] rawBody) {
         if (rawBody == null || rawBody.length == 0) {
             return Optional.empty();
         }
         try {
-            return objectMapper.readValue(rawBody, WhatsAppWebhookPayload.class).firstPhoneNumberId();
+            return Optional.of(objectMapper.readValue(rawBody, WhatsAppWebhookPayload.class));
         } catch (RuntimeException malformed) {
             return Optional.empty();
         }

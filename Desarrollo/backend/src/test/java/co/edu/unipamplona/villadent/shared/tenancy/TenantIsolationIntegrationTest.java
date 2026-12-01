@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
-import co.edu.unipamplona.villadent.support.CapturingVerificationSender;
 import co.edu.unipamplona.villadent.support.TenantTestSupport;
 import co.edu.unipamplona.villadent.support.VerificationTestConfiguration;
 import java.time.DayOfWeek;
@@ -49,9 +48,6 @@ class TenantIsolationIntegrationTest {
 
     @Autowired
     private PasswordHasher passwordHasher;
-
-    @Autowired
-    private CapturingVerificationSender verificationSender;
 
     private long clinicB;
 
@@ -110,7 +106,7 @@ class TenantIsolationIntegrationTest {
         String phone = TenantTestSupport.uniquePhone();
 
         String tokenA = TenantTestSupport.verificationToken(
-                mockMvc, verificationSender, CLINIC_A_SLUG, phone);
+                mockMvc, CLINIC_A_SLUG, phone);
         mockMvc.perform(post("/api/v1/public/appointments")
                         .header(CLINIC_SLUG_HEADER, CLINIC_A_SLUG)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -118,7 +114,7 @@ class TenantIsolationIntegrationTest {
                 .andExpect(status().isCreated());
 
         String tokenB = TenantTestSupport.verificationToken(
-                mockMvc, verificationSender, TenantTestSupport.CLINIC_B_SLUG, phone);
+                mockMvc, TenantTestSupport.CLINIC_B_SLUG, phone);
         mockMvc.perform(post("/api/v1/public/appointments")
                         .header(CLINIC_SLUG_HEADER, TenantTestSupport.CLINIC_B_SLUG)
                         .contentType(MediaType.APPLICATION_JSON)

@@ -38,6 +38,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class WhatsAppWebhookController {
 
     public static final String PATH = "/api/v1/public/whatsapp/webhook";
+
+    private static final int MAX_BODY_BYTES = 64 * 1024;
     public static final String SIGNATURE_HEADER = "X-Hub-Signature-256";
 
     private static final String SUBSCRIBE_MODE = "subscribe";
@@ -88,6 +90,10 @@ public class WhatsAppWebhookController {
             HttpServletRequest request) throws IOException {
         // The raw bytes are what Meta signed: never a re-serialized payload.
         byte[] rawBody = request.getInputStream().readAllBytes();
+        if (rawBody.length > MAX_BODY_BYTES) {
+            log.warn("Se rechazó el evento del webhook de WhatsApp: el cuerpo supera los 64 KB.");
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).build();
+        }
         WebhookHandling handling = webhook.receive(signature, rawBody);
         return switch (handling.result()) {
             case ACCEPTED -> {

@@ -6,12 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.NormalizePhoneUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.error.TooManyCodeRequestsException;
-import co.edu.unipamplona.villadent.modules.verification.domain.error.VerificationUnavailableException;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.PhoneVerificationCode;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.VerificationState;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.RequestVerificationCodeUseCase.RequestCodeCommand;
@@ -40,7 +38,6 @@ class RequestVerificationCodeServiceTest {
     private static final String VERIFICATION_ID = "verification-id";
     private static final String CODE_HASH = "hash-of-123456";
     private static final String VERIFICATION_ID_HASH = "hash-of-verification-id";
-    private static final String BUSINESS_NUMBER = "573160992256";
     private static final Instant NOW = Instant.parse("2026-10-26T15:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneId.of("America/Bogota"));
     private static final Instant ONE_HOUR_AGO = NOW.minus(1, ChronoUnit.HOURS);
@@ -58,7 +55,7 @@ class RequestVerificationCodeServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RequestVerificationCodeService(phones, codes, secrets, CLOCK, BUSINESS_NUMBER, 3, 10);
+        service = new RequestVerificationCodeService(phones, codes, secrets, CLOCK, 3, 10);
         when(phones.normalize(PHONE)).thenReturn(PHONE);
     }
 
@@ -145,15 +142,4 @@ class RequestVerificationCodeServiceTest {
         verify(codes, never()).save(any());
     }
 
-    @Test
-    @DisplayName("CP-RF02-04: a missing clinic number makes the verification unavailable and stores nothing")
-    void missingBusinessNumberStoresNothing() {
-        RequestVerificationCodeService withoutNumber =
-                new RequestVerificationCodeService(phones, codes, secrets, CLOCK, " ", 3, 10);
-
-        assertThatThrownBy(() -> withoutNumber.request(new RequestCodeCommand(PHONE, CLIENT_IP)))
-                .isInstanceOf(VerificationUnavailableException.class)
-                .hasMessage(VerificationUnavailableException.MESSAGE);
-        verifyNoInteractions(codes, secrets);
-    }
 }

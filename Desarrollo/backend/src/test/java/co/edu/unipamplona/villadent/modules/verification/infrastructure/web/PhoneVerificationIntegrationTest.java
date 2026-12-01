@@ -55,7 +55,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Import({TestcontainersConfiguration.class, VerificationTestConfiguration.class})
 @SpringBootTest(properties = "app.bootstrap-admin.enabled=false")
@@ -95,6 +96,9 @@ class PhoneVerificationIntegrationTest {
 
     @Autowired
     private CapturingVerificationReplySender replySender;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private String uniquePhone() {
         return "3" + ThreadLocalRandom.current().nextInt(100_000_000, 1_000_000_000);
@@ -577,18 +581,27 @@ class PhoneVerificationIntegrationTest {
     }
 
     @Test
-    @Transactional
     @DisplayName("CP-RF02-04: the courtesy reply waits until the verification commits")
     void courtesyReplyWaitsForTheCommit() throws Exception {
         String phone = uniquePhone();
-        MvcResult started = requestCode(phone).andExpect(status().isCreated()).andReturn();
-        String code = JsonPath.read(started.getResponse().getContentAsString(), "$.code");
-        replySender.clear();
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 
-        sendCode(phone, code);
+        transaction.executeWithoutResult(status -> {
+            try {
+                MvcResult started = requestCode(phone).andExpect(status().isCreated()).andReturn();
+                String code = JsonPath.read(started.getResponse().getContentAsString(), "$.code");
+                replySender.clear();
 
-        assertThat(stored(phone).state()).isEqualTo(VerificationState.VERIFIED);
-        assertThat(replySender.replies()).isEmpty();
+                sendCode(phone, code);
+
+                assertThat(stored(phone).state()).isEqualTo(VerificationState.VERIFIED);
+                assertThat(replySender.replies()).isEmpty();
+            } catch (Exception exception) {
+                throw new IllegalStateException(exception);
+            }
+        });
+
+        assertThat(replySender.replies()).hasSize(1);
     }
 
     @Test

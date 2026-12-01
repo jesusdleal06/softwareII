@@ -22,6 +22,7 @@ public final class PublicBookingTestSupport {
     public static final String APP_SECRET = "test-app-secret";
     public static final String VERIFY_TOKEN = "test-verify-token";
     public static final String BUSINESS_NUMBER = "573160992256";
+    public static final String PHONE_NUMBER_ID = "demo-phone-number-id";
 
     private static final String CODE_REQUESTS = "/api/v1/public/phone-verifications";
     private static final String WEBHOOK = "/api/v1/public/whatsapp/webhook";
@@ -60,7 +61,12 @@ public final class PublicBookingTestSupport {
     }
 
     public static void sendMessage(MockMvc mockMvc, String from, String text) throws Exception {
-        byte[] body = payload(from, text).getBytes(StandardCharsets.UTF_8);
+        sendMessage(mockMvc, from, text, PHONE_NUMBER_ID);
+    }
+
+    public static void sendMessage(MockMvc mockMvc, String from, String text, String phoneNumberId)
+            throws Exception {
+        byte[] body = payload(from, text, phoneNumberId).getBytes(StandardCharsets.UTF_8);
         mockMvc.perform(post(WEBHOOK)
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Hub-Signature-256", signature(body))
@@ -69,10 +75,14 @@ public final class PublicBookingTestSupport {
     }
 
     public static String payload(String from, String text) {
+        return payload(from, text, PHONE_NUMBER_ID);
+    }
+
+    public static String payload(String from, String text, String phoneNumberId) {
         String escaped = text.replace("\\", "\\\\").replace("\"", "\\\"");
         return """
-                {"object":"whatsapp_business_account","entry":[{"id":"1","changes":[{"field":"messages","value":{"messaging_product":"whatsapp","messages":[{"from":"%s","id":"wamid.1","timestamp":"1","type":"text","text":{"body":"%s"}}]}}]}]}
-                """.formatted(from, escaped);
+                {"object":"whatsapp_business_account","entry":[{"id":"1","changes":[{"field":"messages","value":{"messaging_product":"whatsapp","metadata":{"display_phone_number":"%s","phone_number_id":"%s"},"messages":[{"from":"%s","id":"wamid.1","timestamp":"1","type":"text","text":{"body":"%s"}}]}}]}]}
+                """.formatted(BUSINESS_NUMBER, phoneNumberId, from, escaped);
     }
 
     public static String signature(byte[] body) {
