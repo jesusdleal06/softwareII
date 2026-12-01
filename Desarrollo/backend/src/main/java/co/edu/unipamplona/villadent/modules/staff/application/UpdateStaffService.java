@@ -1,5 +1,8 @@
 package co.edu.unipamplona.villadent.modules.staff.application;
 
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.AssistantResult;
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.RegisterAssistantUseCase;
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.UpdateAssistantIdentityUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistByUserIdUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.UpdateDentistIdentityUseCase;
@@ -18,13 +21,19 @@ public class UpdateStaffService implements UpdateStaffUseCase {
     private final UpdateUserIdentityUseCase updateUser;
     private final FindDentistByUserIdUseCase findDentist;
     private final UpdateDentistIdentityUseCase updateDentist;
+    private final RegisterAssistantUseCase registerAssistant;
+    private final UpdateAssistantIdentityUseCase updateAssistant;
 
     public UpdateStaffService(FindUserUseCase findUser, UpdateUserIdentityUseCase updateUser,
-                              FindDentistByUserIdUseCase findDentist, UpdateDentistIdentityUseCase updateDentist) {
+                              FindDentistByUserIdUseCase findDentist, UpdateDentistIdentityUseCase updateDentist,
+                              RegisterAssistantUseCase registerAssistant,
+                              UpdateAssistantIdentityUseCase updateAssistant) {
         this.findUser = findUser;
         this.updateUser = updateUser;
         this.findDentist = findDentist;
         this.updateDentist = updateDentist;
+        this.registerAssistant = registerAssistant;
+        this.updateAssistant = updateAssistant;
     }
 
     @Override
@@ -44,6 +53,13 @@ public class UpdateStaffService implements UpdateStaffUseCase {
             DentistResult updated = updateDentist.updateIdentity(dentist.id(), user.name(), nextSpecialty);
             dentistId = updated.id();
             specialty = updated.specialty();
+        } else if (current.role() == Role.AUXILIAR) {
+            // Renaming from the staff panel re-splits the name of her own profile and
+            // keeps the photo and the description she wrote. Registering first also
+            // covers an account created outside the panel, which has no profile yet.
+            AssistantResult assistant = registerAssistant.register(
+                    new RegisterAssistantUseCase.RegisterAssistantCommand(user.name(), id));
+            updateAssistant.updateIdentity(assistant.id(), user.name());
         }
         return new StaffSummary(user.id(), user.name(), user.email(), user.role(), user.active(),
                 dentistId, specialty);

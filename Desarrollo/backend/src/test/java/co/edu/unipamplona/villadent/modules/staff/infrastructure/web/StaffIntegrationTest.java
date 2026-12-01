@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.staff.infrastructure.web;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -39,6 +40,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -67,6 +69,9 @@ class StaffIntegrationTest {
 
     @Autowired
     private AppointmentRepository appointments;
+
+    @Autowired
+    private JdbcTemplate db;
 
     private record StaffSession(String token, Long userId) {}
 
@@ -140,7 +145,7 @@ class StaffIntegrationTest {
     void auxiliarAddsAnAuxiliarWithoutDentistRecord() throws Exception {
         String token = createSession(Role.AUXILIAR, "Auxiliar de prueba").token();
 
-        mockMvc.perform(post("/api/v1/staff")
+        MvcResult created = mockMvc.perform(post("/api/v1/staff")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -149,7 +154,14 @@ class StaffIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.role").value("AUXILIAR"))
                 .andExpect(jsonPath("$.dentistId").doesNotExist())
-                .andExpect(jsonPath("$.specialty").doesNotExist());
+                .andExpect(jsonPath("$.specialty").doesNotExist())
+                .andReturn();
+        Number userId = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+
+        assertThat(db.queryForObject("SELECT count(*) FROM auxiliares WHERE id_usuario = ?", Integer.class,
+                userId.longValue())).isOne();
+        assertThat(db.queryForObject("SELECT count(*) FROM odontologos WHERE id_usuario = ?", Integer.class,
+                userId.longValue())).isZero();
 
         mockMvc.perform(get("/api/v1/dentists")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
@@ -216,6 +228,95 @@ class StaffIntegrationTest {
                                 {"email":"%s","password":"%s"}
                                 """.formatted(newEmail, PASSWORD)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("CP-RF13-04: renaming an auxiliar updates her profile and keeps her photo and description")
+    void renamesAnAuxiliarProfile() throws Exception {
+        StaffSession session = createSession(Role.AUXILIAR, "Auxiliar de prueba");
+        String email = uniqueEmail("auxiliar");
+        MvcResult created = createStaff(session.token(), """
+                {"name":"Ana María Pérez Ruiz","email":"%s","password":"%s","role":"AUXILIAR"}
+                """.formatted(email, PASSWORD));
+        Number userId = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+        db.update("""
+                UPDATE auxiliares SET foto_url = 'https://example.test/kept', foto_public_id = 'kept',
+                       descripcion = 'Descripción conservada'
+                WHERE id_usuario = ?
+                """, userId.longValue());
+
+        mockMvc.perform(put("/api/v1/staff/{id}", userId.longValue())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Lucía Gómez Rojas","email":"%s"}
+                                """.formatted(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Lucía Gómez Rojas"));
+
+        assertThat(db.queryForMap("""
+                SELECT primer_nombre, segundo_nombre, primer_apellido, segundo_apellido,
+                       foto_url, foto_public_id, descripcion
+                FROM auxiliares WHERE id_usuario = ?
+                """, userId.longValue()))
+                .containsEntry("primer_nombre", "Lucía")
+                .containsEntry("segundo_nombre", null)
+                .containsEntry("primer_apellido", "Gómez")
+                .containsEntry("segundo_apellido", "Rojas")
+                .containsEntry("foto_url", "https://example.test/kept")
+                .containsEntry("foto_public_id", "kept")
+                .containsEntry("descripcion", "Descripción conservada");
+    }
+
+    @Test
+    @DisplayName("CP-RF13-04: renaming an auxiliar created outside the panel creates her profile instead of failing")
+    void renamingAnAuxiliarWithoutProfileCreatesIt() throws Exception {
+        StaffSession session = createSession(Role.AUXILIAR, "Auxiliar de prueba");
+        String email = uniqueEmail("auxiliar");
+        MvcResult created = createStaff(session.token(), """
+                {"name":"Ana María Pérez Ruiz","email":"%s","password":"%s","role":"AUXILIAR"}
+                """.formatted(email, PASSWORD));
+        Number userId = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+        db.update("DELETE FROM auxiliares WHERE id_usuario = ?", userId.longValue());
+
+        mockMvc.perform(put("/api/v1/staff/{id}", userId.longValue())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Lucía Gómez","email":"%s"}
+                                """.formatted(email)))
+                .andExpect(status().isOk());
+
+        assertThat(db.queryForMap("""
+                SELECT primer_nombre, primer_apellido FROM auxiliares WHERE id_usuario = ?
+                """, userId.longValue()))
+                .containsEntry("primer_nombre", "Lucía").containsEntry("primer_apellido", "Gómez");
+    }
+
+    @Test
+    @DisplayName("CP-RF13-05: deactivating an auxiliar hides her from the public team")
+    void deactivatingAnAuxiliarHidesHerFromPublicTeam() throws Exception {
+        StaffSession session = createSession(Role.AUXILIAR, "Auxiliar de prueba");
+        String name = "Sara Administrativa " + UUID.randomUUID();
+        MvcResult created = createStaff(session.token(), """
+                {"name":"%s","email":"%s","password":"%s","role":"AUXILIAR"}
+                """.formatted(name, uniqueEmail("auxiliar"), PASSWORD));
+        Number userId = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+
+        mockMvc.perform(get("/api/v1/public/assistants"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.name == '%s')]".formatted(name)).isNotEmpty());
+
+        mockMvc.perform(patch("/api/v1/staff/{id}/desactivar", userId.longValue())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        mockMvc.perform(get("/api/v1/public/assistants"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.name == '%s')]".formatted(name)).isEmpty());
+        assertThat(db.queryForObject("SELECT activo FROM auxiliares WHERE id_usuario = ?", Boolean.class,
+                userId.longValue())).isFalse();
     }
 
     @Test

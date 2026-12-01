@@ -3,6 +3,8 @@ package co.edu.unipamplona.villadent.shared.demo;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSchedule;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.RegisterAssistantUseCase;
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.RegisterAssistantUseCase.RegisterAssistantCommand;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.AddScheduleUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.AddScheduleUseCase.AddScheduleCommand;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
@@ -63,6 +65,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 
     private final RegisterUserUseCase registerUser;
     private final ListUsersUseCase listUsers;
+    private final RegisterAssistantUseCase registerAssistant;
     private final RegisterDentistUseCase registerDentist;
     private final ListDentistsUseCase listDentists;
     private final AddScheduleUseCase addSchedule;
@@ -75,6 +78,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     public DemoDataSeeder(
             RegisterUserUseCase registerUser,
             ListUsersUseCase listUsers,
+            RegisterAssistantUseCase registerAssistant,
             RegisterDentistUseCase registerDentist,
             ListDentistsUseCase listDentists,
             AddScheduleUseCase addSchedule,
@@ -85,6 +89,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             TransactionTemplate transactions) {
         this.registerUser = registerUser;
         this.listUsers = listUsers;
+        this.registerAssistant = registerAssistant;
         this.registerDentist = registerDentist;
         this.listDentists = listDentists;
         this.addSchedule = addSchedule;
@@ -109,6 +114,7 @@ public class DemoDataSeeder implements ApplicationRunner {
      */
     private void seed(ClinicSchedule clinicSchedule) {
         UserSummary auxiliar = ensureUser("Ana María Rueda", "ana@villadent.co", Role.AUXILIAR);
+        ensureAssistantProfile(auxiliar);
         UserSummary dentistUser = ensureUser(
                 "Laura Villamizar", "laura@villadent.co", Role.ODONTOLOGO);
 
@@ -133,6 +139,14 @@ public class DemoDataSeeder implements ApplicationRunner {
                 .findFirst()
                 .orElseGet(() -> registerUser.register(
                         new RegisterUserCommand(name, email, DEMO_PASSWORD, role)));
+    }
+
+    /**
+     * The demo auxiliar needs her profile for «Nuestro equipo» on the public landing;
+     * registering twice is a no-op, so restarting the demo keeps a single profile.
+     */
+    private void ensureAssistantProfile(UserSummary user) {
+        registerAssistant.register(new RegisterAssistantCommand(user.name(), user.id()));
     }
 
     private DentistResult ensureDentist(String firstName, String surname, String specialty, Long userId) {
