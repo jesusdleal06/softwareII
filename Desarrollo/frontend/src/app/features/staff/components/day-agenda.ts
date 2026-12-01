@@ -325,7 +325,7 @@ interface AgendaRow {
         @if (breakSpan(); as band) {
           <div
             data-testid="divisor"
-            class="absolute inset-x-0 border-y border-border bg-muted"
+            class="absolute inset-x-0 z-10 border-y border-border bg-muted"
             [style.top.px]="top(band.start)"
             [style.height.px]="breakRowHeight"
             aria-hidden="true"
