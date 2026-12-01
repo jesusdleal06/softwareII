@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgendaPro · El software de agenda para clínicas odontológicas</title>
+<style>
+  :root{
+    --bg:#fff; --surface:#f4f4f4; --ink:#171717; --muted:#6b6b6b; --line:#e5e5e5;
+    --r-sm:8px; --r-md:12px; --r-lg:20px;
+    --t-label:13px; --t-small:14px; --t-body:16px; --t-card:18px; --t-h3:24px;
+    --t-h2:clamp(30px,1.72vw + 23.3px,48px); --t-h1:clamp(38px,3.24vw + 25.4px,72px);
+    --t-stat:clamp(28px,0.952vw + 24.29px,38px);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:var(--t-body);line-height:1.55}
+  a{color:inherit}
+  .skip{position:absolute;left:-9999px}
+  .skip:focus{left:16px;top:16px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:var(--r-sm);z-index:9}
+  .wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+  header.top{border-bottom:1px solid var(--line)}
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:24px;height:72px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-0.01em}
+  .mark{width:26px;height:26px;border:1.5px solid var(--ink);border-radius:7px;display:grid;place-items:center;
+    font-size:11px;font-weight:600;letter-spacing:-0.02em}
+  nav{display:flex;gap:28px;font-size:var(--t-small);color:var(--muted)}
+  nav a{text-decoration:none;padding:6px 0;border-bottom:1px solid transparent}
+  nav a:hover,nav a:focus-visible{color:var(--ink);border-bottom-color:var(--ink)}
+  .btn{border:0;border-radius:var(--r-sm);background:#171717;color:#fff;height:44px;padding:0 20px;
+    font:500 14px/1 'Inter',system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+  .btn.secondary{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .btn:focus-visible,nav a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+  .hero{padding:96px 0 72px;border-bottom:1px solid var(--line)}
+  .hero-grid{display:grid;grid-template-columns:1.25fr .75fr;gap:64px;align-items:end}
+  .kicker{font-size:var(--t-label);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 20px}
+  h1{font-size:var(--t-h1);line-height:1.04;letter-spacing:-0.038em;font-weight:500;margin:0 0 24px;text-wrap:balance}
+  .hero p{font-size:var(--t-card);color:var(--muted);margin:0 0 32px;max-width:52ch}
+  .hero-facts{border-left:1px solid var(--line);padding-left:28px;display:grid;gap:18px}
+  .fact strong{display:block;font-size:var(--t-stat);line-height:1;letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
+  .fact span{font-size:var(--t-label);color:var(--muted)}
+
+  section{padding:72px 0;border-bottom:1px solid var(--line)}
+  .sec-head{display:grid;grid-template-columns:88px 1fr;gap:32px;align-items:baseline;margin-bottom:40px}
+  .num{font-size:var(--t-label);color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.08em}
+  h2{font-size:var(--t-h2);line-height:1.1;letter-spacing:-0.03em;font-weight:500;margin:0;text-wrap:balance}
+  .cols{display:grid;grid-template-columns:repeat(2,1fr);gap:48px}
+  .cols p{margin:0;color:var(--ink)}
+  .cols p.soft{color:var(--muted)}
+  ul.plain{list-style:none;margin:0;padding:0;display:grid;gap:0}
+  ul.plain li{padding:18px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:baseline}
+  ul.plain li:last-child{border-bottom:1px solid var(--line)}
+  ul.plain strong{font-weight:500;font-size:var(--t-card);letter-spacing:-0.01em}
+  ul.plain span{color:var(--muted);font-size:var(--t-small)}
+  .close{background:var(--ink);color:#fff;border-radius:var(--r-lg);padding:56px;margin:72px 0;
+    display:grid;grid-template-columns:1fr auto;gap:32px;align-items:center}
+  .close h2{color:#fff;margin:0 0 12px}
+  .close p{color:#9e9e9e;margin:0;max-width:56ch}
+  .close .btn{background:#fff;color:#171717}
+  footer{padding:32px 0 56px;color:var(--muted);font-size:var(--t-label);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  @media (max-width:880px){
+    .hero-grid,.cols,.sec-head,.close{grid-template-columns:1fr;gap:24px}
+    .hero-facts{border-left:0;border-top:1px solid var(--line);padding:24px 0 0}
+    ul.plain li{grid-template-columns:1fr;gap:6px}
+    nav{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+
+<header class="top">
+  <div class="wrap bar">
+    <p class="brand" style="margin:0"><span class="mark">AP</span> AgendaPro</p>
+    <nav aria-label="Secciones">
+      <a href="#servicio">Qué es</a>
+      <a href="#publico">Para quién</a>
+      <a href="#funciones">Funciones</a>
+      <a href="#impacto">Impacto</a>
+    </nav>
+    <a class="btn" href="#demo">Pedir una demostración</a>
+  </div>
+</header>
+
+<main id="contenido">
+  <div class="wrap hero">
+    <div class="hero-grid">
+      <div>
+        <p class="kicker">Software de agenda para clínicas odontológicas</p>
+        <h1>La agenda de tu clínica deja de depender de una libreta y un teléfono ocupado</h1>
+        <p>Tus pacientes reservan solos, con los horarios reales de cada odontólogo, y reciben el recordatorio por WhatsApp. Tu equipo ve el día completo en una pantalla y deja de reagendar por teléfono.</p>
+        <p style="display:flex;gap:12px;flex-wrap:wrap;margin:0">
+          <a class="btn" href="#demo">Pedir una demostración</a>
+          <a class="btn secondary" href="#funciones">Ver las funciones</a>
+        </p>
+      </div>
+      <aside class="hero-facts" aria-label="Cifras del servicio">
+        <div class="fact"><strong>2 min</strong><span>toma reservar una cita en el sitio de la clínica</span></div>
+        <div class="fact"><strong>1 sola</strong><span>agenda para todos los odontólogos, sin cruces de horario</span></div>
+        <div class="fact"><strong>24/7</strong><span>el sitio reserva aunque la clínica esté cerrada</span></div>
+      </aside>
+    </div>
+  </div>
+
+  <section id="servicio">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">01</span><h2>Qué es AgendaPro</h2></div>
+      <div class="cols">
+        <p>Un servicio en la nube que le da a cada clínica su propio sitio de reservas, su panel para el equipo y sus recordatorios automáticos. La clínica no instala nada ni compra servidores: entra desde el navegador.</p>
+        <p class="soft">Cada clínica ve solo lo suyo, con su nombre, su logo y su color. Detrás, una sola plataforma que se actualiza sin que nadie tenga que bajar una versión.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="publico">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">02</span><h2>Para quién es</h2></div>
+      <div class="cols">
+        <p><strong style="font-weight:500">Clínicas odontológicas de una a tres sedes</strong> que hoy agendan por WhatsApp y por teléfono, y que pierden citas porque dos personas contestan a la vez la misma hora.</p>
+        <p class="soft">No está pensado para hospitales ni para consultorios que solo atienden por orden de llegada. Tampoco para quien no quiere que el paciente reserve sin hablar con alguien: ese filtro se puede cerrar, pero el producto está hecho para lo contrario.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="funciones">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">03</span><h2>Qué incluye</h2></div>
+      <ul class="plain">
+        <li><strong>Reserva pública</strong><span>El paciente elige procedimiento, odontólogo y hora en el sitio de la clínica, sin crear cuenta.</span></li>
+        <li><strong>Recordatorios por WhatsApp</strong><span>Sale el mensaje el día anterior y el mismo día, con el enlace para confirmar o cambiar la cita.</span></li>
+        <li><strong>Agenda por odontólogo</strong><span>Turnos, descansos y bloqueos por fecha. El sistema no ofrece una hora que ya está ocupada.</span></li>
+        <li><strong>Reportes de ocupación</strong><span>Cuántas citas hubo, cuántas se cumplieron y cuáles canceló el paciente.</span></li>
+        <li><strong>Varias clínicas</strong><span>Una misma cuenta administra las sedes que tenga, cada una con su identidad y sus horarios.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="impacto">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">04</span><h2>Qué cambia en el negocio</h2></div>
+      <div class="cols">
+        <p>El teléfono deja de ser la única entrada: las citas entran mientras la auxiliar atiende en recepción. Menos llamadas, menos reagendamientos y menos huecos en la agenda del odontólogo.</p>
+        <p class="soft">Y el paciente que no puede asistir tiene cómo avisar sin llamar, así que la hora se libera para otro en vez de perderse.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <div class="close" id="demo">
+      <div>
+        <h2>Veámoslo con los horarios de tu clínica</h2>
+        <p>Una demostración de 20 minutos con los procedimientos y los odontólogos de tu sede. Sin instalar nada y sin compromiso.</p>
+      </div>
+      <a class="btn" href="#demo">Pedir una demostración</a>
+    </div>
+  </div>
+</main>
+
+<footer class="wrap">
+  <span>AgendaPro · software de agenda para clínicas odontológicas</span>
+  <span>Datos de ejemplo ficticios</span>
+</footer>
+</body>
+</html>

@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgendaPro · De la libreta a la agenda que se llena sola</title>
+<style>
+  :root{
+    --bg:#fff; --surface:#f4f4f4; --ink:#171717; --muted:#6b6b6b; --line:#e5e5e5;
+    --inv-bg:#171717; --inv-ink:#fff; --inv-muted:#9e9e9e;
+    --r-sm:8px; --r-md:12px; --r-lg:20px;
+    --t-label:13px; --t-small:14px; --t-body:16px; --t-card:18px; --t-h3:24px;
+    --t-h2:clamp(30px,1.72vw + 23.3px,48px); --t-h1:clamp(38px,3.24vw + 25.4px,72px);
+    --t-stat:clamp(28px,0.952vw + 24.29px,38px);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:var(--t-body);line-height:1.55}
+  a{color:inherit}
+  .skip{position:absolute;left:-9999px}
+  .skip:focus{left:16px;top:16px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:var(--r-sm);z-index:9}
+  .wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+  .btn{border:0;border-radius:var(--r-sm);background:var(--ink);color:#fff;height:44px;padding:0 20px;
+    font:500 14px/1 'Inter',system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .btn:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+  header.top{border-bottom:1px solid var(--line)}
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:24px;height:72px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:600;margin:0}
+  .mark{width:26px;height:26px;border:1.5px solid var(--ink);border-radius:7px;display:grid;place-items:center;font-size:11px}
+
+  .intro{padding:72px 0 40px;text-align:center}
+  .kicker{font-size:var(--t-label);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 18px}
+  h1{font-size:var(--t-h1);line-height:1.04;letter-spacing:-0.038em;font-weight:500;margin:0 auto 20px;max-width:22ch;text-wrap:balance}
+  .intro p.sub{color:var(--muted);max-width:56ch;margin:0 auto;font-size:var(--t-card)}
+
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;margin:0 0 64px}
+  .side{padding:36px 32px}
+  .side + .side{border-left:1px solid var(--line)}
+  .side h2{font-size:var(--t-h3);margin:0 0 6px;letter-spacing:-0.01em;font-weight:500}
+  .side .tag{font-size:var(--t-label);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 20px}
+  .side ul{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+  .side li{display:grid;grid-template-columns:22px 1fr;gap:12px;font-size:var(--t-small);align-items:start}
+  .ico{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:11px;color:var(--muted)}
+  .side.after{background:var(--surface)}
+  .side.after .ico{background:var(--ink);border-color:var(--ink);color:#fff}
+
+  section{padding:56px 0;border-top:1px solid var(--line)}
+  h2.big{font-size:var(--t-h2);line-height:1.1;letter-spacing:-0.03em;font-weight:500;margin:0 0 8px}
+  .sub-lead{color:var(--muted);margin:0 0 36px;max-width:64ch}
+  table{width:100%;border-collapse:collapse;font-size:var(--t-small)}
+  caption{text-align:left;color:var(--muted);font-size:var(--t-label);padding-bottom:10px}
+  th,td{text-align:left;padding:14px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  thead th{font-weight:500;color:var(--muted);font-size:var(--t-label);letter-spacing:.06em;text-transform:uppercase}
+  tbody th{font-weight:500}
+  td.cost{color:var(--muted);width:26%}
+
+  .who{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .who article{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:22px}
+  .who h3{font-size:var(--t-card);margin:0 0 8px;line-height:1.3}
+  .who p{margin:0;font-size:var(--t-small);color:var(--muted)}
+
+  .band{background:var(--inv-bg);color:var(--inv-ink);margin-top:64px;border-radius:var(--r-lg);padding:48px}
+  .band h2{font-size:var(--t-h2);line-height:1.1;letter-spacing:-0.03em;font-weight:500;margin:0 0 12px;color:#fff}
+  .band p{color:var(--inv-muted);margin:0 0 28px;max-width:60ch}
+  .band .btn{background:#fff;color:#171717}
+  .band .row{display:flex;gap:12px;flex-wrap:wrap}
+
+  footer{padding:32px 0 56px;color:var(--muted);font-size:var(--t-label);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  @media (max-width:880px){
+    .compare,.who{grid-template-columns:1fr}
+    .side + .side{border-left:0;border-top:1px solid var(--line)}
+    td.cost{width:auto}
+    .band{padding:32px 24px}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+
+<header class="top">
+  <div class="wrap bar">
+    <p class="brand"><span class="mark">AP</span> AgendaPro</p>
+    <a class="btn" href="#demo">Pedir una demostración</a>
+  </div>
+</header>
+
+<main id="contenido" class="wrap">
+  <div class="intro">
+    <p class="kicker">Antes y después</p>
+    <h1>Tu clínica no pierde citas por falta de pacientes, las pierde en el teléfono</h1>
+    <p class="sub">AgendaPro cambia una sola cosa: cómo entra y se sostiene una cita. El resto del consultorio sigue igual.</p>
+  </div>
+
+  <div class="compare">
+    <div class="side before">
+      <p class="tag">Hoy</p>
+      <h2>La agenda en el chat</h2>
+      <ul>
+        <li><span class="ico" aria-hidden="true">·</span><span>El paciente escribe por WhatsApp y espera a que alguien lo lea.</span></li>
+        <li><span class="ico" aria-hidden="true">·</span><span>Dos personas ofrecen la misma hora porque cada una tiene su cuaderno.</span></li>
+        <li><span class="ico" aria-hidden="true">·</span><span>El recordatorio se manda a mano, cuando alguien se acuerda.</span></li>
+        <li><span class="ico" aria-hidden="true">·</span><span>Al cerrar, nadie sabe cuántas citas se perdieron ni por qué.</span></li>
+      </ul>
+    </div>
+    <div class="side after">
+      <p class="tag">Con AgendaPro</p>
+      <h2>La agenda en el sitio de la clínica</h2>
+      <ul>
+        <li><span class="ico" aria-hidden="true">✓</span><span>El paciente reserva solo, con los horarios reales de cada odontólogo.</span></li>
+        <li><span class="ico" aria-hidden="true">✓</span><span>Una sola agenda: la hora que se tomó deja de ofrecerse al siguiente.</span></li>
+        <li><span class="ico" aria-hidden="true">✓</span><span>El recordatorio sale solo el día antes y el mismo día.</span></li>
+        <li><span class="ico" aria-hidden="true">✓</span><span>El reporte dice cuántas citas hubo, cuántas se cumplieron y cuántas se cayeron.</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <section>
+    <h2 class="big">Qué incluye el servicio</h2>
+    <p class="sub-lead">Cinco piezas. Cada una resuelve una fuga concreta de la agenda actual.</p>
+    <table>
+      <caption>Funciones y el problema que resuelven</caption>
+      <thead><tr><th scope="col">Función</th><th scope="col">Qué resuelve</th><th scope="col">Lo que deja de pasar</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Reserva pública</th><td>El paciente elige procedimiento, odontólogo y hora sin crear cuenta.</td><td class="cost">Mensajes sin responder hasta el día siguiente</td></tr>
+        <tr><th scope="row">Recordatorios por WhatsApp</th><td>Aviso el día antes y el mismo día, con enlace para confirmar o cambiar.</td><td class="cost">Citas que se pierden porque nadie avisó</td></tr>
+        <tr><th scope="row">Agenda por odontólogo</th><td>Turnos, descansos y bloqueos; nunca se ofrece una hora ocupada.</td><td class="cost">Dos pacientes a la misma hora</td></tr>
+        <tr><th scope="row">Reportes de ocupación</th><td>Citas atendidas, canceladas y ocupación por día.</td><td class="cost">Decidir horarios a ciegas</td></tr>
+        <tr><th scope="row">Varias clínicas</th><td>Una cuenta para todas las sedes, cada una con su identidad.</td><td class="cost">Un cuaderno por sede</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2 class="big">Para quién sí y para quién no</h2>
+    <p class="sub-lead">Ser explícito aquí ahorra la mitad de las demostraciones que no llevan a nada.</p>
+    <div class="who">
+      <article><h3>Sí: clínica de una a tres sedes</h3><p>Agenda por odontólogo, recepción con una o dos personas y pacientes que ya escriben por WhatsApp.</p></article>
+      <article><h3>Sí: clínica que quiere que el paciente reserve solo</h3><p>Aunque hoy lo filtre a mano; el producto está hecho para que esa reserva ocurra sin llamada.</p></article>
+      <article><h3>No: consultorio por orden de llegada</h3><p>Si no hay agenda con hora asignada, no hay nada que ordenar. Tampoco para hospitales.</p></article>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="big">El impacto en el negocio</h2>
+    <p class="sub-lead">Tres efectos que se notan en el primer mes, sin cambiar el consultorio.</p>
+    <table>
+      <thead><tr><th scope="col">Efecto</th><th scope="col">Cómo se nota</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Menos carga en recepción</th><td>Las citas entran mientras la auxiliar atiende a quien está en el mostrador.</td></tr>
+        <tr><th scope="row">Menos huecos</th><td>El paciente que no puede asistir avisa por el enlace y la hora vuelve a estar libre.</td></tr>
+        <tr><th scope="row">Decisiones con datos</th><td>El reporte dice qué días y qué horas se llenan, y cuáles no se ofrecen.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="band" id="demo">
+    <h2>Veámoslo con los horarios de tu clínica</h2>
+    <p>Una demostración de 20 minutos con tus procedimientos y tus odontólogos. Sin instalar nada y sin compromiso.</p>
+    <p class="row"><a class="btn" href="#demo">Pedir una demostración</a><a class="btn ghost" href="#demo" style="color:#fff;border-color:#3a3a3a">Ver el sitio de una clínica</a></p>
+  </div>
+</main>
+
+<footer class="wrap">
+  <span>AgendaPro · software de agenda para clínicas odontológicas</span>
+  <span>Datos de ejemplo ficticios</span>
+</footer>
+</body>
+</html>
