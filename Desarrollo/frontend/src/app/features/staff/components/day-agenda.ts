@@ -8,7 +8,6 @@ import {
   formatPhone,
   formatTime,
   formatTimeFromMinutes,
-  toDateKey,
   toMinutes,
 } from '../../../core/domain';
 import { Appointment, Dentist } from '../../../core/models';
@@ -313,12 +312,6 @@ interface AgendaRow {
                 aria-hidden="true"
               ></div>
             }
-            @if (nowMinutes(); as minutes) {
-              <div class="absolute inset-x-0 z-10 flex items-center" [style.top.px]="top(minutes)" aria-hidden="true">
-                <span class="-ml-1.5 size-3 rounded-full bg-destructive"></span>
-                <span class="h-0.5 flex-1 bg-destructive"></span>
-              </div>
-            }
             @for (b of column.blocks; track b.appointment.id) {
               <button
                 type="button"
@@ -389,8 +382,6 @@ export class DayAgenda {
   readonly appointments = input.required<readonly Appointment[]>();
   /** Day on display `yyyy-mm-dd`. */
   readonly dateKey = input.required<string>();
-  /** Current instant, for the "now" line. */
-  readonly now = input.required<Date>();
   readonly emptyHint = input('Cambia de fecha o registra una cita nueva.');
   /** Compact table by default: only the hours somebody works, plus the break. The page
    * that owns the screen decides with its toolbar switch, so this stays presentational. */
@@ -492,16 +483,6 @@ export class DayAgenda {
   });
 
   /** Minutes of the current time when the day on display is today and within hours. */
-  protected readonly nowMinutes = computed(() => {
-    const now = this.now();
-    const minutes = now.getHours() * 60 + now.getMinutes();
-    const band = this.lunchBreak();
-    // No working time to point at while the clinic is closed for the break.
-    if (band && minutes >= band.start && minutes < band.end) return null;
-    return this.dateKey() === toDateKey(now) && minutes >= this.axisStart() && minutes <= this.axisEnd()
-      ? minutes
-      : null;
-  });
 
   protected readonly columns = computed(() => {
     const lunch = this.lunchBreak();

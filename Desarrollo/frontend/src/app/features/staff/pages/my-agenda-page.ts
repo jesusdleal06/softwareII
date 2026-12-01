@@ -50,7 +50,6 @@ import { DayAgenda, SINGLETON_FRAME_MAX_WIDTH } from '../components/day-agenda';
         [appointments]="own()"
                 [dateKey]="date()"
         [compact]="compactView()"
-        [now]="now"
         emptyHint="Cambia de fecha."
         (selected)="selectedId.set($event.id)"
       />

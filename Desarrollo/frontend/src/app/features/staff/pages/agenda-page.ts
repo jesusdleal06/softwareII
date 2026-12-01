@@ -74,7 +74,6 @@ import { NewAppointmentPanel } from '../components/new-appointment-panel';
       [appointments]="dayAppointments()"
       [dateKey]="date()"
       [compact]="compactView()"
-      [now]="now"
       (selected)="selectedId.set($event.id)"
     />
 
