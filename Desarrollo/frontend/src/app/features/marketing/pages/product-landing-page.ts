@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ThemeToggle } from '../../../shared/ui/theme-toggle';
 
 /** One block of the argument: a heading and either prose or the feature rows. */
 interface LandingSection {
@@ -21,6 +22,7 @@ interface LandingSection {
  */
 @Component({
   selector: 'app-product-landing-page',
+  imports: [ThemeToggle],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-1 flex-col bg-background text-foreground' },
   template: `
@@ -52,7 +54,10 @@ interface LandingSection {
           >
           <a href="#impacto" class="text-sm text-muted-foreground hover:text-foreground">Impacto</a>
         </nav>
-        <a [href]="demoHref" class="ml-auto inline-flex min-h-11 items-center justify-center rounded-sm border border-foreground bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:ml-0">Pedir una demostración</a>
+        <div class="ml-auto flex items-center gap-1 sm:ml-0">
+          <app-theme-toggle />
+          <a [href]="demoHref" class="inline-flex min-h-11 items-center justify-center rounded-sm border border-foreground bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Pedir una demostración</a>
+        </div>
       </div>
     </header>
 
