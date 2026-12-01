@@ -1,7 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" role="presentation">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 409 598" width="27.36" height="40" role="presentation">
   <!-- The same neutral mark drawn for the dark ground (S7), instead of a plate behind it. -->
-  <rect x="2.5" y="4.5" width="35" height="33" rx="9" />
-  <path d="M12 2v6M28 2v6" />
-  <path d="M2.5 15h35" />
-  <path d="M13 26l4.5 4.5L27.5 20" />
+  <g transform="translate(0,598) scale(0.1,-0.1)" fill="#ffffff">
+    <path d="M1810 5725 c-840 -124 -1417 -686 -1547 -1509 -28 -172 -27 -2302 0 -2476 73 -467 291 -843 652 -1125 544 -425 1346 -497 1980 -179 517 259 859 732 940 1299 12 82 15 299 14 1220 l0 1120 -22 -26 c-12 -15 -159 -195 -327 -400 -167 -206 -433 -531 -590 -724 -157 -192 -429 -526 -604 -742 l-318 -392 -225 252 c-124 139 -316 353 -427 476 -111 123 -201 228 -201 232 0 13 346 400 355 397 4 -2 36 -35 71 -74 158 -174 321 -357 399 -448 l85 -98 28 33 c16 19 97 117 180 219 83 102 242 295 352 430 185 225 760 930 1018 1247 59 72 107 136 107 142 0 22 -78 191 -125 272 -283 481 -751 781 -1335 855 -136 17 -342 17 -460 -1z" />
+  </g>
 </svg>

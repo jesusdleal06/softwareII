@@ -73,6 +73,23 @@ describe('product landing page', () => {
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
   });
 
+  it('shows the product mark next to the name in the header', () => {
+    const el = render();
+    const header = el.querySelector('header');
+
+    expect(header?.querySelector('img[src="brand/agendapro-logo.svg"]')?.getAttribute('alt')).toBe(
+      '',
+    );
+    expect(
+      header?.querySelector('img[src="brand/agendapro-logo-dark.svg"]')?.getAttribute('alt'),
+    ).toBe('');
+    const badge = Array.from(header?.querySelectorAll('span') ?? []).find(
+      (span) => span.textContent?.trim() === 'AP',
+    );
+    expect(badge).toBeUndefined();
+    expect(header?.querySelector('a')?.textContent).toContain('AgendaPro');
+  });
+
   it('names no clinic: the page belongs to the product', () => {
     const el = render();
     const body = text(el);
