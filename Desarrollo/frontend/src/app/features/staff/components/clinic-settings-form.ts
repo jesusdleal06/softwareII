@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, effect, input, output, signal } from '@angular/core';
-import { LucideCircleCheck, LucidePlus, LucideX } from '@lucide/angular';
+import { LucideCircleCheck, LucideImage, LucidePlus, LucideX } from '@lucide/angular';
 import { ClinicSettingsDto, UpdateClinicSettingsPayload } from '../../../core/api/api.types';
 import { validateDentistPhoto } from '../../../core/domain/dentist-profile';
 import { AlertMessage } from '../../../shared/ui/alert-message';
@@ -31,6 +31,7 @@ export interface ClinicSettingsFormValue {
   reminderSameDay: string;
   logoUrl: string;
   logoDarkUrl: string;
+  faviconUrl: string;
   primaryColor: string;
   accentColor: string;
   siteDescription: string;
@@ -148,6 +149,7 @@ export function emptyClinicSettingsForm(): ClinicSettingsFormValue {
     reminderSameDay: '',
     logoUrl: '',
     logoDarkUrl: '',
+    faviconUrl: '',
     primaryColor: '',
     accentColor: '',
     siteDescription: '',
@@ -179,6 +181,7 @@ export function clinicSettingsToForm(settings: ClinicSettingsDto): ClinicSetting
     reminderSameDay: settings.reminderTimes?.sameDay ?? '',
     logoUrl: settings.branding?.logoUrl ?? '',
     logoDarkUrl: settings.branding?.logoDarkUrl ?? '',
+    faviconUrl: settings.branding?.faviconUrl ?? '',
     primaryColor: settings.branding?.primaryColor ?? '',
     accentColor: settings.branding?.accentColor ?? '',
     siteDescription: settings.branding?.siteDescription ?? '',
@@ -305,6 +308,17 @@ function isSiteLogo(logo: string): boolean {
   );
 }
 
+const FAVICON_MAX_BYTES = 1024 * 1024;
+const FAVICON_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp', 'image/x-icon'];
+
+/** Client-side rules of the tab icon, worded exactly as the backend words them. */
+function validateFavicon(file: File | null): string | null {
+  if (!file) return null;
+  if (file.size > FAVICON_MAX_BYTES) return 'La imagen no puede superar 1 MB.';
+  if (!FAVICON_TYPES.includes(file.type)) return 'La imagen debe ser JPG, PNG, WebP o ICO.';
+  return null;
+}
+
 function validateSchedule(
   days: readonly ClinicScheduleDayFormValue[],
 ): Record<number, string> | undefined {
@@ -353,7 +367,7 @@ function minutesOf(time: string): number {
  */
 @Component({
   selector: 'app-clinic-settings-form',
-  imports: [TextField, TextareaField, BigButton, AlertMessage, LucideCircleCheck, LucidePlus, LucideX],
+  imports: [TextField, TextareaField, BigButton, AlertMessage, LucideCircleCheck, LucideImage, LucidePlus, LucideX],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -631,88 +645,219 @@ function minutesOf(time: string): number {
             role="tabpanel"
             [id]="panelId('marca')"
             [attr.aria-labelledby]="tabId('marca')"
-            class="flex flex-col gap-4"
+            class="flex flex-col gap-6"
           >
             <div>
               <h2 id="config-marca" class="text-base font-semibold text-foreground">Marca</h2>
               <p class="mt-0.5 text-sm text-muted-foreground">
-                El logo, el color y la descripción que dan identidad al sitio.
+                El logo, el icono y los colores que dan identidad al sitio.
               </p>
             </div>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <app-text-field
-                fieldId="config-logo"
-                label="Logo"
-                hint="Una URL https o una ruta del sitio."
-                inputClass="h-11 sm:h-10"
-                [maxLength]="MAX_LOGO_URL_LENGTH"
-                [value]="value().logoUrl"
-                [error]="errors().logoUrl"
-                (valueChange)="patch('logoUrl', $event)"
-              />
-              <app-text-field
-                fieldId="config-logo-oscuro"
-                label="Logo para el tema oscuro"
-                hint="Opcional: si falta, se usa el logo de arriba."
-                inputClass="h-11 sm:h-10"
-                [maxLength]="MAX_LOGO_URL_LENGTH"
-                [value]="value().logoDarkUrl"
-                [error]="errors().logoDarkUrl"
-                (valueChange)="patch('logoDarkUrl', $event)"
-              />
-              <!-- The file sits next to the URL, which stays: a clinic may point at its own.
-                   The client rules are the ones the backend enforces, with the same wording,
-                   so a rejected file never leaves the browser. -->
-              <div class="flex flex-col gap-2 sm:col-span-2">
-                <label for="config-logo-archivo" class="text-sm font-medium text-foreground">
-                  Subir un archivo
-                </label>
-                <div class="flex items-center gap-3">
-                  @if (logoPreview(); as preview) {
-                    <img
-                      id="config-logo-vista-previa"
-                      [src]="preview"
-                      alt="Logo actual de la clínica"
-                      class="h-12 w-auto shrink-0 rounded-md border border-border bg-muted p-1"
+            <!-- Brand images: three equal tiles, so the favicon is never a stray full-width row. -->
+            <div class="grid gap-4 sm:grid-cols-3">
+              <!-- The clinic logo is uploaded as an image; the file goes to Cloudinary and is
+                   stored in its own column, so it never travels inside the settings payload. -->
+              <div class="flex flex-col gap-2">
+                <span class="text-sm font-medium text-foreground">Logo</span>
+                <div class="relative">
+                  <label
+                    class="group relative block aspect-[4/3] cursor-pointer overflow-hidden rounded-md border border-input bg-muted transition-colors hover:bg-secondary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card"
+                  >
+                    <input
+                      id="config-logo-archivo"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      aria-label="Subir el logo"
+                      [disabled]="logoUploading()"
+                      [attr.aria-invalid]="logoFileError() || logoError() ? 'true' : null"
+                      [attr.aria-describedby]="
+                        logoUploading() ? 'config-logo-archivo-estado' : 'config-logo-archivo-ayuda'
+                      "
+                      class="sr-only"
+                      (change)="onLogoFile($event)"
                     />
+                    @if (logoPreview(); as preview) {
+                      <img
+                        id="config-logo-vista-previa"
+                        [src]="preview"
+                        alt="Logo actual de la clínica"
+                        class="absolute inset-0 size-full object-contain p-3"
+                      />
+                    } @else {
+                      <span class="flex size-full flex-col items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        <svg lucideImage class="size-6" aria-hidden="true"></svg>
+                        Subir imagen
+                      </span>
+                    }
+                  </label>
+                  @if (logoPreview()) {
+                    <button
+                      type="button"
+                      class="absolute right-1.5 top-1.5 z-10 flex size-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground outline-none transition-colors hover:bg-destructive hover:text-destructive-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-50"
+                      aria-label="Quitar el logo"
+                      title="Quitar el logo"
+                      [disabled]="logoUploading()"
+                      (click)="requestLogoRemoval()"
+                    >
+                      <svg lucideX class="size-4" aria-hidden="true"></svg>
+                    </button>
                   }
-                  <input
-                    id="config-logo-archivo"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    [disabled]="logoUploading()"
-                    [attr.aria-invalid]="logoFileError() || logoError() ? 'true' : null"
-                    [attr.aria-describedby]="
-                      logoUploading() ? 'config-logo-archivo-estado' : 'config-logo-archivo-ayuda'
-                    "
-                    class="block w-full min-w-0 cursor-pointer rounded-md border border-input bg-muted px-3 py-2 text-sm text-foreground outline-none file:mr-3 file:rounded-sm file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card dark:bg-secondary"
-                    (change)="onLogoFile($event)"
-                  />
                 </div>
                 @if (logoUploading()) {
-                  <p
-                    id="config-logo-archivo-estado"
-                    role="status"
-                    aria-live="polite"
-                    class="text-sm text-muted-foreground"
-                  >
+                  <p id="config-logo-archivo-estado" role="status" aria-live="polite" class="text-xs text-muted-foreground">
                     Subiendo el logo…
                   </p>
                 } @else {
                   <p id="config-logo-archivo-ayuda" class="text-xs text-muted-foreground">
-                    JPG, PNG o WebP de hasta 5 MB. Se guarda al elegirlo.
+                    JPG, PNG o WebP de hasta 5 MB.
                   </p>
                 }
                 @if (logoFileError() || logoError(); as message) {
-                  <p
-                    id="config-logo-archivo-error"
-                    role="alert"
-                    class="text-sm font-medium text-destructive"
-                  >
+                  <p id="config-logo-archivo-error" role="alert" class="text-sm font-medium text-destructive">
                     {{ message }}
                   </p>
                 }
               </div>
+
+              <!-- The dark-theme logo is its own image and its own column. -->
+              <div class="flex flex-col gap-2">
+                <span class="text-sm font-medium text-foreground">Logo para el tema oscuro</span>
+                <div class="relative">
+                  <label
+                    class="group relative block aspect-[4/3] cursor-pointer overflow-hidden rounded-md border border-input bg-muted transition-colors hover:bg-secondary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card"
+                  >
+                    <input
+                      id="config-logo-oscuro-archivo"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      aria-label="Subir el logo del tema oscuro"
+                      [disabled]="logoDarkUploading()"
+                      [attr.aria-invalid]="logoDarkFileError() || logoDarkError() ? 'true' : null"
+                      [attr.aria-describedby]="
+                        logoDarkUploading() ? 'config-logo-oscuro-archivo-estado' : 'config-logo-oscuro-archivo-ayuda'
+                      "
+                      class="sr-only"
+                      (change)="onLogoDarkFile($event)"
+                    />
+                    @if (logoDarkPreview(); as preview) {
+                      <img
+                        id="config-logo-oscuro-vista-previa"
+                        [src]="preview"
+                        alt="Logo actual para el tema oscuro"
+                        class="absolute inset-0 size-full object-contain p-3"
+                      />
+                    } @else {
+                      <span class="flex size-full flex-col items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        <svg lucideImage class="size-6" aria-hidden="true"></svg>
+                        Subir imagen
+                      </span>
+                    }
+                  </label>
+                  @if (logoDarkPreview()) {
+                    <button
+                      type="button"
+                      class="absolute right-1.5 top-1.5 z-10 flex size-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground outline-none transition-colors hover:bg-destructive hover:text-destructive-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-50"
+                      aria-label="Quitar el logo oscuro"
+                      title="Quitar el logo oscuro"
+                      [disabled]="logoDarkUploading()"
+                      (click)="requestLogoDarkRemoval()"
+                    >
+                      <svg lucideX class="size-4" aria-hidden="true"></svg>
+                    </button>
+                  }
+                </div>
+                @if (logoDarkUploading()) {
+                  <p id="config-logo-oscuro-archivo-estado" role="status" aria-live="polite" class="text-xs text-muted-foreground">
+                    Subiendo el logo oscuro…
+                  </p>
+                } @else {
+                  <p id="config-logo-oscuro-archivo-ayuda" class="text-xs text-muted-foreground">
+                    JPG, PNG o WebP de hasta 5 MB. Si no subes una, se usa el logo del tema claro.
+                  </p>
+                }
+                @if (logoDarkFileError() || logoDarkError(); as message) {
+                  <p id="config-logo-oscuro-archivo-error" role="alert" class="text-sm font-medium text-destructive">
+                    {{ message }}
+                  </p>
+                }
+              </div>
+
+              <!-- The tab icon is uploaded as an image too; it is set by its own endpoint. -->
+              <div class="flex flex-col gap-2">
+                <span class="text-sm font-medium text-foreground">Favicon (icono de la pestaña)</span>
+                <div class="relative">
+                  <label
+                    class="group relative block aspect-[4/3] cursor-pointer overflow-hidden rounded-md border border-input bg-muted transition-colors hover:bg-secondary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card"
+                  >
+                    <input
+                      id="config-favicon-archivo"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/x-icon"
+                      aria-label="Subir el favicon"
+                      [disabled]="faviconUploading()"
+                      [attr.aria-invalid]="faviconFileError() || faviconError() ? 'true' : null"
+                      [attr.aria-describedby]="
+                        faviconUploading() ? 'config-favicon-archivo-estado' : 'config-favicon-archivo-ayuda'
+                      "
+                      class="sr-only"
+                      (change)="onFaviconFile($event)"
+                    />
+                    @if (faviconPreview(); as preview) {
+                      <img
+                        id="config-favicon-vista-previa"
+                        [src]="preview"
+                        alt="Icono actual de la pestaña"
+                        class="absolute inset-0 size-full object-contain p-6"
+                      />
+                    } @else {
+                      <span class="flex size-full flex-col items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        <svg lucideImage class="size-6" aria-hidden="true"></svg>
+                        Subir imagen
+                      </span>
+                    }
+                  </label>
+                  @if (faviconPreview()) {
+                    <button
+                      type="button"
+                      class="absolute right-1.5 top-1.5 z-10 flex size-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground outline-none transition-colors hover:bg-destructive hover:text-destructive-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-50"
+                      aria-label="Quitar el favicon"
+                      title="Quitar el favicon"
+                      [disabled]="faviconUploading()"
+                      (click)="requestFaviconRemoval()"
+                    >
+                      <svg lucideX class="size-4" aria-hidden="true"></svg>
+                    </button>
+                  }
+                </div>
+                @if (faviconUploading()) {
+                  <p id="config-favicon-archivo-estado" role="status" aria-live="polite" class="text-xs text-muted-foreground">
+                    Subiendo el favicon…
+                  </p>
+                } @else {
+                  <p id="config-favicon-archivo-ayuda" class="text-xs text-muted-foreground">
+                    JPG, PNG, WebP o ICO de hasta 1 MB.
+                  </p>
+                }
+                @if (faviconFileError() || faviconError(); as message) {
+                  <p id="config-favicon-archivo-error" role="alert" class="text-sm font-medium text-destructive">
+                    {{ message }}
+                  </p>
+                }
+              </div>
+            </div>
+
+            <app-text-field
+              fieldId="config-descripcion-sitio"
+              label="Descripción del sitio"
+              hint="Se muestra en el sitio público y en los resultados de búsqueda."
+              [maxLength]="MAX_DESCRIPTION_LENGTH"
+              [value]="value().siteDescription"
+              [error]="errors().siteDescription"
+              (valueChange)="patch('siteDescription', $event)"
+            />
+
+            <!-- Colours: the palette, separated from the identity above by a hairline. -->
+            <div class="grid gap-4 border-t border-border pt-6 sm:grid-cols-2">
               <!-- One value, two ways to write it: the swatch fills the hexadecimal field and
                    follows it, so the label, the hint and the error stay on the text input
                    the validation and the payload already read. -->
@@ -758,14 +903,6 @@ function minutesOf(time: string): number {
                   (input)="pickAccentColor($event)"
                 />
               </div>
-              <app-text-field
-                fieldId="config-descripcion-sitio"
-                label="Descripción del sitio"
-                [maxLength]="MAX_DESCRIPTION_LENGTH"
-                [value]="value().siteDescription"
-                [error]="errors().siteDescription"
-                (valueChange)="patch('siteDescription', $event)"
-              />
             </div>
           </section>
 
@@ -849,15 +986,28 @@ export class ClinicSettingsForm {
   readonly logoUploading = input(false);
   /** Message of a rejected upload, owned by the screen that made the request. */
   readonly logoError = input<string | null>(null);
+  /** Same, for the dark-theme logo. */
+  readonly logoDarkUploading = input(false);
+  readonly logoDarkError = input<string | null>(null);
+  /** Same, for the tab icon. */
+  readonly faviconUploading = input(false);
+  readonly faviconError = input<string | null>(null);
 
   readonly valueChange = output<ClinicSettingsFormValue>();
   readonly submitForm = output<void>();
   /** The file the auxiliary chose; the screen uploads it, because only it holds the API. */
   readonly logoFile = output<File>();
+  readonly logoDarkFile = output<File>();
+  readonly faviconFile = output<File>();
+  readonly logoRemove = output<void>();
+  readonly logoDarkRemove = output<void>();
+  readonly faviconRemove = output<void>();
 
   protected readonly TABS = CLINIC_SETTINGS_TABS;
   /** Client-side error of the chosen file, cleared as soon as another valid one arrives. */
   protected readonly logoFileError = signal<string | null>(null);
+  protected readonly logoDarkFileError = signal<string | null>(null);
+  protected readonly faviconFileError = signal<string | null>(null);
   /** The tab being read; the form's only state, so no edit is ever held per tab. */
   protected readonly activeTab = signal<ClinicSettingsTabId>('identidad');
 
@@ -952,6 +1102,18 @@ export class ClinicSettingsForm {
     return logoUrl && isSiteLogo(logoUrl) ? logoUrl : null;
   }
 
+  /** The dark-theme logo the clinic has right now, for the preview. */
+  protected logoDarkPreview(): string | null {
+    const logoDarkUrl = this.value().logoDarkUrl.trim();
+    return logoDarkUrl && isSiteLogo(logoDarkUrl) ? logoDarkUrl : null;
+  }
+
+  /** The tab icon the clinic has right now, for the preview. */
+  protected faviconPreview(): string | null {
+    const faviconUrl = this.value().faviconUrl.trim();
+    return faviconUrl && isSiteLogo(faviconUrl) ? faviconUrl : null;
+  }
+
   /**
    * Reads the chosen file. A rejected one shows the message the backend words the same way and
    * is never emitted, so the screen makes no request; the control is reset either way, so the
@@ -965,6 +1127,41 @@ export class ClinicSettingsForm {
     const message = validateDentistPhoto(file);
     this.logoFileError.set(message);
     if (!message) this.logoFile.emit(file);
+  }
+
+  /** Reads the chosen dark-theme logo, with the same rules as the light one. */
+  protected onLogoDarkFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) return;
+    const message = validateDentistPhoto(file);
+    this.logoDarkFileError.set(message);
+    if (!message) this.logoDarkFile.emit(file);
+  }
+
+  /** Reads the chosen tab icon, with the favicon rules the backend enforces. */
+  protected onFaviconFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) return;
+    const message = validateFavicon(file);
+    this.faviconFileError.set(message);
+    if (!message) this.faviconFile.emit(file);
+  }
+
+  /** Asks the screen to remove the stored logo; the screen owns the API and the request. */
+  protected requestLogoRemoval(): void {
+    this.logoRemove.emit();
+  }
+
+  protected requestLogoDarkRemoval(): void {
+    this.logoDarkRemove.emit();
+  }
+
+  protected requestFaviconRemoval(): void {
+    this.faviconRemove.emit();
   }
 
   protected shiftFieldId(dayOfWeek: number, index: number, part: string): string {

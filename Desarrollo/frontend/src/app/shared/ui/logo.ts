@@ -79,9 +79,12 @@ export class Logo {
 
   protected readonly productName = PRODUCT_NAME;
   protected readonly light = computed(() => logoImage(this.clinic()?.branding.logoUrl, NEUTRAL_LOGO));
-  protected readonly dark = computed(() =>
-    logoImage(this.clinic()?.branding.logoDarkUrl, NEUTRAL_LOGO_DARK),
-  );
+  protected readonly dark = computed(() => {
+    const branding = this.clinic()?.branding;
+    // The dark theme inherits the light logo when the clinic uploaded no dark one; only a
+    // clinic with no logo at all falls back to the packaged dark mark.
+    return logoImage(branding?.logoDarkUrl || branding?.logoUrl, NEUTRAL_LOGO_DARK);
+  });
   /**
    * The clinic short name when there is one, so the link says where it goes; the product
    * name always stays, because it is the text the visitor can see (axe

@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.clinics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -102,7 +103,7 @@ class ClinicFaviconIntegrationTest {
     void rejectsPdfBytes() throws Exception {
         upload(new byte[] {'%', 'P', 'D', 'F', '1'}).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_CLINIC_FAVICON"))
-                .andExpect(jsonPath("$.detail").value("La imagen debe ser PNG o ICO."));
+                .andExpect(jsonPath("$.detail").value("La imagen debe ser JPG, PNG, WebP o ICO."));
 
         assertThat(configuration()).containsEntry("favicon_url", null);
     }
@@ -170,6 +171,18 @@ class ClinicFaviconIntegrationTest {
         assertThat(configuration()).containsEntry("favicon_url", PREVIOUS_FAVICON)
                 .containsEntry("logo_url", PREVIOUS_LOGO)
                 .containsEntry("logo_oscuro_url", PREVIOUS_DARK_LOGO);
+    }
+
+    @Test
+    @DisplayName("An auxiliary removes the favicon and the logo survives")
+    void anAuxiliaryRemovesTheFavicon() throws Exception {
+        db.update("UPDATE configuracion_clinica SET favicon_url = ? WHERE id_clinica = ?",
+                PREVIOUS_FAVICON, clinicId);
+
+        mvc.perform(delete(FAVICON).with(as("AUXILIAR"))).andExpect(status().isNoContent());
+
+        assertThat(configuration()).containsEntry("favicon_url", null)
+                .containsEntry("logo_url", PREVIOUS_LOGO);
     }
 
     private ResultActions upload(byte[] bytes) throws Exception {

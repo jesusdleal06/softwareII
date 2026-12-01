@@ -6,7 +6,8 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.error.InvalidClinicFa
 /**
  * The browser tab icon of the clinic, recognized by its magic bytes and never by
  * the name or the content type the browser declared. It is uploaded apart from the
- * logo, because a tab icon has other formats and a much smaller size.
+ * logo, because a tab icon has a much smaller size. Any common image format is
+ * accepted (JPG, PNG, WebP, ICO), so the auxiliary can upload a plain image.
  */
 public final class ClinicFavicon {
 
@@ -40,8 +41,14 @@ public final class ClinicFavicon {
     }
 
     private static String detectContentType(byte[] bytes) {
+        if (matches(bytes, 0, 0xff, 0xd8, 0xff)) {
+            return "image/jpeg";
+        }
         if (matches(bytes, 0, 0x89, 'P', 'N', 'G')) {
             return "image/png";
+        }
+        if (matches(bytes, 0, 'R', 'I', 'F', 'F') && matches(bytes, 8, 'W', 'E', 'B', 'P')) {
+            return "image/webp";
         }
         // ICO header: reserved 00 00, type 01 00.
         if (matches(bytes, 0, 0x00, 0x00, 0x01, 0x00)) {

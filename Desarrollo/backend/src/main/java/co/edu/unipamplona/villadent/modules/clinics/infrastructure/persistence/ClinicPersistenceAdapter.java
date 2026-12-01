@@ -181,6 +181,15 @@ public class ClinicPersistenceAdapter implements ClinicRepository {
     }
 
     @Override
+    public void saveLogoDarkUrl(Long clinicId, String logoDarkUrl) {
+        // One column only: the light logo, the colours, the schedule, the reminder times
+        // and the privacy policy are not part of this statement.
+        if (configurations.updateLogoDarkUrl(clinicId, logoDarkUrl) == 0) {
+            throw new ClinicNotFoundException();
+        }
+    }
+
+    @Override
     public void saveFaviconUrl(Long clinicId, String faviconUrl) {
         // One column only: the logo, the colours, the schedule, the reminder times and
         // the privacy policy are not part of this statement either.

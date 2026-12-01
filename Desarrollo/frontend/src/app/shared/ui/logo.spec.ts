@@ -88,9 +88,9 @@ describe('Logo', () => {
     expect(dark.getAttribute('height')).toBeNull();
   });
 
-  it('falls back to the packaged dark logo when the clinic uploaded only the light one', () => {
+  it('inherits the light logo in the dark theme when no dark logo was uploaded', () => {
     const [, dark] = Array.from(render(VILLADENT).querySelectorAll('a img'));
-    expect(dark.getAttribute('src')).toBe('brand/agendapro-logo-dark.svg');
+    expect(dark.getAttribute('src')).toBe('https://res.cloudinary.com/agendapro/villadent.png');
   });
 
   it('keeps no clinic asset in the component as the app default', () => {

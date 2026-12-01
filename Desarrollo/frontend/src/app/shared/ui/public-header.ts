@@ -119,7 +119,10 @@ export class PublicFooter {
     () => this.clinic()?.branding.logoUrl || NEUTRAL_LOGO.src,
   );
   protected readonly logoDark = computed(
-    () => this.clinic()?.branding.logoDarkUrl || NEUTRAL_LOGO_DARK.src,
+    () =>
+      this.clinic()?.branding.logoDarkUrl ||
+      this.clinic()?.branding.logoUrl ||
+      NEUTRAL_LOGO_DARK.src,
   );
   protected readonly whatsappNumber = computed(() => this.clinic()?.whatsapp ?? '');
   /**

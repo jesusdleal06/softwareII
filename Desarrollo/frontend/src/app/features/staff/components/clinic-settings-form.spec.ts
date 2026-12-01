@@ -110,7 +110,8 @@ describe('ClinicSettingsForm', () => {
 
     clickTab(el, 'Marca');
     fixture.detectChanges();
-    expect(field(fixture, 'config-logo').value).toBe(
+    // The logo is an image upload now: the stored one shows as a preview, never as text.
+    expect(el.querySelector('#config-logo-vista-previa')?.getAttribute('src')).toBe(
       'https://res.cloudinary.com/agendapro/villadent.png',
     );
     expect(field(fixture, 'config-color-primario').value).toBe('#0f766e');
@@ -447,10 +448,69 @@ describe('ClinicSettingsForm', () => {
     expect(input).not.toBeNull();
     expect(input.type).toBe('file');
     expect(input.getAttribute('accept')).toBe('image/jpeg,image/png,image/webp');
-    // The URL field it sits next to is kept, with its own validation.
-    expect(field(fixture, 'config-logo').value).toBe(
-      'https://res.cloudinary.com/agendapro/villadent.png',
+    // The URL field is gone: the logo is only an image upload now.
+    expect(field(fixture, 'config-logo')).toBeNull();
+  });
+
+  it('#1: offers file inputs for the dark logo and the favicon', () => {
+    const fixture = render();
+    clickTab(fixture.nativeElement as HTMLElement, 'Marca');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const dark = el.querySelector('#config-logo-oscuro-archivo') as HTMLInputElement;
+    const favicon = el.querySelector('#config-favicon-archivo') as HTMLInputElement;
+
+    expect(dark.type).toBe('file');
+    expect(dark.getAttribute('accept')).toBe('image/jpeg,image/png,image/webp');
+    expect(favicon.type).toBe('file');
+    expect(favicon.getAttribute('accept')).toBe('image/jpeg,image/png,image/webp,image/x-icon');
+  });
+
+  it('#1: emits the chosen dark logo and favicon files', () => {
+    const fixture = render();
+    const el = fixture.nativeElement as HTMLElement;
+    const darkFiles: File[] = [];
+    const faviconFiles: File[] = [];
+    fixture.componentInstance.logoDarkFile.subscribe((file) => darkFiles.push(file));
+    fixture.componentInstance.faviconFile.subscribe((file) => faviconFiles.push(file));
+
+    clickTab(el, 'Marca');
+    fixture.detectChanges();
+    const dark = new File(['x'], 'logo-dark.png', { type: 'image/png' });
+    const favicon = new File(['x'], 'favicon.ico', { type: 'image/x-icon' });
+    chooseFile(el.querySelector('#config-logo-oscuro-archivo') as HTMLInputElement, dark);
+    chooseFile(el.querySelector('#config-favicon-archivo') as HTMLInputElement, favicon);
+    fixture.detectChanges();
+
+    expect(darkFiles).toEqual([dark]);
+    expect(faviconFiles).toEqual([favicon]);
+  });
+
+  it('#1: offers a remove button only for a stored image and emits the removal', () => {
+    const fixture = render();
+    const el = fixture.nativeElement as HTMLElement;
+    const removedLogo = vi.fn();
+    const removedDark = vi.fn();
+    const removedFavicon = vi.fn();
+    fixture.componentInstance.logoRemove.subscribe(removedLogo);
+    fixture.componentInstance.logoDarkRemove.subscribe(removedDark);
+    fixture.componentInstance.faviconRemove.subscribe(removedFavicon);
+
+    clickTab(el, 'Marca');
+    fixture.detectChanges();
+
+    // Only the light logo is stored in the fixture; the other two have no image to remove.
+    const removeButtons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('button[aria-label^="Quitar"]'),
     );
+    expect(removeButtons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Quitar el logo',
+    ]);
+
+    removeButtons[0].click();
+    expect(removedLogo).toHaveBeenCalledOnce();
+    expect(removedDark).not.toHaveBeenCalled();
+    expect(removedFavicon).not.toHaveBeenCalled();
   });
 
   it('#1: emits the chosen file when it is an admitted image of 5 MB or less', () => {

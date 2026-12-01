@@ -50,6 +50,19 @@ class FakeClinicApi {
       logoUrl: 'https://res.cloudinary.com/agendapro/nuevo-logo.png',
     }),
   );
+  readonly uploadClinicLogoDark = vi.fn(
+    async (): Promise<{ logoDarkUrl: string }> => ({
+      logoDarkUrl: 'https://res.cloudinary.com/agendapro/nuevo-logo-oscuro.png',
+    }),
+  );
+  readonly uploadClinicFavicon = vi.fn(
+    async (): Promise<{ faviconUrl: string }> => ({
+      faviconUrl: 'https://res.cloudinary.com/agendapro/nuevo-favicon.png',
+    }),
+  );
+  readonly removeClinicLogo = vi.fn(async (): Promise<void> => {});
+  readonly removeClinicLogoDark = vi.fn(async (): Promise<void> => {});
+  readonly removeClinicFavicon = vi.fn(async (): Promise<void> => {});
 
   async clinicSettings(): Promise<ClinicSettingsDto> {
     return this.settings;
@@ -261,8 +274,8 @@ describe('ClinicSettingsPage', () => {
     fixture.detectChanges();
 
     expect(api.uploadClinicLogo).toHaveBeenCalledOnce();
-    // The stored URL replaces the old one in the form…
-    expect(field(fixture, 'config-logo').value).toBe(
+    // The stored URL replaces the old one in the preview…
+    expect(el.querySelector('#config-logo-vista-previa')?.getAttribute('src')).toBe(
       'https://res.cloudinary.com/agendapro/nuevo-logo.png',
     );
     // …and the edit of another tab is still unsaved, so the screen keeps saying so.
@@ -296,10 +309,64 @@ describe('ClinicSettingsPage', () => {
 
     expect(api.uploadClinicLogo).toHaveBeenCalledOnce();
     expect(text(el)).toContain('No pudimos subir la imagen. Intenta de nuevo.');
-    expect(field(fixture, 'config-logo').value).toBe(
+    expect(el.querySelector('#config-logo-vista-previa')?.getAttribute('src')).toBe(
       'https://res.cloudinary.com/agendapro/villadent.png',
     );
     expect(api.saveClinicSettings).not.toHaveBeenCalled();
+  });
+
+  it('#1: uploads the chosen dark logo and favicon and reconciles their URLs', async () => {
+    const fixture = await open();
+    const el = fixture.nativeElement as HTMLElement;
+
+    openTab(fixture, 'Marca');
+    chooseFile(
+      el.querySelector('#config-logo-oscuro-archivo') as HTMLInputElement,
+      new File(['x'], 'logo-dark.png', { type: 'image/png' }),
+    );
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    chooseFile(
+      el.querySelector('#config-favicon-archivo') as HTMLInputElement,
+      new File(['x'], 'favicon.ico', { type: 'image/x-icon' }),
+    );
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.uploadClinicLogoDark).toHaveBeenCalledOnce();
+    expect(api.uploadClinicFavicon).toHaveBeenCalledOnce();
+    expect(el.querySelector('#config-logo-oscuro-vista-previa')?.getAttribute('src')).toBe(
+      'https://res.cloudinary.com/agendapro/nuevo-logo-oscuro.png',
+    );
+    expect(el.querySelector('#config-favicon-vista-previa')?.getAttribute('src')).toBe(
+      'https://res.cloudinary.com/agendapro/nuevo-favicon.png',
+    );
+  });
+
+  it('#1: removes the stored logo, clears its preview and never restores it on save', async () => {
+    const fixture = await open();
+    const el = fixture.nativeElement as HTMLElement;
+
+    openTab(fixture, 'Marca');
+    const remove = el.querySelector<HTMLButtonElement>('button[aria-label="Quitar el logo"]');
+    expect(remove).toBeTruthy();
+    remove!.click();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.removeClinicLogo).toHaveBeenCalledOnce();
+    expect(el.querySelector('#config-logo-vista-previa')).toBeNull();
+
+    clickButton(el, 'Guardar cambios');
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    // The removed logo is sent as null, so saving cannot bring it back.
+    expect(api.saveClinicSettings.mock.calls[0][0].branding?.logoUrl).toBeNull();
   });
 
   it('#1: never calls the API with a file the client already rejects', async () => {

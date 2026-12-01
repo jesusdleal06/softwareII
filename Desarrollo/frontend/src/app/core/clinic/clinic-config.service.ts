@@ -30,13 +30,15 @@ export interface ClinicScheduleDay {
   shifts: ClinicShift[];
 }
 
-/** Logo and colour of the clinic; either logo is absent when it is not set. */
+/** Logo, tab icon and colour of the clinic; either logo is absent when it is not set. */
 export interface ClinicBranding {
   logoUrl: string | null;
   logoDarkUrl: string | null;
   primaryColor: string;
   accentColor: string;
   siteDescription: string;
+  /** Tab icon stored in Cloudinary; absent on the fixtures that predate it. */
+  faviconUrl?: string | null;
 }
 
 /** `GET /api/v1/public/clinic`: the `Clinic` contact data plus schedule, branding and policy. */

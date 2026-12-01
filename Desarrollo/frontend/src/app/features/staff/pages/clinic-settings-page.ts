@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { ApiError } from '../../../core/api/api-error';
 import { ClinicApi } from '../../../core/api/clinic-api';
-import { ClinicSettingsDto } from '../../../core/api/api.types';
+import { ClinicBrandingDto, ClinicSettingsDto } from '../../../core/api/api.types';
 import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
 import {
@@ -96,9 +96,18 @@ const SAVED_NOTICE = 'Guardaste la configuración de la clínica.';
         [submitError]="submitError()"
         [logoUploading]="logoUploading()"
         [logoError]="logoError()"
+        [logoDarkUploading]="logoDarkUploading()"
+        [logoDarkError]="logoDarkError()"
+        [faviconUploading]="faviconUploading()"
+        [faviconError]="faviconError()"
         (valueChange)="onEdit($event)"
         (submitForm)="save()"
         (logoFile)="uploadLogo($event)"
+        (logoDarkFile)="uploadLogoDark($event)"
+        (faviconFile)="uploadFavicon($event)"
+        (logoRemove)="removeLogo()"
+        (logoDarkRemove)="removeLogoDark()"
+        (faviconRemove)="removeFavicon()"
       />
     }
   `,
@@ -114,6 +123,10 @@ export class ClinicSettingsPage implements OnInit {
   protected readonly submitError = signal<string | null>(null);
   protected readonly logoUploading = signal(false);
   protected readonly logoError = signal<string | null>(null);
+  protected readonly logoDarkUploading = signal(false);
+  protected readonly logoDarkError = signal<string | null>(null);
+  protected readonly faviconUploading = signal(false);
+  protected readonly faviconError = signal<string | null>(null);
   protected readonly errors = signal<ClinicSettingsErrors>({});
   protected readonly form = signal<ClinicSettingsFormValue>(emptyClinicSettingsForm());
   private readonly settings = signal<ClinicSettingsDto | null>(null);
@@ -193,6 +206,8 @@ export class ClinicSettingsPage implements OnInit {
     this.savedSnapshot.set(clinicSettingsSnapshot(form));
     this.errors.set({});
     this.logoError.set(null);
+    this.logoDarkError.set(null);
+    this.faviconError.set(null);
   }
 
   /**
@@ -207,7 +222,7 @@ export class ClinicSettingsPage implements OnInit {
     this.logoUploading.set(true);
     try {
       const { logoUrl } = await this.api.uploadClinicLogo(file);
-      this.reconcileLogoUrl(logoUrl);
+      this.reconcileBrandingUrl('logoUrl', logoUrl);
     } catch (caught) {
       this.logoError.set(
         caught instanceof ApiError ? caught.message : 'No pudimos subir la imagen. Intenta de nuevo.',
@@ -217,25 +232,131 @@ export class ClinicSettingsPage implements OnInit {
     }
   }
 
+  /** Uploads the dark-theme logo, stored in its own column by its own endpoint. */
+  protected async uploadLogoDark(file: File): Promise<void> {
+    if (this.logoDarkUploading()) return;
+    this.logoDarkError.set(null);
+    this.notice.set(null);
+    this.logoDarkUploading.set(true);
+    try {
+      const { logoDarkUrl } = await this.api.uploadClinicLogoDark(file);
+      this.reconcileBrandingUrl('logoDarkUrl', logoDarkUrl);
+    } catch (caught) {
+      this.logoDarkError.set(
+        caught instanceof ApiError ? caught.message : 'No pudimos subir la imagen. Intenta de nuevo.',
+      );
+    } finally {
+      this.logoDarkUploading.set(false);
+    }
+  }
+
+  /** Uploads the tab icon, stored in its own column by its own endpoint. */
+  protected async uploadFavicon(file: File): Promise<void> {
+    if (this.faviconUploading()) return;
+    this.faviconError.set(null);
+    this.notice.set(null);
+    this.faviconUploading.set(true);
+    try {
+      const { faviconUrl } = await this.api.uploadClinicFavicon(file);
+      this.reconcileBrandingUrl('faviconUrl', faviconUrl);
+    } catch (caught) {
+      this.faviconError.set(
+        caught instanceof ApiError ? caught.message : 'No pudimos subir la imagen. Intenta de nuevo.',
+      );
+    } finally {
+      this.faviconUploading.set(false);
+    }
+  }
+
+  /** Removes the stored logo and clears it from the form and the saved snapshot. */
+  protected async removeLogo(): Promise<void> {
+    if (this.logoUploading()) return;
+    this.logoError.set(null);
+    this.notice.set(null);
+    this.logoUploading.set(true);
+    try {
+      await this.api.removeClinicLogo();
+      this.reconcileBrandingUrl('logoUrl', null);
+    } catch (caught) {
+      this.logoError.set(
+        caught instanceof ApiError ? caught.message : 'No pudimos quitar la imagen. Intenta de nuevo.',
+      );
+    } finally {
+      this.logoUploading.set(false);
+    }
+  }
+
+  /** Removes the dark-theme logo, so the dark theme inherits the light one again. */
+  protected async removeLogoDark(): Promise<void> {
+    if (this.logoDarkUploading()) return;
+    this.logoDarkError.set(null);
+    this.notice.set(null);
+    this.logoDarkUploading.set(true);
+    try {
+      await this.api.removeClinicLogoDark();
+      this.reconcileBrandingUrl('logoDarkUrl', null);
+    } catch (caught) {
+      this.logoDarkError.set(
+        caught instanceof ApiError ? caught.message : 'No pudimos quitar la imagen. Intenta de nuevo.',
+      );
+    } finally {
+      this.logoDarkUploading.set(false);
+    }
+  }
+
+  /** Removes the stored tab icon and clears it from the form. */
+  protected async removeFavicon(): Promise<void> {
+    if (this.faviconUploading()) return;
+    this.faviconError.set(null);
+    this.notice.set(null);
+    this.faviconUploading.set(true);
+    try {
+      await this.api.removeClinicFavicon();
+      this.reconcileBrandingUrl('faviconUrl', null);
+    } catch (caught) {
+      this.faviconError.set(
+        caught instanceof ApiError ? caught.message : 'No pudimos quitar la imagen. Intenta de nuevo.',
+      );
+    } finally {
+      this.faviconUploading.set(false);
+    }
+  }
+
   /**
-   * Applies the stored logo to the form and to what counts as saved. Only the logo stops being
-   * an unsaved change: every other edit the auxiliary made stays pending, and the next save
-   * sends the new URL instead of restoring the previous one.
+   * Applies the stored image to the form and to what counts as saved. Only the uploaded image
+   * stops being an unsaved change: every other edit the auxiliary made stays pending, and the
+   * next save sends the new URL instead of restoring the previous one.
    */
-  private reconcileLogoUrl(logoUrl: string): void {
+  private reconcileBrandingUrl(
+    field: 'logoUrl' | 'logoDarkUrl' | 'faviconUrl',
+    url: string | null,
+  ): void {
     const settings = this.settings();
     if (!settings) return;
     const branding = settings.branding ?? {
       logoUrl: null,
       logoDarkUrl: null,
+      faviconUrl: null,
       primaryColor: null,
       accentColor: null,
       siteDescription: null,
     };
-    const stored: ClinicSettingsDto = { ...settings, branding: { ...branding, logoUrl } };
+    const updated: ClinicBrandingDto = {
+      ...branding,
+      logoUrl: field === 'logoUrl' ? url : branding.logoUrl,
+      logoDarkUrl: field === 'logoDarkUrl' ? url : branding.logoDarkUrl,
+      faviconUrl: field === 'faviconUrl' ? url : (branding.faviconUrl ?? null),
+    };
+    const stored: ClinicSettingsDto = { ...settings, branding: updated };
     this.settings.set(stored);
     this.savedSnapshot.set(clinicSettingsSnapshot(clinicSettingsToForm(stored)));
-    this.form.set({ ...this.form(), logoUrl });
+    const form = this.form();
+    this.form.set({
+      ...form,
+      logoUrl: field === 'logoUrl' ? (url ?? '') : form.logoUrl,
+      logoDarkUrl: field === 'logoDarkUrl' ? (url ?? '') : form.logoDarkUrl,
+      faviconUrl: field === 'faviconUrl' ? (url ?? '') : form.faviconUrl,
+    });
   }
 
   private focusFirstInvalid(): void {
