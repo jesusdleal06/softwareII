@@ -129,7 +129,7 @@ describe('AppointmentActions', () => {
 
     expect(store.rescheduleManaged).toHaveBeenCalledWith('token-1', '2026-10-15', '10:00');
     expect(text(el)).toContain('¡Tu cita fue reprogramada!');
-    expect(text(el)).toContain('Te enviaremos un nuevo recordatorio por WhatsApp el día anterior (14/10/2026) a las 6:00 PM.');
+    expect(text(el)).toContain('Te enviamos una nueva confirmación por WhatsApp y un recordatorio el día anterior (14/10/2026) a las 6:00 PM.');
   });
 
   it('opens directly in reschedule mode with ?accion=reprogramar', async () => {

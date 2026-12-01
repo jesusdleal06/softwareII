@@ -291,20 +291,23 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
         transactions.executeWithoutResult(status -> jdbc.update("""
                 insert into credenciales_whatsapp
                     (id_clinica, phone_number_id, numero_negocio, token_cifrado,
-                     plantilla_recordatorio, plantilla_verificacion, idioma_plantilla, activo, creado_por)
-                values (?, ?, ?, ?, ?, ?, ?, true, ?)
+                     plantilla_recordatorio, plantilla_verificacion, plantilla_confirmacion,
+                     idioma_plantilla, activo, creado_por)
+                values (?, ?, ?, ?, ?, ?, ?, ?, true, ?)
                 on conflict (id_clinica) do update set
                     phone_number_id = excluded.phone_number_id,
                     numero_negocio = excluded.numero_negocio,
                     token_cifrado = excluded.token_cifrado,
                     plantilla_recordatorio = excluded.plantilla_recordatorio,
                     plantilla_verificacion = excluded.plantilla_verificacion,
+                    plantilla_confirmacion = excluded.plantilla_confirmacion,
                     idioma_plantilla = excluded.idioma_plantilla,
                     activo = true,
                     creado_por = coalesce(credenciales_whatsapp.creado_por, excluded.creado_por)
                 """, clinicId, credentials.phoneNumberId(), credentials.businessNumber(),
                 credentials.encryptedToken(), credentials.reminderTemplate(),
-                credentials.verificationTemplate(), credentials.language(), createdBy));
+                credentials.verificationTemplate(), credentials.confirmationTemplate(),
+                credentials.language(), createdBy));
     }
 
     @Override

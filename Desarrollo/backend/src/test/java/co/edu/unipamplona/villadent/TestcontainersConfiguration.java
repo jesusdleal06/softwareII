@@ -1,9 +1,12 @@
 package co.edu.unipamplona.villadent;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
 import co.edu.unipamplona.villadent.shared.tenancy.ClinicScopedDataSource;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -111,6 +114,30 @@ public class TestcontainersConfiguration {
                 .load();
         flyway.migrate();
         return flyway;
+    }
+
+    /**
+     * Every integration context starts with the default clinic's WhatsApp credentials:
+     * the public challenge resolves the clinic business number and the webhook resolves
+     * the clinic by phone number id. The demo seeder is profile-gated, so the suite
+     * seeds them here instead.
+     */
+    @Bean
+    public ApplicationRunner defaultClinicWhatsAppCredentials(
+            @Qualifier("platformJdbcTemplate") JdbcTemplate platform,
+            CredentialCipher cipher) {
+        return args -> platform.update("""
+                INSERT INTO credenciales_whatsapp
+                    (id_clinica, phone_number_id, numero_negocio, token_cifrado,
+                     plantilla_recordatorio, idioma_plantilla, activo)
+                VALUES (?, ?, ?, ?, ?, 'es', TRUE)
+                ON CONFLICT (id_clinica) DO UPDATE
+                    SET phone_number_id = EXCLUDED.phone_number_id,
+                        numero_negocio = EXCLUDED.numero_negocio,
+                        activo = TRUE
+                """,
+                TenantContext.DEFAULT_CLINIC_ID, "demo-phone-number-id", "573160992256",
+                cipher.encrypt("test-token"), "recordatorio_cita");
     }
 
     private static DataSource pool(

@@ -51,6 +51,7 @@ public class SaveClinicWhatsAppCredentialsService implements SaveClinicWhatsAppC
                 cipher.encrypt(requireToken(command.token())),
                 reminderTemplate,
                 optionalText(command.verificationTemplate()),
+                optionalText(command.confirmationTemplate()),
                 language == null ? DEFAULT_LANGUAGE : language,
                 true);
         clinics.saveCredentials(clinicId, credentials, command.createdBy());
@@ -61,6 +62,7 @@ public class SaveClinicWhatsAppCredentialsService implements SaveClinicWhatsAppC
                 credentials.businessNumber(),
                 credentials.reminderTemplate(),
                 credentials.verificationTemplate(),
+                credentials.confirmationTemplate(),
                 credentials.language(),
                 credentials.active());
     }

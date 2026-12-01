@@ -146,6 +146,7 @@ public interface ClinicWebMapper {
                 request.token(),
                 request.reminderTemplate(),
                 request.verificationTemplate(),
+                request.confirmationTemplate(),
                 request.templateLanguage(),
                 createdBy);
     }
@@ -175,6 +176,7 @@ public interface ClinicWebMapper {
         return new ClinicWhatsAppResponse(
                 result.clinicId(), result.phoneNumberId(), result.businessNumber(),
                 result.reminderTemplate(), result.verificationTemplate(),
+                result.confirmationTemplate(),
                 result.templateLanguage(), result.active());
     }
 

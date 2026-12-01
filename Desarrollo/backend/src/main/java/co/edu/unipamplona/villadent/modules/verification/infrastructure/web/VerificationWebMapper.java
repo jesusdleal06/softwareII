@@ -1,8 +1,8 @@
 package co.edu.unipamplona.villadent.modules.verification.infrastructure.web;
 
+import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ExchangeVerificationTokenUseCase.VerificationTokenResult;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.RequestVerificationCodeUseCase.RequestCodeCommand;
-import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.VerifyPhoneCodeUseCase.VerificationResult;
-import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.VerifyPhoneCodeUseCase.VerifyCodeCommand;
+import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.RequestVerificationCodeUseCase.VerificationChallenge;
 import co.edu.unipamplona.villadent.shared.config.CentralMapperConfig;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -14,7 +14,11 @@ public interface VerificationWebMapper {
     @Mapping(target = "clientIp", source = "clientIp")
     RequestCodeCommand toCommand(RequestCodeRequest request, String clientIp);
 
-    VerifyCodeCommand toCommand(VerifyCodeRequest request);
+    @Mapping(target = "verificationId", source = "challenge.verificationId")
+    @Mapping(target = "code", source = "challenge.code")
+    @Mapping(target = "whatsappUrl", source = "whatsappUrl")
+    @Mapping(target = "expiresAt", source = "challenge.expiresAt")
+    StartVerificationResponse toResponse(VerificationChallenge challenge, String whatsappUrl);
 
-    VerifyCodeResponse toResponse(VerificationResult result);
+    VerificationTokenResponse toResponse(VerificationTokenResult result);
 }

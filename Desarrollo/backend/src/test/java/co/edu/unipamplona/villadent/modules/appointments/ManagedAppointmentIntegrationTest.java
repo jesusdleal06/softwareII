@@ -20,6 +20,7 @@ import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.Dentis
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.ScheduleRepository;
 import co.edu.unipamplona.villadent.modules.procedures.domain.model.Procedure;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivens.ProcedureRepository;
+import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
 import co.edu.unipamplona.villadent.support.CapturingReminderSender;
 import co.edu.unipamplona.villadent.support.MutableClock;
 import co.edu.unipamplona.villadent.support.ReminderTestConfiguration;
@@ -66,6 +67,9 @@ class ManagedAppointmentIntegrationTest {
     private CapturingReminderSender sender;
 
     @Autowired
+    private SendDueRemindersUseCase sendDueReminders;
+
+    @Autowired
     private BookAppointmentUseCase bookAppointment;
 
     @Autowired
@@ -86,7 +90,7 @@ class ManagedAppointmentIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        clock.set(LocalDateTime.of(2026, 10, 26, 9, 0));
+        clock.set(LocalDateTime.of(2026, 10, 25, 9, 0));
         sender.clear();
         dentist = dentists.save(Dentist.create(
                 "Dra. Camila Ortiz " + UUID.randomUUID(), "Ortodoncia", null));
@@ -97,7 +101,7 @@ class ManagedAppointmentIntegrationTest {
     }
 
     private Long book(LocalTime time) {
-        return bookAppointment.book(new BookAppointmentCommand(
+        Long id = bookAppointment.book(new BookAppointmentCommand(
                 "Ana María Rueda",
                 uniquePhone(),
                 dentist.id(),
@@ -106,6 +110,14 @@ class ManagedAppointmentIntegrationTest {
                 time,
                 AppointmentOrigin.MANUAL,
                 null)).id();
+        deliverDayBeforeReminder();
+        return id;
+    }
+
+    private void deliverDayBeforeReminder() {
+        clock.set(LocalDateTime.of(2026, 10, 25, 18, 0));
+        sendDueReminders.sendDue();
+        clock.set(LocalDateTime.of(2026, 10, 25, 9, 0));
     }
 
     private String uniquePhone() {
@@ -116,6 +128,7 @@ class ManagedAppointmentIntegrationTest {
         return sender.messages().stream()
                 .filter(message -> message.dentistName().equals(dentist.name()))
                 .filter(message -> message.time().equals(time))
+                .filter(message -> message.manageUrl() != null)
                 .findFirst()
                 .map(message -> message.manageUrl().substring(MANAGE_BASE.length()))
                 .orElseThrow(() -> new AssertionError("No reminder sent for " + time));

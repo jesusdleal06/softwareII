@@ -10,6 +10,8 @@ public interface VerificationCodeRepository {
 
     Optional<PhoneVerificationCode> findLatestByPhone(String phone);
 
+    Optional<PhoneVerificationCode> findByVerificationIdHash(String verificationIdHash);
+
     long countByPhoneSince(String phone, Instant since);
 
     long countByClientIpSince(String clientIp, Instant since);
@@ -23,9 +25,14 @@ public interface VerificationCodeRepository {
     Optional<PhoneVerificationCode> registerWrongAttempt(Long id, Instant now);
 
     /**
-     * Atomically marks the code as used when it is still usable, so a single code issues at most one token.
+     * Atomically marks a pending code as verified, so only the first matching message wins.
      */
-    boolean markUsedIfUsable(Long id, Instant now);
+    boolean markVerifiedIfPending(Long id, Instant now);
+
+    /**
+     * Atomically consumes a verified verification id, so it issues at most one token.
+     */
+    boolean markConsumedIfVerified(String verificationIdHash, Instant now);
 
     /**
      * Serializes concurrent code requests for the same phone inside the current transaction.

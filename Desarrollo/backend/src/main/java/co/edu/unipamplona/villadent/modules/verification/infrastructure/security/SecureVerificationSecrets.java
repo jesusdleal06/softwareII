@@ -20,6 +20,11 @@ public class SecureVerificationSecrets implements VerificationSecrets {
     }
 
     @Override
+    public String newVerificationId() {
+        return newToken();
+    }
+
+    @Override
     public String newToken() {
         byte[] bytes = new byte[TOKEN_BYTES];
         random.nextBytes(bytes);

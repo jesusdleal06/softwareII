@@ -86,7 +86,7 @@ const CONFLICT_MESSAGE = 'Este horario acaba de ser ocupado. Por favor elige otr
           <app-result-panel
             tone="success"
             heading="¡Tu cita fue reprogramada!"
-            [text]="'Te enviaremos un nuevo recordatorio por WhatsApp ' + reminderText(cita) + '.'"
+            [text]="'Te enviamos una nueva confirmación por WhatsApp y un recordatorio ' + reminderText(cita) + '.'"
           >
             <svg icon lucideCalendarClock class="size-8" aria-hidden="true"></svg>
             <dl appAppointmentSummary [appointment]="cita" [showPatient]="false"></dl>

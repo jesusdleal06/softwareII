@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doThrow;
 
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageLinkBaseProvider;
@@ -69,7 +70,7 @@ class ManageLinkRollbackIntegrationTest {
                 LocalDate.of(2026, 10, 21), LocalTime.of(10, 0), "RC-LINK-" + TenantTestSupport.uniquePhone(), "PENDIENTE");
         String before = tokenHash(appointmentId);
         Reminder reminder = reminders.save(Reminder.scheduled(
-                appointmentId, LocalDateTime.of(2026, 10, 20, 8, 0)));
+                appointmentId, ReminderKind.RECORDATORIO, LocalDateTime.of(2026, 10, 20, 8, 0)));
 
         // The new hash is written before the base fails; committing it would break
         // the manage link the patient already received.

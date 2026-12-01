@@ -16,6 +16,7 @@ public interface ReminderPersistenceMapper {
     @Mapping(target = "id", expression = "java(reminder.id())")
     @Mapping(target = "appointmentId", expression = "java(reminder.appointmentId())")
     @Mapping(target = "channel", constant = "WHATSAPP")
+    @Mapping(target = "kind", expression = "java(reminder.kind())")
     @Mapping(target = "scheduledFor", expression = "java(toInstant(reminder.scheduledFor(), zone))")
     @Mapping(target = "sentAt", expression = "java(toInstant(reminder.sentAt(), zone))")
     @Mapping(target = "status", expression = "java(reminder.status())")
@@ -25,6 +26,7 @@ public interface ReminderPersistenceMapper {
 
     @Mapping(target = "id", source = "entity.id")
     @Mapping(target = "appointmentId", source = "entity.appointmentId")
+    @Mapping(target = "kind", source = "entity.kind")
     @Mapping(target = "scheduledFor", expression = "java(toLocalDateTime(entity.getScheduledFor(), zone))")
     @Mapping(target = "sentAt", expression = "java(toLocalDateTime(entity.getSentAt(), zone))")
     @Mapping(target = "status", source = "entity.status")

@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
-import co.edu.unipamplona.villadent.support.CapturingVerificationSender;
 import co.edu.unipamplona.villadent.support.TenantTestSupport;
 import co.edu.unipamplona.villadent.support.VerificationTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
@@ -53,7 +52,6 @@ class TenantProbeIntegrationTest {
     @Autowired JdbcTemplate db;
     @Autowired PasswordHasher hasher;
     @Autowired JwtEncoder jwtEncoder;
-    @Autowired CapturingVerificationSender sender;
 
     long clinicB;
     String tokenA;
@@ -275,7 +273,7 @@ class TenantProbeIntegrationTest {
         long procA = TenantTestSupport.createProcedure(db, 1L, "Proc A " + UUID.randomUUID(), 30);
         TenantTestSupport.linkProcedure(db, 1L, procA, dentistA);
         String phone = TenantTestSupport.uniquePhone();
-        String vt = TenantTestSupport.verificationToken(mvc, sender, B, phone);
+        String vt = TenantTestSupport.verificationToken(mvc, B, phone);
         int s = run("book slug B dentist A", post("/api/v1/public/appointments").header(SLUG, B)
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"patientName":"Paciente Prueba","patientPhone":"%s","dentistId":%d,"procedureId":%d,
@@ -290,7 +288,7 @@ class TenantProbeIntegrationTest {
     @DisplayName("CP-RF14-06 probe: a clinic A verification token cannot book in clinic B")
     void verificationTokenIsClinicScoped() throws Exception {
         String phone = TenantTestSupport.uniquePhone();
-        String vtA = TenantTestSupport.verificationToken(mvc, sender, A, phone);
+        String vtA = TenantTestSupport.verificationToken(mvc, A, phone);
         int s = run("book slug B with token of A", post("/api/v1/public/appointments").header(SLUG, B)
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"patientName":"Paciente Prueba","patientPhone":"%s","dentistId":%d,"procedureId":%d,

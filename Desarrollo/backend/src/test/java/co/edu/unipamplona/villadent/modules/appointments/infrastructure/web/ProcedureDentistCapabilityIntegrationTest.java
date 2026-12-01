@@ -14,7 +14,6 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
-import co.edu.unipamplona.villadent.support.CapturingVerificationSender;
 import co.edu.unipamplona.villadent.support.PublicBookingTestSupport;
 import co.edu.unipamplona.villadent.support.VerificationTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
@@ -112,8 +111,6 @@ class ProcedureDentistCapabilityIntegrationTest {
                 .formatted(dentist.id(), date, procedureId);
     }
 
-    @Autowired
-    private CapturingVerificationSender verificationSender;
 
     private String uniquePhone() {
         return "3" + ThreadLocalRandom.current().nextInt(100_000_000, 1_000_000_000);
@@ -137,7 +134,7 @@ class ProcedureDentistCapabilityIntegrationTest {
             LocalDate date,
             LocalTime time) throws Exception {
         String phone = uniquePhone();
-        String verificationToken = PublicBookingTestSupport.obtainToken(mockMvc, verificationSender, phone);
+        String verificationToken = PublicBookingTestSupport.obtainToken(mockMvc, phone);
         return """
                 {"patientName":"Paciente Ficticio","patientPhone":"%s","dentistId":%d,
                  "procedureId":%d,"date":"%s","time":"%s","verificationToken":"%s"}

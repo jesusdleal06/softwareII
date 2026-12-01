@@ -83,6 +83,7 @@ public class GetClinicWhatsAppCredentialsService implements GetClinicWhatsAppCre
                 cipher.decrypt(stored.encryptedToken()),
                 stored.reminderTemplate(),
                 stored.verificationTemplate(),
+                stored.confirmationTemplate(),
                 stored.language(),
                 stored.active());
     }

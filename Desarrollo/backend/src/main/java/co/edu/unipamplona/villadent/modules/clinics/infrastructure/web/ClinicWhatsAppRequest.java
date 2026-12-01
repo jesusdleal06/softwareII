@@ -17,6 +17,8 @@ public record ClinicWhatsAppRequest(
         String reminderTemplate,
         @Size(max = 100, message = "La plantilla de verificación no puede superar 100 caracteres.")
         String verificationTemplate,
+        @Size(max = 100, message = "La plantilla de confirmación no puede superar 100 caracteres.")
+        String confirmationTemplate,
         @Size(max = 10, message = "El idioma no puede superar 10 caracteres.")
         String templateLanguage) {
 }

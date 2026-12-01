@@ -63,8 +63,11 @@ export interface ManageLinkDto {
   url: string;
 }
 
-export interface PhoneCodeDto {
+export interface PhoneVerificationStartDto {
+  verificationId: string;
   code: string;
+  whatsappUrl: string;
+  expiresAt: string;
 }
 
 export interface PhoneVerificationDto {
@@ -239,38 +242,44 @@ export async function findSharedSlot(
   throw new Error(`No shared ${time} slot found`);
 }
 
-/** Requests a WhatsApp verification code for the phone (S1). */
-export async function requestPhoneCode(api: APIRequestContext, phone: string): Promise<void> {
-  const response = await api.post('/api/v1/public/phone-verifications', { data: { phone } });
-  expect(response.status()).toBe(202);
-}
-
-/** Reads the code the e2e profile captured for the phone (S6, e2e-only endpoint). */
-export async function getPhoneCode(api: APIRequestContext, phone: string): Promise<string> {
-  const response = await api.get(
-    `/api/v1/e2e/phone-verifications/${encodeURIComponent(phone)}/code`,
-  );
-  expect(response.status()).toBe(200);
-  return ((await response.json()) as PhoneCodeDto).code;
-}
-
-/** Verifies the code and returns the token the public booking must carry (S3). */
-export async function verifyPhoneCode(
+/** Starts the WhatsApp verification and returns the code the patient must send (S1). */
+export async function startPhoneVerification(
   api: APIRequestContext,
   phone: string,
-  code: string,
+): Promise<PhoneVerificationStartDto> {
+  const response = await api.post('/api/v1/public/phone-verifications', { data: { phone } });
+  expect(response.status()).toBe(201);
+  return (await response.json()) as PhoneVerificationStartDto;
+}
+
+/** Simulates the patient's WhatsApp message through the e2e-only inbound endpoint (S6). */
+export async function sendInboundMessage(
+  api: APIRequestContext,
+  phone: string,
+  text: string,
+): Promise<void> {
+  const response = await api.post('/api/v1/e2e/whatsapp/inbound', { data: { phone, text } });
+  expect(response.status()).toBe(200);
+}
+
+/** Exchanges the verification for the token the public booking must carry (S3). */
+export async function exchangeVerificationToken(
+  api: APIRequestContext,
+  verificationId: string,
 ): Promise<string> {
-  const response = await api.post('/api/v1/public/phone-verifications/verify', {
-    data: { phone, code },
-  });
+  const response = await api.post(
+    `/api/v1/public/phone-verifications/${encodeURIComponent(verificationId)}/token`,
+    { data: {} },
+  );
   expect(response.status()).toBe(200);
   return ((await response.json()) as PhoneVerificationDto).verificationToken;
 }
 
-/** Requests the code and verifies it in one step, as an API-level booking does. */
+/** Starts, sends the WhatsApp message and exchanges the token, as an API-level booking does. */
 export async function verifyPhone(api: APIRequestContext, phone: string): Promise<string> {
-  await requestPhoneCode(api, phone);
-  return verifyPhoneCode(api, phone, await getPhoneCode(api, phone));
+  const { verificationId, code } = await startPhoneVerification(api, phone);
+  await sendInboundMessage(api, phone, `Mi código de verificación Villadent es ${code}`);
+  return exchangeVerificationToken(api, verificationId);
 }
 
 export async function bookPublic(

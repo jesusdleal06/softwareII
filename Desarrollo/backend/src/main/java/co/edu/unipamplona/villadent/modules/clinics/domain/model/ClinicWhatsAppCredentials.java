@@ -11,6 +11,7 @@ public record ClinicWhatsAppCredentials(
         String token,
         String reminderTemplate,
         String verificationTemplate,
+        String confirmationTemplate,
         String language,
         boolean active) {
 
@@ -38,6 +39,7 @@ public record ClinicWhatsAppCredentials(
                 + ", token=***"
                 + ", reminderTemplate=" + reminderTemplate
                 + ", verificationTemplate=" + verificationTemplate
+                + ", confirmationTemplate=" + confirmationTemplate
                 + ", language=" + language
                 + ", active=" + active
                 + "]";
