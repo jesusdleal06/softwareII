@@ -33,6 +33,8 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicL
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.PlatformClinicRepository;
+import co.edu.unipamplona.villadent.modules.users.domain.model.EmailVerificationPolicy;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SendFirstAssistantVerificationUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.cloudinary.ClinicFaviconCloudinaryStorage;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.cloudinary.ClinicLogoCloudinaryStorage;
@@ -110,8 +112,13 @@ public class ClinicConfig {
 
     @Bean
     public ProvisionClinicUseCase provisionClinicUseCase(
-            PlatformClinicRepository clinics, PasswordHasher passwordHasher, Clock clock) {
-        return new ProvisionClinicService(clinics, passwordHasher, clock);
+            PlatformClinicRepository clinics,
+            PasswordHasher passwordHasher,
+            EmailVerificationPolicy emailVerificationPolicy,
+            SendFirstAssistantVerificationUseCase sendFirstAssistantVerificationUseCase,
+            Clock clock) {
+        return new ProvisionClinicService(
+                clinics, passwordHasher, emailVerificationPolicy, sendFirstAssistantVerificationUseCase, clock);
     }
 
     @Bean

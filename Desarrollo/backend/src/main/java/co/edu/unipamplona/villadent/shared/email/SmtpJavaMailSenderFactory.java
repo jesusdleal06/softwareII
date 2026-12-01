@@ -1,17 +1,16 @@
 package co.edu.unipamplona.villadent.shared.email;
 
-import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicEmailCredentials;
 import java.util.Properties;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 /**
- * The real mailbox: one {@link JavaMailSenderImpl} per clinic and per send, built from
- * the credentials the platform registered for that clinic.
+ * The real mailbox: one {@link JavaMailSenderImpl} per mailbox and per send, built from
+ * the mailbox the caller handed in — the clinic's own or the platform's.
  *
  * <p>STARTTLS is required because a submission port that upgrades the connection is
- * what an application password is meant for, and the timeouts are explicit so a clinic
- * whose provider stops answering fails the send instead of holding the request open.
+ * what an application password is meant for, and the timeouts are explicit so a
+ * provider that stops answering fails the send instead of holding the request open.
  */
 public class SmtpJavaMailSenderFactory implements JavaMailSenderFactory {
 
@@ -20,12 +19,12 @@ public class SmtpJavaMailSenderFactory implements JavaMailSenderFactory {
     private static final int WRITE_TIMEOUT_MS = 10_000;
 
     @Override
-    public JavaMailSender forCredentials(ClinicEmailCredentials credentials) {
+    public JavaMailSender forMailbox(EmailMailbox mailbox) {
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
-        sender.setHost(credentials.host());
-        sender.setPort(credentials.port());
-        sender.setUsername(credentials.user());
-        sender.setPassword(credentials.secret());
+        sender.setHost(mailbox.host());
+        sender.setPort(mailbox.port());
+        sender.setUsername(mailbox.user());
+        sender.setPassword(mailbox.password());
         sender.setDefaultEncoding("UTF-8");
         sender.setJavaMailProperties(properties());
         return sender;

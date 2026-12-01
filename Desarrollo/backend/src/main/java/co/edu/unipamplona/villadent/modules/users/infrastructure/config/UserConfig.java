@@ -19,6 +19,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ListUsers
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.RegisterUserUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SendEmailVerificationUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SendFirstAssistantVerificationUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SetUserActiveUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.UpdateUserIdentityUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.VerifyMfaLoginUseCase;
@@ -35,9 +36,12 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.RecoveryC
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TokenGenerator;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TotpAuthenticator;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
+import co.edu.unipamplona.villadent.modules.users.infrastructure.clinics.EffectiveMailbox;
+import co.edu.unipamplona.villadent.modules.users.infrastructure.email.FirstAssistantVerificationIssuer;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.email.SmtpEmailVerificationSender;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.security.SecureEmailVerificationSecrets;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.transaction.TransactionAfterCommitExecutor;
+import co.edu.unipamplona.villadent.shared.email.PlatformMailbox;
 import co.edu.unipamplona.villadent.shared.email.SmtpEmailClient;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
@@ -143,10 +147,32 @@ public class UserConfig {
         return new SecureEmailVerificationSecrets();
     }
 
+    /**
+     * The confirmation link of the first auxiliary of a clinic created from the platform
+     * panel: the token belongs to the new clinic, so the issuer selects it while it issues
+     * the link. The clinics module only sees this use case.
+     */
+    @Bean
+    public SendFirstAssistantVerificationUseCase sendFirstAssistantVerificationUseCase(
+            UserRepository users, SendEmailVerificationUseCase sendEmailVerificationUseCase) {
+        return new FirstAssistantVerificationIssuer(users, sendEmailVerificationUseCase);
+    }
+
     // Its own name: the reminders module already owns an `afterCommitExecutor` bean.
     @Bean
     public AfterCommitExecutor emailVerificationAfterCommitExecutor() {
         return new TransactionAfterCommitExecutor();
+    }
+
+    /**
+     * The mailbox each mail writes from: the active mailbox of the clinic, or the mailbox
+     * of the platform when the clinic has none yet. One rule, one place.
+     */
+    @Bean
+    public EffectiveMailbox effectiveMailbox(
+            GetClinicEmailCredentialsUseCase clinicEmailCredentials,
+            PlatformMailbox platformMailbox) {
+        return new EffectiveMailbox(clinicEmailCredentials, platformMailbox);
     }
 
     /**
@@ -158,11 +184,11 @@ public class UserConfig {
     @Bean
     public EmailVerificationSender emailVerificationSender(
             SmtpEmailClient smtpEmailClient,
-            GetClinicEmailCredentialsUseCase clinicEmailCredentials,
+            EffectiveMailbox effectiveMailbox,
             @Value("${app.email.verification-url:http://localhost:4200/verificar-correo}")
             String confirmationUrl) {
         return new SmtpEmailVerificationSender(
-                smtpEmailClient, clinicEmailCredentials, confirmationUrl);
+                smtpEmailClient, effectiveMailbox, confirmationUrl);
     }
 
     @Bean
