@@ -94,12 +94,15 @@ describe('DayAgenda', () => {
       dentists?: readonly Dentist[];
       appointments?: readonly Appointment[];
       dateKey?: string;
+      /** The traditional timeline is what the geometry tests pin, so they opt out. */
+      compact?: boolean;
     } = {},
   ): void {
     fixture = TestBed.createComponent(DayAgenda);
     fixture.componentRef.setInput('dentists', input.dentists ?? DENTISTS);
     fixture.componentRef.setInput('appointments', input.appointments ?? APPOINTMENTS);
     fixture.componentRef.setInput('dateKey', input.dateKey ?? DAY);
+    fixture.componentRef.setInput('compact', input.compact ?? false);
     fixture.componentRef.setInput('now', now);
     selected = [];
     fixture.componentInstance.selected.subscribe((a) => selected.push(a));
@@ -371,8 +374,78 @@ describe('DayAgenda', () => {
     expect(el.querySelector('.bg-destructive.h-0\\.5')).toBeNull();
   });
 
-  it('uses the Sunday window for the axis and draws no lunch band', () => {
-    const sunday = makeAppointment({ id: 'su1', dentistId: 'd1', time: '12:30', patientName: 'Ana Beltrán' });
+  describe('compact view', () => {
+    /** Hour labels and the break row, in the order they render. */
+    function rows(): string[] {
+      const table = el.querySelector('[data-testid="agenda-compacta"]') as HTMLElement;
+      return Array.from(
+        table.querySelectorAll('[data-testid="hora"], [data-testid="descanso"]'),
+      ).map((node) => (node.hasAttribute('data-testid') && node.getAttribute('data-testid') === 'descanso'
+        ? 'Descanso'
+        : text(node)));
+    }
+
+    it('renders only the hours with an appointment, in order, with the break among them', () => {
+      render(undefined, { compact: true });
+      // 08:30 and 14:00 in d1, 10:00 in d3: three active hours plus the break at 12:00.
+      expect(rows()).toEqual(['8:00 AM', '10:00 AM', 'Descanso', '2:00 PM']);
+    });
+
+    it('keeps one cell per dentist in every row, empty when that dentist has nothing', () => {
+      render(undefined, { compact: true });
+      const cells = Array.from(
+        el.querySelectorAll('[role="group"][aria-label^="Citas de "]'),
+      ) as HTMLElement[];
+      // Three dentists × three active hours, empty cells included.
+      expect(cells).toHaveLength(9);
+      const empty = el.querySelector(
+        '[aria-label="Citas de Dra. Laura Villamizar a las 10:00 AM"]',
+      ) as HTMLElement;
+      expect(empty.querySelectorAll('button')).toHaveLength(0);
+      const busy = el.querySelector(
+        '[aria-label="Citas de Dra. Camila Ortiz a las 10:00 AM"]',
+      ) as HTMLElement;
+      expect(busy.querySelectorAll('button')).toHaveLength(1);
+    });
+
+    it('draws each appointment as a card in its hour, without timeline geometry', () => {
+      render(undefined, { compact: true });
+      const cards = Array.from(
+        el.querySelectorAll('[data-testid="agenda-compacta"] button[aria-label^="Rosa Jaimes,"]'),
+      ) as HTMLButtonElement[];
+      expect(cards).toHaveLength(1);
+      expect(cards[0].className).not.toContain('absolute');
+      expect(cards[0].style.top).toBe('');
+      expect(text(cards[0])).toContain('Exodoncia · 2:00 PM-3:00 PM');
+    });
+
+    it('opens compact by default, with only the hours somebody works', () => {
+      // No `compact` input: this is the component's own default.
+      fixture = TestBed.createComponent(DayAgenda);
+      fixture.componentRef.setInput('dentists', DENTISTS);
+      fixture.componentRef.setInput('appointments', APPOINTMENTS);
+      fixture.componentRef.setInput('dateKey', DAY);
+      fixture.componentRef.setInput('now', new Date(2026, 9, 14, 9, 10));
+      fixture.detectChanges();
+      el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('[data-testid="agenda-compacta"]')).not.toBeNull();
+      expect(columns()).toHaveLength(0);
+    });
+
+    it('renders the traditional timeline when the page turns the compact view off', () => {
+      render(undefined, { compact: false });
+      expect(el.querySelector('[data-testid="agenda-compacta"]')).toBeNull();
+      expect(columns()).toHaveLength(3);
+    });
+
+    it('keeps the empty and closed states untouched', () => {
+      render(undefined, { compact: true, appointments: [] });
+      expect(el.querySelector('[data-testid="agenda-compacta"]')).toBeNull();
+      expect(text(frame())).toContain('No hay citas para este día');
+    });
+  });
+
+  it('uses the Sunday window for the axis and draws no lunch band', () => {    const sunday = makeAppointment({ id: 'su1', dentistId: 'd1', time: '12:30', patientName: 'Ana Beltrán' });
     render(undefined, { dateKey: SUNDAY, appointments: [sunday] });
     // 08:00-13:00: the afternoon is not part of the day.
     expect(axisLabels()).toEqual(['8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '1:00 PM']);

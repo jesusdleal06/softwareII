@@ -250,7 +250,7 @@ describe('staff pages', () => {
     expect(text(el)).toContain('Agenda del día');
     expect(text(el)).toContain('4 citas registradas.');
     expect((el.querySelector('app-agenda-page') as HTMLElement).classList).toContain('gap-6');
-    expect(el.querySelectorAll('[aria-label^="Agenda de "]')).toHaveLength(3);
+    expect(el.querySelectorAll('[data-testid="odontologo"]')).toHaveLength(3);
     expect(text(el.querySelector('[aria-label="Leyenda de estados"]') as HTMLElement)).toBe(
       'Pendiente Confirmada Reprogramada Atendida No asistió Cancelada',
     );
@@ -261,10 +261,27 @@ describe('staff pages', () => {
     harness.detectChanges();
     await settle();
     harness.detectChanges();
-    expect(el.querySelectorAll('[aria-label^="Agenda de "]')).toHaveLength(1);
-    expect(el.querySelector('[aria-label^="Agenda de "]')?.getAttribute('aria-label')).toBe(
-      'Agenda de Dr. Andrés Peña',
+    expect(el.querySelectorAll('[data-testid="odontologo"]')).toHaveLength(1);
+    expect(text(el.querySelector('[data-testid="odontologo"]') as HTMLElement)).toContain(
+      'Dr. Andrés Peña',
     );
+  });
+
+  it('switches the agenda between the compact and the full day view', async () => {
+    const el = await open('/panel/agenda', ASSISTANT_SESSION);
+    const toggle = el.querySelector('[data-testid="alternar-vista"]') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(text(toggle)).toBe('Ver día completo');
+    expect(el.querySelector('[data-testid="agenda-compacta"]')).not.toBeNull();
+
+    toggle.click();
+    harness.detectChanges();
+    await settle();
+    harness.detectChanges();
+    expect(text(toggle)).toBe('Ocultar horas vacías');
+    expect(el.querySelector('[data-testid="agenda-compacta"]')).toBeNull();
+    // The traditional timeline is back, with one group per dentist.
+    expect(el.querySelectorAll('[aria-label^="Agenda de "]')).toHaveLength(3);
   });
 
   it('filters the day appointments by dentist', async () => {

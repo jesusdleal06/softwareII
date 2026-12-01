@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { LucideEye } from '@lucide/angular';
 import { formatPhone, formatTime, isActiveStatus, toDateKey } from '../../../core/domain';
 import { AppStore } from '../../../core/services/app-store.service';
+import { BigButton } from '../../../shared/ui/big-button';
 import { StatusBadge } from '../../../shared/ui/status-badge';
 import { AppointmentDetail } from '../components/appointment-detail';
 import { DateNav } from '../components/date-nav';
@@ -10,7 +11,7 @@ import { DayAgenda, SINGLETON_FRAME_MAX_WIDTH } from '../components/day-agenda';
 /** Read-only agenda of the logged-in dentist (prototype `MiAgendaView`, container). */
 @Component({
   selector: 'app-my-agenda-page',
-  imports: [DateNav, DayAgenda, AppointmentDetail, StatusBadge, LucideEye],
+  imports: [BigButton, DateNav, DayAgenda, AppointmentDetail, StatusBadge, LucideEye],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-6' },
   template: `
@@ -22,8 +23,21 @@ import { DayAgenda, SINGLETON_FRAME_MAX_WIDTH } from '../components/day-agenda';
       </p>
     </div>
 
-    <div class="card">
+    <div class="card flex flex-col gap-3">
       <app-date-nav [date]="date()" [today]="today" (dateChange)="date.set($event)" />
+      <!-- Compact by default: the hours nobody works are not rendered. -->
+      <button
+        type="button"
+        appBigButton
+        variant="outline"
+        size="md"
+        class="self-start"
+        data-testid="alternar-vista"
+        [attr.aria-pressed]="compactView()"
+        (click)="compactView.set(!compactView())"
+      >
+        {{ compactView() ? 'Ver día completo' : 'Ocultar horas vacías' }}
+      </button>
     </div>
 
     <div
@@ -34,7 +48,8 @@ import { DayAgenda, SINGLETON_FRAME_MAX_WIDTH } from '../components/day-agenda';
         class="min-w-0"
         [dentists]="dentists()"
         [appointments]="own()"
-        [dateKey]="date()"
+                [dateKey]="date()"
+        [compact]="compactView()"
         [now]="now"
         emptyHint="Cambia de fecha."
         (selected)="selectedId.set($event.id)"
@@ -89,6 +104,8 @@ export class MyAgendaPage {
   protected readonly singletonTrackWidth = SINGLETON_FRAME_MAX_WIDTH;
 
   protected readonly date = signal(this.today);
+  /** The agenda opens compact: only the hours somebody works. */
+  protected readonly compactView = signal(true);
   protected readonly selectedId = signal<string | null>(null);
 
   /** The session's dentist (the prototype falls back to the first dentist). */

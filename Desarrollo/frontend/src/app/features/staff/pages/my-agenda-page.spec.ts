@@ -55,10 +55,10 @@ describe('MyAgendaPage', () => {
   it('shows only the logged-in dentist appointments, sorted by time', () => {
     expect(text(el)).toContain('Vista de solo lectura. Para cambios, comunícate con la auxiliar administrativa.');
     expect(el.classList).toContain('gap-6');
-    const columns = el.querySelectorAll('[aria-label^="Agenda de "]');
-    expect(columns).toHaveLength(1);
-    expect(columns[0].getAttribute('aria-label')).toBe('Agenda de Dra. Laura Villamizar');
-    expect(columns[0].querySelectorAll('button')).toHaveLength(2);
+    const cells = el.querySelectorAll('[aria-label^="Citas de Dra. Laura Villamizar a las "]');
+    expect(cells).toHaveLength(2);
+    const cards = Array.from(cells).flatMap((cell) => Array.from(cell.querySelectorAll('button')));
+    expect(cards).toHaveLength(2);
     const list = patientList();
     expect(list).toHaveLength(2);
     expect(list[0]).toContain('8:30 AM · Gloria Inés Mantilla');
