@@ -62,8 +62,9 @@ export class ClinicConfigService {
   private readonly config = signal<ClinicConfig | null>(null);
   private pending: Promise<ClinicConfig | null> | null = null;
 
-  readonly status = this.state.asReadonly();
-  readonly clinic = this.config.asReadonly();
+  private readonly productLanding = signal(false);
+  readonly status = computed(() => this.productLanding() ? 'product' : this.state());
+  readonly clinic = computed(() => this.productLanding() ? null : this.config());
   /** Clinic requested by `location.hostname`; `null` on a bare host or an IP. */
   readonly slug = computed(() => clinicSlugFromHostname(this.document.location?.hostname ?? ''));
   /**
@@ -85,7 +86,9 @@ export class ClinicConfigService {
    * The promise never rejects: 404 means «Clínica no encontrada.» and any other
    * failure leaves the rest of the site usable instead of blocking startup.
    */
-  load(): Promise<ClinicConfig | null> {
+  load(pathname = this.document.location?.pathname ?? '/'): Promise<ClinicConfig | null> {
+    this.productLanding.set(this.productHost() && pathname === '/');
+    if (this.productLanding()) return Promise.resolve(null);
     this.pending ??= this.fetch();
     return this.pending;
   }
@@ -96,12 +99,6 @@ export class ClinicConfigService {
       // there on purpose, and asking would only turn that answer into a false
       // «Clínica no encontrada.» on the panel and on the login.
       this.state.set('platform');
-      return null;
-    }
-    if (this.productHost()) {
-      // A host that names no clinic is the product's own site: nothing to request, and no
-      // tenant's brand may reach it.
-      this.state.set('product');
       return null;
     }
     try {

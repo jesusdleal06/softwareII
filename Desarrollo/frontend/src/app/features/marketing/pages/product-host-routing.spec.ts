@@ -2,13 +2,14 @@
  * @vitest-environment-options {"url": "http://localhost/"}
  */
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { describe, expect, it } from 'vitest';
 import { routes } from '../../../app.routes';
 import { ClinicConfigService } from '../../../core/clinic/clinic-config.service';
+import { VILLADENT } from '../../../shared/testing/clinic-config.fixture';
 import { CLOCK } from '../../../core/services/tokens';
 import { createFakeStore, provideFakeStore } from '../../../shared/testing/fake-store';
 import { settle, text } from '../../../shared/testing/dom';
@@ -59,6 +60,30 @@ describe('product host routing', () => {
     boot();
     await expect(TestBed.inject(ClinicConfigService).load()).resolves.toBeNull();
     expect(TestBed.inject(ClinicConfigService).clinic()).toBeNull();
+    TestBed.inject(HttpTestingController).expectNone('/api/v1/public/clinic');
+  });
+
+  it('loads the schedule on a direct visit to /agendar on localhost', async () => {
+    boot();
+    history.replaceState(null, '', '/agendar');
+    try {
+      const service = TestBed.inject(ClinicConfigService);
+      const pending = service.load();
+      TestBed.inject(HttpTestingController).expectOne('/api/v1/public/clinic').flush(VILLADENT);
+      await pending;
+      expect(service.clinic()?.schedule).toEqual(VILLADENT.schedule);
+
+      const harness = await RouterTestingHarness.create('/agendar');
+      await harness.navigateByUrl('/');
+      expect(service.status()).toBe('product');
+      expect(service.clinic()).toBeNull();
+      await harness.navigateByUrl('/agendar');
+      expect(service.status()).toBe('ready');
+      expect(service.clinic()?.schedule).toEqual(VILLADENT.schedule);
+      TestBed.inject(HttpTestingController).expectNone('/api/v1/public/clinic');
+    } finally {
+      history.replaceState(null, '', '/');
+    }
   });
 
   it('keeps the staff sign-in reachable', async () => {
