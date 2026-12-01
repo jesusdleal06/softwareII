@@ -13,6 +13,7 @@ import {
   DentistDto,
   DentistProfileDto,
   DentistProfilePayload,
+  EmailVerificationDto,
   LoginResponseDto,
   ManagedAppointmentDto,
   PhoneVerificationTokenDto,
@@ -91,6 +92,17 @@ export class ClinicApi {
   async login(email: string, password: string): Promise<LoginResponseDto> {
     return this.request(
       this.http.post<LoginResponseDto>('/api/v1/auth/login', { email, password }),
+    );
+  }
+
+  /**
+   * Public confirmation of a staff email address: the token travels in the link of the
+   * mail (S5). An expired, already used or unknown token comes back as `ApiError` with the
+   * message of the backend.
+   */
+  async verifyEmail(token: string): Promise<EmailVerificationDto> {
+    return this.request(
+      this.http.post<EmailVerificationDto>('/api/v1/auth/verify-email', { token }),
     );
   }
 

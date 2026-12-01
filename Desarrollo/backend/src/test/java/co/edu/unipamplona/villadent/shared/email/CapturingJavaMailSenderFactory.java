@@ -1,6 +1,5 @@
 package co.edu.unipamplona.villadent.shared.email;
 
-import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicEmailCredentials;
 import jakarta.mail.Address;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
@@ -28,7 +27,7 @@ public class CapturingJavaMailSenderFactory implements JavaMailSenderFactory {
     private final AtomicBoolean refusing = new AtomicBoolean(false);
 
     @Override
-    public JavaMailSender forCredentials(ClinicEmailCredentials credentials) {
+    public JavaMailSender forMailbox(EmailMailbox mailbox) {
         JavaMailSenderImpl sender = new JavaMailSenderImpl() {
             @Override
             public void send(MimeMessage mimeMessage) {
@@ -38,10 +37,10 @@ public class CapturingJavaMailSenderFactory implements JavaMailSenderFactory {
                 sent.add(mimeMessage);
             }
         };
-        sender.setHost(credentials.host());
-        sender.setPort(credentials.port());
-        sender.setUsername(credentials.user());
-        sender.setPassword(credentials.secret());
+        sender.setHost(mailbox.host());
+        sender.setPort(mailbox.port());
+        sender.setUsername(mailbox.user());
+        sender.setPassword(mailbox.password());
         return sender;
     }
 

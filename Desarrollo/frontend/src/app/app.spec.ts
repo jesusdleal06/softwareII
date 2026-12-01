@@ -166,6 +166,7 @@ describe('App', () => {
       'AgendaPro',
       'Agendar cita · AgendaPro',
       'Tu cita · AgendaPro',
+      'Verificar correo',
       'Ingreso del personal · AgendaPro',
       'Acceso denegado · AgendaPro',
       'Panel del personal · AgendaPro',

@@ -33,6 +33,12 @@ export interface DentistDto {
   description: string | null;
 }
 
+/** POST /api/v1/auth/verify-email: the account whose address the token proved (S5). */
+export interface EmailVerificationDto {
+  email: string;
+  verified: boolean;
+}
+
 /** GET/PUT /api/v1/dentists/me/profile. Absent optional values arrive as null. */
 export interface DentistProfileDto {
   id: number;

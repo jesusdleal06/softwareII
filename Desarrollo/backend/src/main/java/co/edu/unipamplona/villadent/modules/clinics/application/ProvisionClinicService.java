@@ -9,10 +9,14 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.ReminderTimes;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.PlatformClinicSummary;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.PlatformClinicRepository;
+import co.edu.unipamplona.villadent.modules.users.domain.model.EmailVerificationPolicy;
 import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SendFirstAssistantVerificationUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -21,6 +25,13 @@ import java.util.Set;
  * <p>The password hash reuses the users module rules ({@link User} validates the
  * name and the email, and the platform hasher is the same one the clinic staff
  * registration uses); the whole insert set is one platform transaction.
+ *
+ * <p>The first auxiliary follows the same email verification rule as the rest of the
+ * staff ({@link EmailVerificationPolicy}): it is born pending when a mailbox can write
+ * for the new clinic — its own, none yet, or the mailbox of the platform — and verified
+ * when there is none, so an account is never created that can neither sign in nor
+ * confirm its address. The confirmation link leaves after the clinic has committed, and
+ * its token is written under the tenant of the new clinic.
  */
 public class ProvisionClinicService implements ProvisionClinicUseCase {
 
@@ -36,12 +47,20 @@ public class ProvisionClinicService implements ProvisionClinicUseCase {
 
     private final PlatformClinicRepository clinics;
     private final PasswordHasher passwordHasher;
+    private final EmailVerificationPolicy verificationPolicy;
+    private final SendFirstAssistantVerificationUseCase assistantLink;
     private final Clock clock;
 
     public ProvisionClinicService(
-            PlatformClinicRepository clinics, PasswordHasher passwordHasher, Clock clock) {
+            PlatformClinicRepository clinics,
+            PasswordHasher passwordHasher,
+            EmailVerificationPolicy verificationPolicy,
+            SendFirstAssistantVerificationUseCase assistantLink,
+            Clock clock) {
         this.clinics = clinics;
         this.passwordHasher = passwordHasher;
+        this.verificationPolicy = verificationPolicy;
+        this.assistantLink = assistantLink;
         this.clock = clock;
     }
 
@@ -55,16 +74,17 @@ public class ProvisionClinicService implements ProvisionClinicUseCase {
         if (clinics.existsBySlug(slug.value())) {
             throw new ClinicSlugTakenException();
         }
-        // Exempt from the email verification rule (T4): the clinic is created before any
-        // mailbox exists, so its first auxiliary is born verified with the moment stated
-        // here instead of a condition hidden in the creation flow.
-        User assistant = User.createVerified(
-                command.assistantName(),
-                requireEmail(command.assistantEmail()),
-                passwordHasher.hash(requirePassword(command.assistantPassword())),
-                Role.AUXILIAR,
-                null,
-                clock.instant());
+        String assistantEmail = requireEmail(command.assistantEmail());
+        String passwordHash = passwordHasher.hash(requirePassword(command.assistantPassword()));
+        // The same rule as the rest of the staff: pending only when a mailbox can deliver
+        // the link. On the platform panel there is no clinic in the context yet, so the
+        // answer comes from the platform mailbox — or from none at all.
+        Optional<Instant> verifiedAt = verificationPolicy.emailVerifiedAtForNewAccount();
+        User assistant = verifiedAt
+                .map(moment -> User.createVerified(
+                        command.assistantName(), assistantEmail, passwordHash, Role.AUXILIAR, null, moment))
+                .orElseGet(() -> User.createPending(
+                        command.assistantName(), assistantEmail, passwordHash, Role.AUXILIAR, null));
         Clinic created = clinics.provision(new PlatformClinicRepository.NewClinic(
                 slug.value(),
                 requireText(command.name(), "El nombre de la clínica es obligatorio.", 150),
@@ -76,6 +96,11 @@ public class ProvisionClinicService implements ProvisionClinicUseCase {
                 ReminderTimes.defaults(),
                 assistant,
                 command.createdBy()));
+        if (verifiedAt.isEmpty()) {
+            // After the commit of the clinic: the token belongs to the new clinic and the
+            // link leaves from the mailbox that can write for it.
+            assistantLink.sendToFirstAssistant(created.id(), assistantEmail);
+        }
         return PlatformClinicSummaries.of(created, null);
     }
 

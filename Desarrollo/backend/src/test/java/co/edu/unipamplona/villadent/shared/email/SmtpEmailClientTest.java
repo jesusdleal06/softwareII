@@ -3,10 +3,8 @@ package co.edu.unipamplona.villadent.shared.email;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicEmailCredentials;
 import jakarta.mail.Address;
 import jakarta.mail.Message;
-import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import java.util.ArrayList;
@@ -18,23 +16,28 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 /**
- * S4: the shared SMTP client builds one sender per send from the credentials of the
- * clinic that asked for it, so two clinics can never send through each other's
- * mailbox. No test opens a socket: the sender is a fake that records the message.
+ * S4: the shared SMTP client builds one sender per send from the {@link EmailMailbox} it
+ * receives, so two mailboxes can never send through each other's account and the platform
+ * account travels through the same path as the mailbox of a clinic. No test opens a
+ * socket: the sender is a fake that records the message.
  */
 class SmtpEmailClientTest {
 
-    private static final ClinicEmailCredentials CREDENTIALS = new ClinicEmailCredentials(
-            7L, "smtp.villadent.test", 587, "clinica@villadent.test", "abcd efgh ijkl mnop",
-            "citas@villadent.test", "Villadent", true);
+    private static final EmailMailbox CLINIC_MAILBOX = new EmailMailbox(
+            "smtp.villadent.test", 587, "clinica@villadent.test", "abcd efgh ijkl mnop",
+            "citas@villadent.test", "Villadent");
+
+    private static final EmailMailbox PLATFORM_MAILBOX = new EmailMailbox(
+            "smtp.gmail.com", 587, "plataforma@agendapro.test", "secreto-de-aplicacion",
+            "no-reply@agendapro.co", "AgendaPro");
 
     @Test
-    @DisplayName("A send uses the host, the port, the user and the secret of the clinic")
-    void usesTheCredentialsOfTheClinic() throws Exception {
+    @DisplayName("A send uses the host, the port, the user and the secret of the mailbox")
+    void usesTheMailboxItReceives() throws Exception {
         RecordingSenderFactory factory = new RecordingSenderFactory();
         SmtpEmailClient client = new SmtpEmailClient(factory);
 
-        client.send(CREDENTIALS, "paciente@example.test", "Verifica tu cuenta", "Tu código es 123456.");
+        client.send(CLINIC_MAILBOX, "paciente@example.test", "Verifica tu cuenta", "Tu código es 123456.");
 
         JavaMailSenderImpl sender = factory.last();
         assertThat(sender.getHost()).isEqualTo("smtp.villadent.test");
@@ -53,10 +56,39 @@ class SmtpEmailClientTest {
     }
 
     @Test
-    @DisplayName("The sender of the clinic is built with STARTTLS and explicit timeouts")
+    @DisplayName("The platform mailbox sends with its own account and name")
+    void sendsThroughThePlatformMailbox() throws Exception {
+        RecordingSenderFactory factory = new RecordingSenderFactory();
+
+        new SmtpEmailClient(factory).send(
+                PLATFORM_MAILBOX, "auxiliar@nueva.test", "Verifica tu correo", "Cuerpo");
+
+        assertThat(factory.last().getHost()).isEqualTo("smtp.gmail.com");
+        assertThat(factory.last().getUsername()).isEqualTo("plataforma@agendapro.test");
+        MimeMessage message = factory.sent.get(0);
+        assertThat(((InternetAddress) message.getFrom()[0]).getAddress()).isEqualTo("no-reply@agendapro.co");
+        assertThat(((InternetAddress) message.getFrom()[0]).getPersonal()).contains("AgendaPro");
+    }
+
+    @Test
+    @DisplayName("A mailbox without a sender writes from its user")
+    void fallsBackToTheUserAsSender() throws Exception {
+        RecordingSenderFactory factory = new RecordingSenderFactory();
+        EmailMailbox noSender = new EmailMailbox(
+                "smtp.gmail.com", 587, "plataforma@agendapro.test", "secreto", "  ", null);
+
+        new SmtpEmailClient(factory).send(noSender, "auxiliar@nueva.test", "Asunto", "Cuerpo");
+
+        MimeMessage message = factory.sent.get(0);
+        assertThat(((InternetAddress) message.getFrom()[0]).getAddress())
+                .isEqualTo("plataforma@agendapro.test");
+    }
+
+    @Test
+    @DisplayName("The sender is built with STARTTLS and explicit timeouts")
     void enablesStartTlsAndTimeouts() {
         JavaMailSenderImpl sender =
-                (JavaMailSenderImpl) new SmtpJavaMailSenderFactory().forCredentials(CREDENTIALS);
+                (JavaMailSenderImpl) new SmtpJavaMailSenderFactory().forMailbox(CLINIC_MAILBOX);
 
         assertThat(sender.getJavaMailProperties())
                 .containsEntry("mail.smtp.starttls.enable", "true")
@@ -70,11 +102,11 @@ class SmtpEmailClientTest {
     @Test
     @DisplayName("A transport failure becomes the email exception, with its code and Spanish message")
     void translatesATransportFailure() {
-        SmtpEmailClient client = new SmtpEmailClient(credentials -> failingSender());
+        SmtpEmailClient client = new SmtpEmailClient(mailbox -> failingSender());
 
         EmailDeliveryException error = catchThrowableOfType(
                 EmailDeliveryException.class,
-                () -> client.send(CREDENTIALS, "paciente@example.test", "Asunto", "Cuerpo"));
+                () -> client.send(CLINIC_MAILBOX, "paciente@example.test", "Asunto", "Cuerpo"));
 
         assertThat(error).isNotNull();
         assertThat(error.getErrorCode()).isEqualTo("EMAIL_DELIVERY_FAILED");
@@ -92,17 +124,17 @@ class SmtpEmailClientTest {
         private JavaMailSenderImpl last;
 
         @Override
-        public JavaMailSender forCredentials(ClinicEmailCredentials credentials) {
+        public JavaMailSender forMailbox(EmailMailbox mailbox) {
             last = new JavaMailSenderImpl() {
                 @Override
                 public void send(MimeMessage mimeMessage) {
                     sent.add(mimeMessage);
                 }
             };
-            last.setHost(credentials.host());
-            last.setPort(credentials.port());
-            last.setUsername(credentials.user());
-            last.setPassword(credentials.secret());
+            last.setHost(mailbox.host());
+            last.setPort(mailbox.port());
+            last.setUsername(mailbox.user());
+            last.setPassword(mailbox.password());
             return last;
         }
 

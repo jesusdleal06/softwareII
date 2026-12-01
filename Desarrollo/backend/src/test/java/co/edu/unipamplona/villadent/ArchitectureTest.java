@@ -57,6 +57,24 @@ class ArchitectureTest {
         .because("nothing is physically deleted: driven ports must stay append-only")
         .allowEmptyShould(true);
 
+    /**
+     * The mail channel of {@code shared} carries its own {@code EmailMailbox}: the clinic
+     * and the platform convert their credentials into it. Before that record existed, the
+     * shared client took the credential record of the {@code clinics} module, which made the
+     * reusable base point at a module. Only {@code shared.email} is covered because
+     * {@code shared.tenancy} still reads a driver port of {@code clinics} (the tenant filter),
+     * a dependency that predates this rule.
+     */
+    @ArchTest
+    static final ArchRule sharedEmailDoesNotDependOnModules = noClasses()
+        .that()
+        .resideInAPackage("co.edu.unipamplona.villadent.shared.email..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("co.edu.unipamplona.villadent.modules..")
+        .because("a module depends on the shared mail channel, never the other way around")
+        .allowEmptyShould(true);
+
     private static ArchCondition<JavaClass> noDeleteMethods() {
         return new ArchCondition<JavaClass>("driven ports must not declare delete methods") {
             @Override
