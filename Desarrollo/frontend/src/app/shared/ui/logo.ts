@@ -44,7 +44,7 @@ function logoImage(logoUrl: string | null | undefined, fallback: LogoImage): Log
   template: `
     <a [routerLink]="href()" [class]="linkClass()" [attr.aria-label]="ariaLabel()">
       @if (compact()) {
-        <img src="brand/icon-192.png" alt="" width="192" height="192" class="size-10 shrink-0 rounded-full" />
+        <img src="brand/agendapro-icon-192.png" alt="" width="192" height="192" class="size-10 shrink-0 rounded-full" />
       } @else {
         <!-- Two assets, one per theme: the header swaps to the logo drawn for the dark
              ground instead of putting a white plate behind the light one. -->

@@ -19,12 +19,13 @@ const BRANDED: ClinicConfig = {
 
 describe('Logo', () => {
   /** `null` is a host whose clinic never answered: the neutral brand of the app must hold. */
-  function render(clinic: ClinicConfig | null = null): HTMLElement {
+  function render(clinic: ClinicConfig | null = null, compact = false): HTMLElement {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideFakeClinicConfig(clinic)],
     });
     const fixture = TestBed.createComponent(Logo);
     fixture.componentRef.setInput('href', '/panel');
+    fixture.componentRef.setInput('compact', compact);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -67,6 +68,13 @@ describe('Logo', () => {
     expect(images.map((img) => img.getAttribute('width'))).toEqual(['40', '40']);
     expect(images.map((img) => img.getAttribute('height'))).toEqual(['40', '40']);
     expect(images[0].getAttribute('src')).toBe('brand/agendapro-logo.svg');
+  });
+
+  it('uses the packaged app icon in the compact mode', () => {
+    const img = render(null, true).querySelector('a img') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('brand/agendapro-icon-192.png');
+    expect(img.getAttribute('alt')).toBe('');
+    expect(img.className).toContain('size-10');
   });
 
   it('swaps to the logo drawn for the dark ground instead of plating the light one', () => {
