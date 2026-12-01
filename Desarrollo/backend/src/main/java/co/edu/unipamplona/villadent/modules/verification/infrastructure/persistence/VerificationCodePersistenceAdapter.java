@@ -47,6 +47,11 @@ public class VerificationCodePersistenceAdapter implements VerificationCodeRepos
     }
 
     @Override
+    public Optional<PhoneVerificationCode> findByVerificationIdHash(String verificationIdHash) {
+        return codes.findFirstByVerificationIdHash(verificationIdHash).map(mapper::toDomain);
+    }
+
+    @Override
     public long countByPhoneSince(String phone, Instant since) {
         return codes.countByPhoneAndCreatedAtGreaterThanEqual(phone, since);
     }
@@ -75,8 +80,13 @@ public class VerificationCodePersistenceAdapter implements VerificationCodeRepos
     }
 
     @Override
-    public boolean markUsedIfUsable(Long id, Instant now) {
-        return codes.markUsedIfUsable(id, now) > 0;
+    public boolean markVerifiedIfPending(Long id, Instant now) {
+        return codes.markVerifiedIfPending(id, now) > 0;
+    }
+
+    @Override
+    public boolean markConsumedIfVerified(String verificationIdHash, Instant now) {
+        return codes.markConsumedIfVerified(verificationIdHash, now) > 0;
     }
 
     @Override

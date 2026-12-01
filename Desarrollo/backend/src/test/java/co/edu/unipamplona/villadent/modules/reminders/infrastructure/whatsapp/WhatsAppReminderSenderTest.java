@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicWhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.error.ReminderDeliveryException;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderMessage;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import com.jayway.jsonpath.JsonPath;
@@ -55,6 +56,7 @@ class WhatsAppReminderSenderTest {
 
     private ReminderMessage message() {
         return new ReminderMessage(
+                ReminderKind.RECORDATORIO,
                 "Ana María Rueda", "3001234567", LocalDate.of(2026, 10, 26),
                 LocalTime.of(10, 0), "Dra. Laura Villamizar", "Limpieza",
                 "https://villadent.example/cita/token-abc", "token-abc");
@@ -69,7 +71,7 @@ class WhatsAppReminderSenderTest {
     private static FakeCredentials credentials(
             String token, String phoneNumberId, String template, String language) {
         return new FakeCredentials(Optional.of(new ClinicWhatsAppCredentials(
-                CLINIC_ID, phoneNumberId, "573001234567", token, template, null, language, true)));
+                CLINIC_ID, phoneNumberId, "573001234567", token, template, null, null, language, true)));
     }
 
     @Test
@@ -149,6 +151,7 @@ class WhatsAppReminderSenderTest {
                 startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(new ReminderMessage(
+                ReminderKind.RECORDATORIO,
                 "Ana María Rueda", "3001234567", LocalDate.of(2026, 10, 26), LocalTime.of(14, 30),
                 "Dra. Laura Villamizar", "Limpieza", "https://villadent.example/cita/t", "t"));
 
@@ -175,6 +178,7 @@ class WhatsAppReminderSenderTest {
                 startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(new ReminderMessage(
+                ReminderKind.RECORDATORIO,
                 "Ana María Rueda", "573001234567", LocalDate.of(2026, 10, 26),
                 LocalTime.of(10, 0), "Dra. Laura Villamizar", "Limpieza",
                 "https://villadent.example/cita/token-abc", "token-abc"));
@@ -189,6 +193,7 @@ class WhatsAppReminderSenderTest {
         var sender = new WhatsAppReminderSender(url, credentials("token", "123", "reminder", "es"));
 
         sender.send(new ReminderMessage(
+                ReminderKind.RECORDATORIO,
                 null, "3001234567", LocalDate.of(2026, 10, 26), LocalTime.of(10, 0),
                 null, null, "https://villadent.example/cita/token-abc", "token-abc"));
 
@@ -206,7 +211,7 @@ class WhatsAppReminderSenderTest {
         sender.send(message());
         clinicCredentials.replaceWith(
                 new ClinicWhatsAppCredentials(
-                        CLINIC_ID, "222", "573001234567", "token-new", "recordatorio_new", null, "es_MX", true));
+                        CLINIC_ID, "222", "573001234567", "token-new", "recordatorio_new", null, null, "es_MX", true));
         sender.send(message());
 
         assertThat(clinicCredentials.reads()).isEqualTo(2);

@@ -120,10 +120,10 @@ public class DemoClinicSeeder implements ApplicationRunner {
         platformJdbc.update("""
                 INSERT INTO credenciales_whatsapp
                     (id_clinica, phone_number_id, numero_negocio, token_cifrado,
-                     plantilla_recordatorio, idioma_plantilla, activo)
-                VALUES (?, ?, ?, ?, ?, 'es', TRUE)
+                     plantilla_recordatorio, plantilla_confirmacion, idioma_plantilla, activo)
+                VALUES (?, ?, ?, ?, ?, ?, 'es', TRUE)
                 """, clinicId, "demo-phone-number-id", "573000000000",
-                cipher.encrypt(whatsappToken), "recordatorio_demo");
+                cipher.encrypt(whatsappToken), "recordatorio_demo", "confirmacion_demo");
         LOG.info("Demo WhatsApp credentials seeded for clinic {}", clinicId);
     }
 }

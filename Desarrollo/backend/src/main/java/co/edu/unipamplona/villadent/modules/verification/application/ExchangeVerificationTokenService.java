@@ -1,12 +1,11 @@
 package co.edu.unipamplona.villadent.modules.verification.application;
 
-import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.NormalizePhoneUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.error.CodeExpiredException;
-import co.edu.unipamplona.villadent.modules.verification.domain.error.InvalidCodeException;
 import co.edu.unipamplona.villadent.modules.verification.domain.error.TooManyAttemptsException;
+import co.edu.unipamplona.villadent.modules.verification.domain.error.VerificationPendingException;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.PhoneVerificationCode;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.VerificationToken;
-import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.VerifyPhoneCodeUseCase;
+import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ExchangeVerificationTokenUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationCodeRepository;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationSecrets;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationTokenRepository;
@@ -15,21 +14,18 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.springframework.transaction.annotation.Transactional;
 
-public class VerifyPhoneCodeService implements VerifyPhoneCodeUseCase {
+public class ExchangeVerificationTokenService implements ExchangeVerificationTokenUseCase {
 
-    private final NormalizePhoneUseCase phones;
     private final VerificationCodeRepository codes;
     private final VerificationTokenRepository tokens;
     private final VerificationSecrets secrets;
     private final Clock clock;
 
-    public VerifyPhoneCodeService(
-            NormalizePhoneUseCase phones,
+    public ExchangeVerificationTokenService(
             VerificationCodeRepository codes,
             VerificationTokenRepository tokens,
             VerificationSecrets secrets,
             Clock clock) {
-        this.phones = phones;
         this.codes = codes;
         this.tokens = tokens;
         this.secrets = secrets;
@@ -37,36 +33,39 @@ public class VerifyPhoneCodeService implements VerifyPhoneCodeUseCase {
     }
 
     @Override
-    @Transactional(noRollbackFor = {InvalidCodeException.class, TooManyAttemptsException.class})
-    public VerificationResult verify(VerifyCodeCommand command) {
-        String phone = phones.normalize(command.phone());
+    @Transactional
+    public VerificationTokenResult exchange(String verificationId) {
         Instant now = clock.instant();
-        PhoneVerificationCode code = codes.findLatestByPhone(phone)
-                .orElseThrow(CodeExpiredException::new);
-        if (!code.isUsable(now)) {
+        if (verificationId == null || verificationId.isBlank()) {
             throw new CodeExpiredException();
         }
-        boolean matches = command.code() != null
-                && !command.code().isBlank()
-                && code.codeHash().equals(secrets.hash(command.code()));
-        if (!matches) {
-            PhoneVerificationCode failed = codes.registerWrongAttempt(code.id(), now)
-                    .orElseThrow(CodeExpiredException::new);
-            if (failed.invalidated()) {
+        String verificationIdHash = secrets.hash(verificationId);
+        PhoneVerificationCode verification = codes.findByVerificationIdHash(verificationIdHash)
+                .orElseThrow(CodeExpiredException::new);
+        if (verification.isExpired(now)) {
+            throw new CodeExpiredException();
+        }
+        if (verification.invalidated()) {
+            if (verification.attempts() >= PhoneVerificationCode.MAX_ATTEMPTS) {
                 throw new TooManyAttemptsException();
             }
-            throw new InvalidCodeException();
+            throw new CodeExpiredException();
         }
-
-        if (!codes.markUsedIfUsable(code.id(), now)) {
+        if (verification.isPending()) {
+            throw new VerificationPendingException();
+        }
+        if (!verification.isVerified()) {
+            throw new CodeExpiredException();
+        }
+        if (!codes.markConsumedIfVerified(verificationIdHash, now)) {
             throw new CodeExpiredException();
         }
         String rawToken = secrets.newToken();
         tokens.save(VerificationToken.issue(
                 secrets.hash(rawToken),
-                phone,
+                verification.phone(),
                 now,
                 now.plus(VerificationToken.VALIDITY_MINUTES, ChronoUnit.MINUTES)));
-        return new VerificationResult(rawToken);
+        return new VerificationTokenResult(rawToken);
     }
 }

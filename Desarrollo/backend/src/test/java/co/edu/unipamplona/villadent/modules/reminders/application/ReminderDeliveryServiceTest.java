@@ -11,6 +11,7 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.At
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetReminderAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.ReminderAppointment;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ManageTokenGenerator;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
@@ -63,7 +64,7 @@ class ReminderDeliveryServiceTest {
     }
 
     private Reminder programmed() {
-        return new Reminder(9L, 7L, LocalDateTime.of(2026, 10, 26, 8, 0),
+        return new Reminder(9L, 7L, ReminderKind.RECORDATORIO, LocalDateTime.of(2026, 10, 26, 8, 0),
                 null, ReminderStatus.PROGRAMADO, 0, null);
     }
 
@@ -85,7 +86,7 @@ class ReminderDeliveryServiceTest {
     @Test
     void anAlreadyHandledReminderIsIgnored() {
         when(reminders.findById(9L)).thenReturn(Optional.of(new Reminder(
-                9L, 7L, LocalDateTime.of(2026, 10, 26, 8, 0), LocalDateTime.now(CLOCK),
+                9L, 7L, ReminderKind.RECORDATORIO, LocalDateTime.of(2026, 10, 26, 8, 0), LocalDateTime.now(CLOCK),
                 ReminderStatus.ENVIADO, 1, null)));
 
         service.deliver(9L);
@@ -124,6 +125,24 @@ class ReminderDeliveryServiceTest {
                 message -> message.manageUrl().equals("http://localhost:4200/cita/raw-token")
                         // The WhatsApp button only carries the token whose hash was attached above.
                         && message.manageToken().equals("raw-token")));
+    }
+
+    @Test
+    void aConfirmationDoesNotIssueAManageLink() {
+        Reminder confirmation = new Reminder(
+                9L, 7L, ReminderKind.CONFIRMACION, LocalDateTime.of(2026, 10, 26, 8, 0),
+                null, ReminderStatus.PROGRAMADO, 0, null);
+        when(reminders.findById(9L)).thenReturn(Optional.of(confirmation));
+        when(appointments.find(7L)).thenReturn(Optional.of(view(true, true)));
+        when(reminders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.deliver(9L);
+
+        verify(attachManageToken, never()).attach(any(), any());
+        verify(sender).send(org.mockito.ArgumentMatchers.argThat(
+                message -> message.kind() == ReminderKind.CONFIRMACION
+                        && message.manageUrl() == null
+                        && message.manageToken() == null));
     }
 
     @Test

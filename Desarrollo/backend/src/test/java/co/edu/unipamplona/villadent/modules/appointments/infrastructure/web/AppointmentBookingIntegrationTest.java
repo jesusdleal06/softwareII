@@ -18,7 +18,6 @@ import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.Dentis
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.ScheduleRepository;
 import co.edu.unipamplona.villadent.modules.procedures.domain.model.Procedure;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivens.ProcedureRepository;
-import co.edu.unipamplona.villadent.support.CapturingVerificationSender;
 import co.edu.unipamplona.villadent.support.PublicBookingTestSupport;
 import co.edu.unipamplona.villadent.support.VerificationTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
@@ -93,15 +92,13 @@ class AppointmentBookingIntegrationTest {
         return procedures.save(Procedure.create(name + " " + UUID.randomUUID(), durationMinutes));
     }
 
-    @Autowired
-    private CapturingVerificationSender verificationSender;
 
     private String uniquePhone() {
         return "3" + ThreadLocalRandom.current().nextInt(100_000_000, 1_000_000_000);
     }
 
     private String verificationToken(String phone) throws Exception {
-        return PublicBookingTestSupport.obtainToken(mockMvc, verificationSender, phone);
+        return PublicBookingTestSupport.obtainToken(mockMvc, phone);
     }
 
     private String publicBookingJson(

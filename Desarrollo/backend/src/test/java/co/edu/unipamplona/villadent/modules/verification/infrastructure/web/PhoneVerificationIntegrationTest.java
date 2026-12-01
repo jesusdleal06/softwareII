@@ -1,7 +1,9 @@
 package co.edu.unipamplona.villadent.modules.verification.infrastructure.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,21 +20,19 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
-import co.edu.unipamplona.villadent.modules.verification.domain.error.PhoneNotVerifiedException;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.PhoneVerificationCode;
-import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ConsumeVerificationTokenUseCase;
+import co.edu.unipamplona.villadent.modules.verification.domain.model.VerificationState;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationCodeRepository;
-import co.edu.unipamplona.villadent.support.CapturingVerificationSender;
+import co.edu.unipamplona.villadent.support.CapturingVerificationReplySender;
 import co.edu.unipamplona.villadent.support.PublicBookingTestSupport;
 import co.edu.unipamplona.villadent.support.VerificationTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.DayOfWeek;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -50,12 +50,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Import({TestcontainersConfiguration.class, VerificationTestConfiguration.class})
 @SpringBootTest(properties = "app.bootstrap-admin.enabled=false")
@@ -65,18 +66,12 @@ class PhoneVerificationIntegrationTest {
 
     private static final ZoneId BOGOTA = ZoneId.of("America/Bogota");
     private static final String CODE_REQUESTS = "/api/v1/public/phone-verifications";
-    private static final String VERIFY = CODE_REQUESTS + "/verify";
+    private static final String WEBHOOK = "/api/v1/public/whatsapp/webhook";
     private static final String PUBLIC_APPOINTMENTS = "/api/v1/public/appointments";
     private static final String STAFF_APPOINTMENTS = "/api/v1/appointments";
 
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private CapturingVerificationSender verificationSender;
-
-    @Autowired
-    private ConsumeVerificationTokenUseCase consumeVerificationToken;
 
     @Autowired
     private DentistRepository dentists;
@@ -98,6 +93,12 @@ class PhoneVerificationIntegrationTest {
 
     @Autowired
     private VerificationCodeRepository verificationCodes;
+
+    @Autowired
+    private CapturingVerificationReplySender replySender;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private String uniquePhone() {
         return "3" + ThreadLocalRandom.current().nextInt(100_000_000, 1_000_000_000);
@@ -139,16 +140,30 @@ class PhoneVerificationIntegrationTest {
         return requestCode(phone, PublicBookingTestSupport.randomIp());
     }
 
-    private ResultActions verify(String phone, String code) throws Exception {
-        return mockMvc.perform(post(VERIFY)
+    private ResultActions sendRaw(String body) throws Exception {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        return mockMvc.perform(post(WEBHOOK)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"phone":"%s","code":"%s"}
-                        """.formatted(phone, code)));
+                .header("X-Hub-Signature-256", PublicBookingTestSupport.signature(bytes))
+                .content(bytes));
+    }
+
+    private void sendCode(String phone, String code) throws Exception {
+        sendRaw(PublicBookingTestSupport.payload(
+                        "57" + phone, "Mi código de verificación Villadent es " + code))
+                .andExpect(status().isOk());
+    }
+
+    private ResultActions exchange(String verificationId) throws Exception {
+        return mockMvc.perform(post(CODE_REQUESTS + "/{verificationId}/token", verificationId));
+    }
+
+    private PhoneVerificationCode stored(String phone) {
+        return verificationCodes.findLatestByPhone(phone).orElseThrow();
     }
 
     private String tokenFor(String phone) throws Exception {
-        return PublicBookingTestSupport.obtainToken(mockMvc, verificationSender, phone);
+        return PublicBookingTestSupport.obtainToken(mockMvc, phone);
     }
 
     private String bookingJson(
@@ -210,8 +225,87 @@ class PhoneVerificationIntegrationTest {
         return JsonPath.read(result.getResponse().getContentAsString(), "$.token");
     }
 
+    private List<Integer> concurrentRequests(String phone, String ip, int threads) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<Integer>> futures = new ArrayList<>();
+        try {
+            for (int index = 0; index < threads; index++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    go.await();
+                    return requestCode(phone, ip).andReturn().getResponse().getStatus();
+                }));
+            }
+            ready.await();
+            go.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> future : futures) {
+                statuses.add(future.get());
+            }
+            return statuses;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private List<Integer> concurrentMessages(String from, String text, int threads) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        String body = PublicBookingTestSupport.payload(from, text);
+        List<Future<Integer>> futures = new ArrayList<>();
+        try {
+            for (int index = 0; index < threads; index++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    go.await();
+                    return sendRaw(body).andReturn().getResponse().getStatus();
+                }));
+            }
+            ready.await();
+            go.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> future : futures) {
+                statuses.add(future.get());
+            }
+            return statuses;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private List<Integer> concurrentBookings(String body) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<Integer>> futures = new ArrayList<>();
+        try {
+            for (int index = 0; index < 2; index++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    go.await();
+                    return mockMvc.perform(post(PUBLIC_APPOINTMENTS)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(body))
+                            .andReturn().getResponse().getStatus();
+                }));
+            }
+            ready.await();
+            go.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> future : futures) {
+                statuses.add(future.get());
+            }
+            return statuses;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     @Test
-    @DisplayName("CP-RF02-04: a correct code returns a token that lets the public booking succeed")
+    @DisplayName("CP-RF02-04: the patient's message verifies the phone and the token books")
     void correctCodeReturnsTokenAndAllowsPublicBooking() throws Exception {
         LocalDate date = nextWorkingDay();
         Dentist dentist = dentist("Dra. Laura Villamizar");
@@ -219,14 +313,27 @@ class PhoneVerificationIntegrationTest {
         Procedure procedure = procedure("Limpieza");
         String phone = uniquePhone();
 
-        requestCode(phone).andExpect(status().isAccepted());
+        MvcResult started = requestCode(phone)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.verificationId").isString())
+                .andExpect(jsonPath("$.code").isString())
+                .andExpect(jsonPath("$.whatsappUrl").isString())
+                .andExpect(jsonPath("$.expiresAt").isString())
+                .andReturn();
+        String body = started.getResponse().getContentAsString();
+        String verificationId = JsonPath.read(body, "$.verificationId");
+        String code = JsonPath.read(body, "$.code");
+        assertThat(JsonPath.<String>read(body, "$.whatsappUrl"))
+                .isEqualTo("https://wa.me/" + PublicBookingTestSupport.BUSINESS_NUMBER
+                        + "?text=Mi%20c%C3%B3digo%20de%20verificaci%C3%B3n%20Villadent%20es%20" + code);
 
-        String code = verificationSender.latestCode(phone).orElseThrow();
-        MvcResult verified = verify(phone, code)
+        sendCode(phone, code);
+
+        MvcResult exchanged = exchange(verificationId)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.verificationToken").isString())
                 .andReturn();
-        String token = JsonPath.read(verified.getResponse().getContentAsString(), "$.verificationToken");
+        String token = JsonPath.read(exchanged.getResponse().getContentAsString(), "$.verificationToken");
 
         mockMvc.perform(post(PUBLIC_APPOINTMENTS)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -239,364 +346,340 @@ class PhoneVerificationIntegrationTest {
     }
 
     @Test
-    @DisplayName("CP-RF02-05: a wrong code is rejected and the attempt is recorded")
-    void wrongCodeIsRejected() throws Exception {
+    @DisplayName("CP-RF02-06: a verification replaced by a newer one is rejected as expired")
+    void supersededVerificationIsRejectedAsExpired() throws Exception {
         String phone = uniquePhone();
-        requestCode(phone).andExpect(status().isAccepted());
-        String code = verificationSender.latestCode(phone).orElseThrow();
-        String wrong = code.equals("000000") ? "000001" : "000000";
+        MvcResult first = requestCode(phone).andExpect(status().isCreated()).andReturn();
+        String firstId = JsonPath.read(first.getResponse().getContentAsString(), "$.verificationId");
 
-        verify(phone, wrong)
+        requestCode(phone).andExpect(status().isCreated());
+
+        exchange(firstId)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_CODE"))
-                .andExpect(jsonPath("$.detail").value("El código no es correcto."));
-
-        verify(phone, code).andExpect(status().isOk());
+                .andExpect(jsonPath("$.code").value("CODE_EXPIRED"))
+                .andExpect(jsonPath("$.detail").value("El código venció. Solicita uno nuevo."));
     }
 
     @Test
-    @DisplayName("CP-RF02-07: the third wrong attempt invalidates the code")
-    void thirdWrongAttemptInvalidatesTheCode() throws Exception {
+    @DisplayName("CP-RF02-05: a wrong code keeps the verification pending and counts one attempt")
+    void wrongCodeKeepsTheVerificationPending() throws Exception {
         String phone = uniquePhone();
-        requestCode(phone).andExpect(status().isAccepted());
-        String code = verificationSender.latestCode(phone).orElseThrow();
-        String wrong = code.equals("000000") ? "000001" : "000000";
+        MvcResult started = requestCode(phone).andExpect(status().isCreated()).andReturn();
+        String body = started.getResponse().getContentAsString();
+        String verificationId = JsonPath.read(body, "$.verificationId");
+        String code = JsonPath.read(body, "$.code");
+        String wrong = "000000".equals(code) ? "111111" : "000000";
 
-        verify(phone, wrong)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_CODE"));
-        verify(phone, wrong)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_CODE"));
-        verify(phone, wrong)
+        sendCode(phone, wrong);
+
+        assertThat(stored(phone).attempts()).isEqualTo(1);
+        assertThat(stored(phone).state()).isEqualTo(VerificationState.PENDING);
+        exchange(verificationId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VERIFICATION_PENDING"))
+                .andExpect(jsonPath("$.detail").value("Aún no recibimos tu mensaje de WhatsApp."));
+
+        sendCode(phone, code);
+        exchange(verificationId).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("CP-RF02-07: the third wrong code invalidates the verification")
+    void thirdWrongCodeInvalidatesTheVerification() throws Exception {
+        String phone = uniquePhone();
+        MvcResult started = requestCode(phone).andExpect(status().isCreated()).andReturn();
+        String body = started.getResponse().getContentAsString();
+        String verificationId = JsonPath.read(body, "$.verificationId");
+        String code = JsonPath.read(body, "$.code");
+        String wrong = "000000".equals(code) ? "111111" : "000000";
+
+        sendCode(phone, wrong);
+        sendCode(phone, wrong);
+        sendCode(phone, wrong);
+
+        assertThat(stored(phone).invalidated()).isTrue();
+        exchange(verificationId)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("TOO_MANY_ATTEMPTS"))
-                .andExpect(jsonPath("$.detail").value(
-                        "Superaste los intentos permitidos. Solicita un código nuevo."));
+                .andExpect(jsonPath("$.detail")
+                        .value("Superaste los intentos permitidos. Solicita un código nuevo."));
 
-        verify(phone, code)
+        sendCode(phone, code);
+        exchange(verificationId)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
+                .andExpect(jsonPath("$.code").value("TOO_MANY_ATTEMPTS"));
     }
 
     @Test
-    @DisplayName("CP-RF02-08: the fourth code for a phone in an hour is rejected")
-    void fourthCodeRequestForTheSamePhoneIsRejected() throws Exception {
+    @DisplayName("CP-RF02-07: parallel wrong messages cannot exceed three attempts")
+    void parallelWrongMessagesCannotExceedThreeAttempts() throws Exception {
         String phone = uniquePhone();
-        for (int attempt = 0; attempt < 3; attempt++) {
-            requestCode(phone).andExpect(status().isAccepted());
-        }
-        int sentBefore = verificationSender.messages().size();
+        MvcResult started = requestCode(phone).andExpect(status().isCreated()).andReturn();
+        String body = started.getResponse().getContentAsString();
+        String verificationId = JsonPath.read(body, "$.verificationId");
+        String code = JsonPath.read(body, "$.code");
+        String wrong = "000000".equals(code) ? "111111" : "000000";
 
-        requestCode(phone)
+        List<Integer> statuses = concurrentMessages(
+                "57" + phone, "Mi código de verificación Villadent es " + wrong, 10);
+
+        assertThat(statuses).containsOnly(200);
+        assertThat(stored(phone).attempts()).isLessThanOrEqualTo(3);
+        assertThat(stored(phone).invalidated()).isTrue();
+        exchange(verificationId)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_ATTEMPTS"));
+    }
+
+    @Test
+    @DisplayName("CP-RF02-08: a fourth code for one phone in an hour is rejected")
+    void fourthRequestForTheSamePhoneIsRejected() throws Exception {
+        String phone = uniquePhone();
+        String ip = PublicBookingTestSupport.randomIp();
+        requestCode(phone, ip).andExpect(status().isCreated());
+        requestCode(phone, ip).andExpect(status().isCreated());
+        requestCode(phone, ip).andExpect(status().isCreated());
+
+        requestCode(phone, ip)
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("TOO_MANY_CODE_REQUESTS"))
-                .andExpect(jsonPath("$.detail").value(
-                        "Has solicitado demasiados códigos. Intenta de nuevo más tarde."));
-
-        assertThat(verificationSender.messages()).hasSize(sentBefore);
+                .andExpect(jsonPath("$.detail")
+                        .value("Has solicitado demasiados códigos. Intenta de nuevo más tarde."));
     }
 
     @Test
-    @DisplayName("CP-RF02-08: the eleventh code from one client IP in an hour is rejected")
-    void eleventhCodeRequestFromTheSameIpIsRejected() throws Exception {
+    @DisplayName("CP-RF02-08: an eleventh code from one ip in an hour is rejected")
+    void eleventhRequestFromTheSameIpIsRejected() throws Exception {
         String ip = PublicBookingTestSupport.randomIp();
-        for (int attempt = 0; attempt < 10; attempt++) {
-            requestCode(uniquePhone(), ip).andExpect(status().isAccepted());
+        for (int index = 0; index < 10; index++) {
+            requestCode(uniquePhone(), ip).andExpect(status().isCreated());
         }
-        int sentBefore = verificationSender.messages().size();
 
         requestCode(uniquePhone(), ip)
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("TOO_MANY_CODE_REQUESTS"));
-
-        assertThat(verificationSender.messages()).hasSize(sentBefore);
     }
 
     @Test
-    @DisplayName("CP-RF02-09: booking without a valid token fails and creates no appointment")
-    void bookingWithoutValidTokenCreatesNoAppointment() throws Exception {
+    @DisplayName("CP-RF02-08: parallel requests cannot exceed the per-phone limit")
+    void parallelRequestsCannotExceedThePerPhoneLimit() throws Exception {
+        String phone = uniquePhone();
+        List<Integer> statuses = concurrentRequests(phone, PublicBookingTestSupport.randomIp(), 10);
+
+        assertThat(statuses.stream().filter(status -> status == 201).count()).isEqualTo(3);
+        assertThat(statuses.stream().filter(status -> status == 429).count()).isEqualTo(7);
+        assertThat(verificationCodes.countByPhoneSince(phone, java.time.Instant.EPOCH)).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("CP-RF02-09: booking without a token, with a used token or from another phone fails")
+    void bookingRequiresAValidTokenForTheSamePhone() throws Exception {
         LocalDate date = nextWorkingDay();
-        Dentist dentist = dentist("Dra. Camila Ortiz");
+        Dentist dentist = dentist("Dr. Camilo Ortiz");
         clinicHours(dentist, date);
-        Procedure procedure = procedure("Limpieza");
-        String verifiedPhone = uniquePhone();
-        String token = tokenFor(verifiedPhone);
+        Procedure procedure = procedure("Valoración");
+        String phone = uniquePhone();
         String otherPhone = uniquePhone();
 
         mockMvc.perform(post(PUBLIC_APPOINTMENTS)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(bookingJson("Ana María Rueda", verifiedPhone, dentist, procedure, date,
-                                LocalTime.of(9, 0))))
+                        .content(bookingJson("Sin Token", phone, dentist, procedure, date, LocalTime.of(9, 0))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("PHONE_NOT_VERIFIED"))
-                .andExpect(jsonPath("$.detail").value(
-                        "Verifica tu número de celular para confirmar la cita."));
+                .andExpect(jsonPath("$.detail")
+                        .value("Verifica tu número de celular para confirmar la cita."));
 
+        String otherToken = tokenFor(otherPhone);
         mockMvc.perform(post(PUBLIC_APPOINTMENTS)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(bookingJson("Ana María Rueda", otherPhone, dentist, procedure, date,
-                                LocalTime.of(9, 0), token)))
+                        .content(bookingJson("Otro Celular", phone, dentist, procedure, date,
+                                LocalTime.of(9, 0), otherToken)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("PHONE_NOT_VERIFIED"));
 
-        consumeVerificationToken.consume(token, verifiedPhone);
-
+        String token = tokenFor(phone);
         mockMvc.perform(post(PUBLIC_APPOINTMENTS)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(bookingJson("Ana María Rueda", verifiedPhone, dentist, procedure, date,
-                                LocalTime.of(9, 0), token)))
+                        .content(bookingJson("Primera Cita", phone, dentist, procedure, date,
+                                LocalTime.of(10, 0), token)))
+                .andExpect(status().isCreated());
+        // The token was already consumed; reusing it from another patient must not create a cita.
+        mockMvc.perform(post(PUBLIC_APPOINTMENTS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingJson("Segunda Cita", otherPhone, dentist, procedure, date,
+                                LocalTime.of(11, 0), token)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("PHONE_NOT_VERIFIED"));
 
-        assertThat(occupying(dentist, date)).isEmpty();
+        assertThat(occupying(dentist, date)).hasSize(1);
     }
 
     @Test
-    @DisplayName("CP-RF02-04: the staff booking still works without a verification token")
-    void staffBookingStillWorksWithoutToken() throws Exception {
+    @DisplayName("CP-RF02-09: staff booking does not need a verification token")
+    void staffBookingDoesNotNeedAVerificationToken() throws Exception {
         LocalDate date = nextWorkingDay();
-        Dentist dentist = dentist("Dra. Laura Villamizar");
+        Dentist dentist = dentist("Dra. Paula Duarte");
         clinicHours(dentist, date);
-        Procedure procedure = procedure("Limpieza");
-        String staffToken = tokenForStaff();
+        Procedure procedure = procedure("Control");
+        String token = tokenForStaff();
 
         mockMvc.perform(post(STAFF_APPOINTMENTS)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
+                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(bookingJson("Ana María Rueda", uniquePhone(), dentist, procedure, date,
+                        .content(bookingJson("Paciente Presencial", uniquePhone(), dentist, procedure, date,
                                 LocalTime.of(9, 0))))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.origin").value("MANUAL"));
+                .andExpect(status().isCreated());
+
+        assertThat(occupying(dentist, date)).hasSize(1);
     }
 
     @Test
-    @DisplayName("CP-RF02-09: a concurrent double booking with one token creates exactly one appointment")
-    void concurrentDoubleBookingWithOneTokenCreatesOneAppointment() throws Exception {
+    @DisplayName("CP-RF02-09: two concurrent bookings with one token create one appointment")
+    void concurrentBookingsWithOneTokenCreateOneAppointment() throws Exception {
         LocalDate date = nextWorkingDay();
-        Dentist dentist = dentist("Dra. Laura Villamizar");
+        Dentist dentist = dentist("Dr. Andrés Mora");
         clinicHours(dentist, date);
-        Procedure procedure = procedure("Limpieza");
+        Procedure procedure = procedure("Limpieza profunda");
         String phone = uniquePhone();
         String token = tokenFor(phone);
 
-        CountDownLatch start = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try {
-            List<Future<Integer>> futures = List.of(
-                    executor.submit(() -> bookAfterLatch(start, phone, dentist, procedure, date,
-                            LocalTime.of(9, 0), token)),
-                    executor.submit(() -> bookAfterLatch(start, phone, dentist, procedure, date,
-                            LocalTime.of(10, 0), token)));
-            start.countDown();
-            List<Integer> statuses = List.of(futures.get(0).get(), futures.get(1).get());
+        List<Integer> statuses = concurrentBookings(bookingJson(
+                "Carrera Token", phone, dentist, procedure, date, LocalTime.of(9, 0), token));
 
-            assertThat(statuses).contains(201);
-            assertThat(statuses.stream().filter(status -> status != 201))
-                    .allMatch(status -> status == 400 || status == 409);
-            assertThat(occupying(dentist, date)).hasSize(1);
-        } finally {
-            executor.shutdownNow();
-        }
+        assertThat(statuses.stream().filter(status -> status == 201).count()).isEqualTo(1);
+        assertThat(statuses).isSubsetOf(201, 400, 409);
+        assertThat(occupying(dentist, date)).hasSize(1);
     }
 
     @Test
-    @DisplayName("CP-RF02-09: a verification token can be consumed only once under concurrency")
-    void verificationTokenIsConsumedOnlyOnceUnderConcurrency() throws Exception {
+    @DisplayName("CP-RF02-11: an unsigned or wrongly signed webhook verifies nothing")
+    void unsignedOrWrongSignatureVerifiesNothing() throws Exception {
         String phone = uniquePhone();
-        String token = tokenFor(phone);
+        MvcResult started = requestCode(phone).andExpect(status().isCreated()).andReturn();
+        String body = started.getResponse().getContentAsString();
+        String verificationId = JsonPath.read(body, "$.verificationId");
+        String code = JsonPath.read(body, "$.code");
+        String payload = PublicBookingTestSupport.payload(
+                "57" + phone, "Mi código de verificación Villadent es " + code);
 
-        CountDownLatch start = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try {
-            List<Future<Boolean>> futures = List.of(
-                    executor.submit(() -> consumeAfterLatch(start, token, phone)),
-                    executor.submit(() -> consumeAfterLatch(start, token, phone)));
-            start.countDown();
-
-            List<Boolean> results = List.of(futures.get(0).get(), futures.get(1).get());
-
-            assertThat(results).containsExactlyInAnyOrder(true, false);
-        } finally {
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
-    @DisplayName("CP-RF02-07: concurrent wrong guesses cannot exceed three attempts")
-    void concurrentWrongGuessesCannotExceedThreeAttempts() throws Exception {
-        String phone = uniquePhone();
-        requestCode(phone).andExpect(status().isAccepted());
-        String code = verificationSender.latestCode(phone).orElseThrow();
-        String wrong = code.equals("000000") ? "000001" : "000000";
-
-        int threads = 10;
-        CountDownLatch start = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(threads);
-        try {
-            List<Future<String>> futures = new ArrayList<>();
-            for (int index = 0; index < threads; index++) {
-                futures.add(executor.submit(() -> errorCodeAfterLatch(start, phone, wrong)));
-            }
-            start.countDown();
-
-            List<String> errorCodes = new ArrayList<>();
-            for (Future<String> future : futures) {
-                errorCodes.add(future.get());
-            }
-
-            PhoneVerificationCode stored = verificationCodes.findLatestByPhone(phone).orElseThrow();
-            assertThat(stored.attempts()).isLessThanOrEqualTo(3);
-            assertThat(stored.invalidated()).isTrue();
-            assertThat(errorCodes.stream().filter("INVALID_CODE"::equals).count()).isLessThanOrEqualTo(2);
-            assertThat(errorCodes).doesNotContain("");
-        } finally {
-            executor.shutdownNow();
-        }
-
-        verify(phone, code)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
-    }
-
-    @Test
-    @DisplayName("CP-RF02-08: concurrent code requests for one phone send at most three codes")
-    void concurrentCodeRequestsForOnePhoneSendAtMostThreeCodes() throws Exception {
-        String phone = uniquePhone();
-
-        int threads = 10;
-        CountDownLatch start = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(threads);
-        try {
-            List<Future<Integer>> futures = new ArrayList<>();
-            for (int index = 0; index < threads; index++) {
-                String ip = PublicBookingTestSupport.randomIp();
-                futures.add(executor.submit(() -> statusAfterLatch(start, phone, ip)));
-            }
-            start.countDown();
-
-            List<Integer> statuses = new ArrayList<>();
-            for (Future<Integer> future : futures) {
-                statuses.add(future.get());
-            }
-
-            assertThat(statuses.stream().filter(status -> status == 202).count()).isEqualTo(3);
-            assertThat(statuses.stream().filter(status -> status == 429).count()).isEqualTo(7);
-        } finally {
-            executor.shutdownNow();
-        }
-
-        assertThat(verificationSender.messages().stream().filter(sent -> sent.phone().equals(phone)).count())
-                .isEqualTo(3);
-        assertThat(verificationCodes.countByPhoneSince(phone, Instant.now().minus(1, ChronoUnit.HOURS)))
-                .isEqualTo(3);
-    }
-
-    @Test
-    @DisplayName("CP-RF02-08: concurrent code requests from one IP send at most ten codes")
-    void concurrentCodeRequestsFromOneIpSendAtMostTenCodes() throws Exception {
-        String ip = PublicBookingTestSupport.randomIp();
-
-        int threads = 15;
-        CountDownLatch start = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(threads);
-        try {
-            List<Future<Integer>> futures = new ArrayList<>();
-            for (int index = 0; index < threads; index++) {
-                String phone = uniquePhone();
-                futures.add(executor.submit(() -> statusAfterLatch(start, phone, ip)));
-            }
-            start.countDown();
-
-            List<Integer> statuses = new ArrayList<>();
-            for (Future<Integer> future : futures) {
-                statuses.add(future.get());
-            }
-
-            assertThat(statuses.stream().filter(status -> status == 202).count()).isEqualTo(10);
-            assertThat(statuses.stream().filter(status -> status == 429).count()).isEqualTo(5);
-        } finally {
-            executor.shutdownNow();
-        }
-
-        assertThat(verificationCodes.countByClientIpSince(ip, Instant.now().minus(1, ChronoUnit.HOURS)))
-                .isEqualTo(10);
-    }
-
-    @Test
-    @DisplayName("CP-RF02-05: a missing code is a wrong code and counts one attempt")
-    void missingCodeIsAWrongCodeAndCountsOneAttempt() throws Exception {
-        String phone = uniquePhone();
-        requestCode(phone).andExpect(status().isAccepted());
-        String code = verificationSender.latestCode(phone).orElseThrow();
-
-        mockMvc.perform(post(VERIFY)
+        mockMvc.perform(post(WEBHOOK)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"phone":"%s"}
-                                """.formatted(phone)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_CODE"))
-                .andExpect(jsonPath("$.detail").value("El código no es correcto."));
+                        .content(payload.getBytes(StandardCharsets.UTF_8)))
+                .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(post(VERIFY)
+        byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+        mockMvc.perform(post(WEBHOOK)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"phone":"%s","code":"   "}
-                                """.formatted(phone)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_CODE"))
-                .andExpect(jsonPath("$.detail").value("El código no es correcto."));
+                        .header("X-Hub-Signature-256", "sha256=deadbeef")
+                        .content(bytes))
+                .andExpect(status().isUnauthorized());
 
-        PhoneVerificationCode stored = verificationCodes.findLatestByPhone(phone).orElseThrow();
-        assertThat(stored.attempts()).isEqualTo(2);
-        assertThat(stored.invalidated()).isFalse();
-
-        verify(phone, code).andExpect(status().isOk());
+        assertThat(stored(phone).state()).isEqualTo(VerificationState.PENDING);
+        exchange(verificationId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VERIFICATION_PENDING"));
     }
 
-    private Integer statusAfterLatch(CountDownLatch start, String phone, String ip) throws Exception {
-        start.await();
-        return requestCode(phone, ip).andReturn().getResponse().getStatus();
+    @Test
+    @DisplayName("CP-RF02-04: the courtesy reply waits until the verification commits")
+    void courtesyReplyWaitsForTheCommit() throws Exception {
+        String phone = uniquePhone();
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+        transaction.executeWithoutResult(status -> {
+            try {
+                MvcResult started = requestCode(phone).andExpect(status().isCreated()).andReturn();
+                String code = JsonPath.read(started.getResponse().getContentAsString(), "$.code");
+                replySender.clear();
+
+                sendCode(phone, code);
+
+                assertThat(stored(phone).state()).isEqualTo(VerificationState.VERIFIED);
+                assertThat(replySender.replies()).isEmpty();
+            } catch (Exception exception) {
+                throw new IllegalStateException(exception);
+            }
+        });
+
+        assertThat(replySender.replies()).hasSize(1);
     }
 
-    private String errorCodeAfterLatch(CountDownLatch start, String phone, String code) throws Exception {
-        start.await();
-        MvcResult result = verify(phone, code).andReturn();
-        String body = result.getResponse().getContentAsString();
-        if (result.getResponse().getStatus() != 400 || body.isEmpty()) {
-            return "";
-        }
-        return JsonPath.read(body, "$.code");
-    }
+    @Test
+    @DisplayName("CP-RF02-11: a correctly signed webhook verifies the phone")
+    void correctlySignedWebhookVerifiesThePhone() throws Exception {
+        String phone = uniquePhone();
+        MvcResult started = requestCode(phone).andExpect(status().isCreated()).andReturn();
+        String body = started.getResponse().getContentAsString();
+        String verificationId = JsonPath.read(body, "$.verificationId");
+        String code = JsonPath.read(body, "$.code");
+        byte[] payload = PublicBookingTestSupport.payload(
+                "57" + phone, "Mi código de verificación Villadent es " + code)
+                .getBytes(StandardCharsets.UTF_8);
 
-    private boolean consumeAfterLatch(CountDownLatch start, String token, String phone) throws Exception {
-        start.await();
-        TenantContext.set(TenantContext.DEFAULT_CLINIC_ID);
-        try {
-            consumeVerificationToken.consume(token, phone);
-            return true;
-        } catch (PhoneNotVerifiedException exception) {
-            return false;
-        } finally {
-            TenantContext.clear();
-        }
-    }
-
-    private Integer bookAfterLatch(
-            CountDownLatch start,
-            String phone,
-            Dentist dentist,
-            Procedure procedure,
-            LocalDate date,
-            LocalTime time,
-            String token) throws Exception {
-        start.await();
-        return mockMvc.perform(post(PUBLIC_APPOINTMENTS)
+        mockMvc.perform(post(WEBHOOK)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(bookingJson("Ana María Rueda", phone, dentist, procedure, date, time, token)))
-                .andReturn()
-                .getResponse()
-                .getStatus();
+                        .header("X-Hub-Signature-256", PublicBookingTestSupport.signature(payload))
+                        .content(payload))
+                .andExpect(status().isOk());
+
+        assertThat(stored(phone).state()).isEqualTo(VerificationState.VERIFIED);
+        exchange(verificationId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verificationToken").isString());
+    }
+
+    @Test
+    @DisplayName("CP-RF02-11: an oversized webhook body is rejected before signature validation")
+    void oversizedWebhookBodyIsRejected() throws Exception {
+        String phone = uniquePhone();
+        MvcResult started = requestCode(phone).andExpect(status().isCreated()).andReturn();
+        String code = JsonPath.read(started.getResponse().getContentAsString(), "$.code");
+        byte[] payload = PublicBookingTestSupport.payload(
+                "57" + phone,
+                "Mi código de verificación Villadent es " + code + " " + "a".repeat(70_000))
+                .getBytes(StandardCharsets.UTF_8);
+        assertThat(payload.length).isGreaterThan(64 * 1024);
+
+        mockMvc.perform(post(WEBHOOK)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Hub-Signature-256", PublicBookingTestSupport.signature(payload))
+                        .content(payload))
+                .andExpect(status().isPayloadTooLarge());
+    }
+
+    @Test
+    @DisplayName("CP-RF02-11: the webhook handshake checks the verify token")
+    void webhookHandshakeChecksTheVerifyToken() throws Exception {
+        mockMvc.perform(get(WEBHOOK)
+                        .param("hub.mode", "subscribe")
+                        .param("hub.verify_token", "wrong-token")
+                        .param("hub.challenge", "challenge-123"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get(WEBHOOK)
+                        .param("hub.mode", "subscribe")
+                        .param("hub.verify_token", PublicBookingTestSupport.VERIFY_TOKEN)
+                        .param("hub.challenge", "challenge-123"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
+                .andExpect(content().string("challenge-123"));
+    }
+
+    @Test
+    @DisplayName("CP-RF02-12: a right code sent from another phone verifies nothing")
+    void rightCodeFromAnotherPhoneVerifiesNothing() throws Exception {
+        String phone = uniquePhone();
+        String otherPhone = uniquePhone();
+        MvcResult started = requestCode(phone).andExpect(status().isCreated()).andReturn();
+        String body = started.getResponse().getContentAsString();
+        String verificationId = JsonPath.read(body, "$.verificationId");
+        String code = JsonPath.read(body, "$.code");
+
+        sendCode(otherPhone, code);
+
+        assertThat(stored(phone).state()).isEqualTo(VerificationState.PENDING);
+        exchange(verificationId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VERIFICATION_PENDING"));
     }
 }

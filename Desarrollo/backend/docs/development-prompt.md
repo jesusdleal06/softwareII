@@ -94,13 +94,13 @@ Reuse these from the prototype (`Desarrollo/frontend/src/app/core/domain/`):
 - **Durations**: 30, 45, 60 or 90 minutes, read from the procedure; the appointment stores a copy of the duration at booking time.
 - **Rescheduling** keeps the same appointment: it moves date and time and sets `REPROGRAMADA`; the old slot is freed by that move.
 - **Conflict message** when a slot is taken while booking: «Este horario acaba de ser ocupado. Por favor elige otro.» (public) and «Este horario acaba de ser ocupado, elige otro.» (staff).
-- **Reminders**: morning appointments (start before 12:00) get the reminder at 18:00 the day before; afternoon appointments at 08:00 the same day. Cancelled appointments get none. A failed send is recorded and retried up to 3 times, 5 minutes apart; after the third failure the reminder stays `FALLIDO` and the staff agenda shows it (decided 2026-10-22). When the reminder time has already passed at booking (for example, booking at 20:00 for 09:00 the next day, or a same-day booking), the reminder is sent right away; booking itself is never restricted by the reminder schedule (decided 2026-10-22).
+- **Reminders**: every booking and reschedule sends an immediate informational confirmation (no manage link), and the appointment also gets a reminder: morning appointments (start before 12:00) at 18:00 the day before, afternoon appointments at 08:00 the same day. The manage link travels only in the day-before reminder. Cancelled appointments get neither. A failed send is recorded and retried up to 3 times, 5 minutes apart; after the third failure the reminder stays `FALLIDO` and the staff agenda shows it (decided 2026-10-22). When the reminder time has already passed at booking (for example, booking at 20:00 for 09:00 the next day, or a same-day booking), only the confirmation is sent so the patient does not receive two messages back to back; booking itself is never restricted by the reminder schedule (decided 2026-10-22; confirmation added 2026-12-01).
 - **Time zone**: `America/Bogota`. Inject a `java.time.Clock` (driven port or bean); never call `LocalDateTime.now()` without it, or CP-RF05-01 to 05 cannot be tested.
 
 ### WhatsApp integration
 
 - Use the WhatsApp Cloud API (Meta). During the course, use only the test business number Meta creates for the app, and send only to the team's phone numbers registered as recipients.
-- A reminder is a business-initiated message, so it must use an approved message template, category `UTILITY`, with the patient's name, date, time and dentist, and one URL button. Approval can take up to 24 hours: request it early in cycle 3.
+- A reminder is a business-initiated message, so it must use an approved message template, category `UTILITY`, with the patient's name, date, time and dentist, and one URL button. The booking confirmation uses its own template with no button and no manage link. Approval can take up to 24 hours: request it early in cycle 3.
 - The URL button has a fixed prefix (the frontend manage page) and a variable suffix: the appointment's manage token. The patient confirms, cancels or reschedules on that page, so the backend does not need a webhook to receive WhatsApp replies.
 - The driven port (for example `ReminderSender`) hides the API. The adapter calls it with `RestClient` and reads `APP_WHATSAPP_TOKEN`, `APP_WHATSAPP_PHONE_NUMBER_ID` and `APP_WHATSAPP_TEMPLATE_NAME` from the environment; none of them goes into the code or the repository.
 
@@ -136,7 +136,7 @@ Base: the ER diagram in Actividad 3 (`roles`, `usuarios`, `odontologos`, `pacien
 | `procedimiento_odontologos` **new** | `id_procedimiento` FK, `id_odontologo` FK, `creado_en`; PK (`id_procedimiento`, `id_odontologo`). Links the dentists who perform a procedure (V8); a procedure needs at least one active dentist. |
 | `pacientes` | `id_paciente` PK, `nombre_completo`, `telefono` unique (check `^3[0-9]{9}$`), `activo`, timestamps. |
 | `citas` | `id_cita` PK, `codigo` unique (`VD-####`) **new**, `id_paciente` FK, `id_odontologo` FK, `id_procedimiento` FK **new** (replaces `tipo_procedimiento`), `fecha`, `hora`, `duracion_min`, `estado` (check in the six statuses), `origen` (`WEB`, `MANUAL`) **new**, `token_gestion_hash` unique **new** (SHA-256 of the manage link token, never the token itself), `version` **new** (optimistic locking), timestamps. |
-| `recordatorios` | `id_recordatorio` PK, `id_cita` FK, `canal` (`WHATSAPP`), `programado_para` **new**, `fecha_envio` nullable, `estado_envio` (`PROGRAMADO`, `ENVIADO`, `FALLIDO`), `intentos` **new**, `ultimo_error` **new**, timestamps. |
+| `recordatorios` | `id_recordatorio` PK, `id_cita` FK, `canal` (`WHATSAPP`), `tipo` (`CONFIRMACION`, `RECORDATORIO`) **new**, `programado_para` **new**, `fecha_envio` nullable, `estado_envio` (`PROGRAMADO`, `ENVIADO`, `FALLIDO`), `intentos` **new**, `ultimo_error` **new**, timestamps. One pending row per `(id_cita, tipo)`. |
 
 All timestamps are `timestamptz`. Every foreign key is `ON DELETE RESTRICT`.
 
@@ -255,7 +255,7 @@ Modules `users`, `dentists`, `procedures`, `patients`, and the availability part
 
 ### Cycle 3 — RF05, RF06
 
-- **RF05:** reminder scheduling with the injected clock, sending immediately when the reminder time already passed, 3 retries 5 minutes apart. Cases CP-RF05-01 to CP-RF05-06. Request the WhatsApp template approval at the start of the cycle (it can take 24 hours).
+- **RF05:** reminder scheduling with the injected clock, the immediate booking confirmation, sending immediately when the reminder time already passed, 3 retries 5 minutes apart. Cases CP-RF05-01 to CP-RF05-09. Request the WhatsApp template approval at the start of the cycle (it can take 24 hours).
 - **RF06:** manage link (confirm, cancel, reschedule). Cases CP-RF06-01 to CP-RF06-06. The manual (`M`) parts are run by QA.
 
 ### Cycle 4 — RF10 and closing

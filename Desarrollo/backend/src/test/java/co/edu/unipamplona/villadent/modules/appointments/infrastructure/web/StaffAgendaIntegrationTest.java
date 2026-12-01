@@ -22,7 +22,6 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
-import co.edu.unipamplona.villadent.support.CapturingVerificationSender;
 import co.edu.unipamplona.villadent.support.PublicBookingTestSupport;
 import co.edu.unipamplona.villadent.support.VerificationTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
@@ -81,8 +80,6 @@ class StaffAgendaIntegrationTest {
     @Autowired
     private PasswordHasher passwordHasher;
 
-    @Autowired
-    private CapturingVerificationSender verificationSender;
 
     private String uniqueEmail(String prefix) {
         return prefix + "-" + UUID.randomUUID() + "@villadent.co";
@@ -180,7 +177,7 @@ class StaffAgendaIntegrationTest {
             Procedure procedure,
             LocalDate date,
             LocalTime time) throws Exception {
-        String verificationToken = PublicBookingTestSupport.obtainToken(mockMvc, verificationSender, phone);
+        String verificationToken = PublicBookingTestSupport.obtainToken(mockMvc, phone);
         return """
                 {
                   "patientName": "%s",

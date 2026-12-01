@@ -1,6 +1,7 @@
 package co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens;
 
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -9,9 +10,11 @@ public interface ReminderRepository {
 
     Optional<Reminder> findById(Long id);
 
-    Optional<Reminder> findProgrammedByAppointmentId(Long appointmentId);
+    List<Reminder> findProgrammedByAppointmentId(Long appointmentId);
 
     Optional<Reminder> findLatestByAppointmentId(Long appointmentId);
+
+    Optional<Reminder> findLatestByAppointmentIdAndKind(Long appointmentId, ReminderKind kind);
 
     List<Reminder> findDue(LocalDateTime now);
 

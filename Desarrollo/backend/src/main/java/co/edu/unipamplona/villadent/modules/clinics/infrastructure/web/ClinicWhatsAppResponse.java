@@ -7,6 +7,7 @@ public record ClinicWhatsAppResponse(
         String businessNumber,
         String reminderTemplate,
         String verificationTemplate,
+        String confirmationTemplate,
         String templateLanguage,
         boolean active) {
 }

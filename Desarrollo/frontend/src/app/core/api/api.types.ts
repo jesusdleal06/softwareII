@@ -102,7 +102,15 @@ export interface PublicAppointmentDto {
   status: ApiStatus;
 }
 
-/** POST /api/v1/public/phone-verifications/verify: opaque proof of phone ownership. */
+/** POST /api/v1/public/phone-verifications: starts the WhatsApp verification. */
+export interface PhoneVerificationStartDto {
+  verificationId: string;
+  code: string;
+  whatsappUrl: string;
+  expiresAt: string;
+}
+
+/** POST /api/v1/public/phone-verifications/{id}/token: opaque proof of phone ownership. */
 export interface PhoneVerificationTokenDto {
   verificationToken: string;
 }
@@ -287,6 +295,7 @@ export interface ClinicWhatsAppPayload {
   token: string;
   reminderTemplate: string;
   verificationTemplate: string | null;
+  confirmationTemplate: string;
   templateLanguage: string | null;
 }
 
@@ -300,6 +309,7 @@ export interface ClinicWhatsAppDto {
   businessNumber: string;
   reminderTemplate: string;
   verificationTemplate: string | null;
+  confirmationTemplate: string | null;
   templateLanguage: string;
   active: boolean;
 }

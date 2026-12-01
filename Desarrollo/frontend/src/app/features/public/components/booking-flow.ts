@@ -23,21 +23,18 @@ import { AppointmentSummary } from '../../../shared/ui/appointment-summary';
 import { BigButton } from '../../../shared/ui/big-button';
 import { Stepper } from '../../../shared/ui/stepper';
 import { AlertMessage } from '../../../shared/ui/alert-message';
-import { TextField } from '../../../shared/ui/field';
 import { PatientForm } from '../../../shared/booking/patient-form';
 import { SlotPicker, SlotSelection } from '../../../shared/booking/slot-picker';
 
 const STEPS = ['Elige tu horario', 'Tus datos', 'Confirma tu cita'] as const;
 const CONFLICT_MESSAGE = 'Este horario acaba de ser ocupado. Por favor elige otro.';
 const INCOMPLETE_MESSAGE = 'Selecciona el odontólogo, el procedimiento, el día y la hora para continuar.';
-const RESEND_SECONDS = 60;
-const SEND_ERROR_MESSAGE = 'No pudimos enviar el código. Intenta de nuevo en unos minutos.';
+const POLL_INTERVAL_MS = 3000;
+const START_ERROR_MESSAGE = 'No pudimos iniciar la verificación. Intenta de nuevo en unos minutos.';
 const SAVE_ERROR_MESSAGE = 'No pudimos guardar tu cita. Revisa tu conexión e intenta de nuevo.';
-const CODE_FORMAT_MESSAGE = 'Ingresa el código de 6 dígitos que te enviamos.';
-const PHONE_HINT = '10 dígitos. A este número enviaremos un código de verificación y el recordatorio por WhatsApp.';
+const PHONE_HINT = '10 dígitos. Lo verificaremos por WhatsApp y a este número enviaremos el recordatorio.';
 const PHONE_NOT_VERIFIED_MESSAGE = 'Verifica tu número de celular para confirmar la cita.';
 const CODE_ERRORS: Record<string, string> = {
-  INVALID_CODE: 'El código no es correcto.',
   CODE_EXPIRED: 'El código venció. Solicita uno nuevo.',
   TOO_MANY_ATTEMPTS: 'Superaste los intentos permitidos. Solicita un código nuevo.',
 };
@@ -47,6 +44,7 @@ const REQUEST_ERRORS: Record<string, string> = {
 
 type Step = 1 | 2 | 3;
 type View = Step | 'blocked' | 'success';
+type VerificationState = 'idle' | 'starting' | 'pending' | 'verified' | 'retry';
 
 const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '', time: '' };
 
@@ -58,7 +56,6 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
     Stepper,
     SlotPicker,
     PatientForm,
-    TextField,
     AppointmentSummary,
     BigButton,
     AlertMessage,
@@ -90,9 +87,10 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
             <div class="flex w-full items-start gap-3 rounded-xl border border-success/30 bg-success/10 p-6 text-left dark:bg-success/20">
               <svg lucideMessageCircle class="mt-0.5 size-5 shrink-0 text-whatsapp" aria-hidden="true"></svg>
               <p class="text-base leading-relaxed text-pretty">
-                Te enviaremos un recordatorio por WhatsApp al <strong>{{ formatPhone(appointment.patientPhone) }}</strong>
-                {{ ' ' }}<strong>{{ reminderText(appointment) }}</strong>. Desde ese mensaje podrás confirmar, reprogramar o
-                cancelar.
+                Apenas agendes te enviamos una confirmación por WhatsApp al
+                <strong>{{ formatPhone(appointment.patientPhone) }}</strong>. Además, recibirás un
+                recordatorio <strong>{{ reminderText(appointment) }}</strong>. Desde ese recordatorio
+                podrás confirmar, reprogramar o cancelar.
               </p>
             </div>
             <div class="flex w-full flex-col gap-3 sm:flex-row">
@@ -186,8 +184,12 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
                   [data]="patient()"
                   [errors]="errors()"
                   [phoneHint]="phoneHint"
-                  (dataChange)="patient.set($event)"
+                  (dataChange)="onPatientChange($event)"
                 />
+                <p class="text-sm leading-relaxed text-muted-foreground text-pretty">
+                  Al continuar aceptas el tratamiento de tus datos según la
+                  <a routerLink="/privacidad" class="rounded-sm font-medium text-primary underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card">Política de privacidad</a>.
+                </p>
                 <div class="card-divider flex flex-col gap-3 sm:flex-row-reverse">
                   <button type="submit" appBigButton size="xl" class="flex-1">Continuar <svg lucideArrowRight aria-hidden="true"></svg></button>
                   <button type="button" appBigButton variant="secondary" size="xl" class="sm:w-auto" (click)="goTo(1)">
@@ -202,64 +204,77 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
                 <p class="flex items-start gap-3 rounded-xl border border-success/30 bg-success/10 p-6 text-base leading-relaxed text-pretty dark:bg-success/20">
                   <svg lucideMessageCircle class="mt-0.5 size-5 shrink-0 text-whatsapp" aria-hidden="true"></svg>
                   <span>
-                    Recibirás un recordatorio por WhatsApp <strong>{{ reminderText(selection()) }}</strong>.
+                    Al agendar te enviamos una confirmación por WhatsApp y, además, un recordatorio
+                    <strong>{{ reminderText(selection()) }}</strong>.
                   </span>
                 </p>
                 @if (requestError(); as error) {
                   <p appAlertMessage>{{ error }}</p>
                 }
-                @if (!codeSent()) {
+                @if (verificationError(); as error) {
+                  <p appAlertMessage>{{ error }}</p>
+                }
+                @if (verificationState() === 'pending' || verificationState() === 'verified') {
+                  @if (verificationState() === 'pending') {
+                    <div class="card flex flex-col gap-2">
+                      <p class="text-base text-foreground">
+                        Tu código: <strong class="font-mono font-semibold">{{ verificationCode() }}</strong>
+                      </p>
+                      <p class="text-sm text-muted-foreground">
+                        Envía el mensaje que preparamos en WhatsApp sin cambiarlo.
+                      </p>
+                      <a
+                        [href]="whatsappUrl() ?? ''"
+                        target="_blank"
+                        rel="noopener"
+                        class="self-start rounded-sm font-medium text-primary underline decoration-1 underline-offset-4 outline-none transition-[text-decoration-thickness] hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                        >Abrir WhatsApp</a
+                      >
+                    </div>
+                  }
+                  <p role="status" aria-live="polite" class="text-sm text-muted-foreground">
+                    {{ verificationState() === 'verified' ? 'Número verificado' : 'Esperando tu mensaje de WhatsApp…' }}
+                  </p>
                   <div class="flex flex-col gap-3 sm:flex-row-reverse">
                     <button
                       type="button"
                       appBigButton
                       size="xl"
                       class="flex-1"
-                      [disabled]="sendingCode()"
-                      (click)="requestCode()"
+                      [disabled]="verificationState() !== 'verified' || saving()"
+                      (click)="confirm()"
                     >
-                      {{ sendingCode() ? 'Enviando…' : 'Enviar código por WhatsApp' }}
+                      {{ saving() ? 'Guardando…' : 'Confirmar cita' }}
                     </button>
                     <button type="button" appBigButton variant="secondary" size="xl" class="sm:w-auto" (click)="goTo(2)">
                       <svg lucideArrowLeft aria-hidden="true"></svg> Atrás
                     </button>
                   </div>
                 } @else {
-                  <form class="card flex flex-col gap-6" novalidate (submit)="$event.preventDefault(); confirm()">
-                    <app-text-field
-                      fieldId="booking-code"
-                      label="Código de verificación"
-                      hint="Ingresa el código de 6 dígitos que enviamos a tu WhatsApp."
-                      placeholder="123456"
-                      inputMode="numeric"
-                      autocomplete="one-time-code"
-                      [maxLength]="6"
-                      [required]="true"
-                      [sanitize]="sanitizeCode"
-                      [value]="code()"
-                      [error]="codeError() ?? undefined"
-                      (valueChange)="code.set($event)"
-                    />
-                    <p role="status" aria-live="polite" class="text-sm text-muted-foreground">{{ resendHint() }}</p>
-                    <div class="flex flex-col gap-3 sm:flex-row-reverse">
-                      <button type="submit" appBigButton size="xl" class="flex-1" [disabled]="saving()">
-                        {{ saving() ? 'Guardando…' : 'Confirmar cita' }}
-                      </button>
-                      <button type="button" appBigButton variant="secondary" size="xl" class="sm:w-auto" (click)="goTo(2)">
-                        <svg lucideArrowLeft aria-hidden="true"></svg> Atrás
-                      </button>
-                    </div>
+                  <div class="flex flex-col gap-3 sm:flex-row-reverse">
                     <button
                       type="button"
                       appBigButton
-                      variant="ghost"
-                      size="md"
-                      [disabled]="!canResend() || sendingCode()"
-                      (click)="requestCode()"
+                      size="xl"
+                      class="flex-1"
+                      [disabled]="verificationState() === 'starting'"
+                      (click)="startVerification()"
                     >
-                      {{ sendingCode() ? 'Enviando…' : 'Reenviar código' }}
+                      {{
+                        verificationState() === 'starting'
+                          ? 'Enviando…'
+                          : verificationState() === 'retry'
+                            ? 'Generar un código nuevo'
+                            : 'Verificar por WhatsApp'
+                      }}
                     </button>
-                  </form>
+                    <button type="button" appBigButton variant="secondary" size="xl" class="sm:w-auto" (click)="goTo(2)">
+                      <svg lucideArrowLeft aria-hidden="true"></svg> Atrás
+                    </button>
+                  </div>
+                }
+                @if (bookingError(); as error) {
+                  <p appAlertMessage>{{ error }}</p>
                 }
                 <p class="text-center text-sm text-muted-foreground">
                   ¿Necesitas ayuda? Escríbenos al WhatsApp {{ whatsappNumber() }} o
@@ -301,23 +316,21 @@ export class BookingFlow implements OnInit, OnDestroy {
   protected readonly created = signal<Appointment | null>(null);
   protected readonly saving = signal(false);
 
-  // WhatsApp phone verification (S5): a code is requested on step 3 and exchanged for a token.
-  protected readonly codeSent = signal(false);
-  protected readonly code = signal('');
-  protected readonly codeError = signal<string | null>(null);
+  // WhatsApp phone verification (S5): start, show the code and poll for the token.
+  protected readonly verificationState = signal<VerificationState>('idle');
+  protected readonly verificationCode = signal('');
+  protected readonly whatsappUrl = signal<string | null>(null);
+  protected readonly verificationError = signal<string | null>(null);
   protected readonly requestError = signal<string | null>(null);
-  protected readonly sendingCode = signal(false);
-  protected readonly resendRemaining = signal(0);
-  protected readonly canResend = computed(() => this.resendRemaining() === 0);
-  protected readonly resendHint = computed(() =>
-    this.resendRemaining() > 0
-      ? `Podrás reenviar el código en ${this.resendRemaining()} s.`
-      : 'Ya puedes solicitar un nuevo código.',
-  );
-  protected readonly sanitizeCode = (value: string): string => value.replace(/\D/g, '').slice(0, 6);
+  protected readonly bookingError = signal<string | null>(null);
+  private verificationId: string | null = null;
   private verificationToken: string | null = null;
   private verifiedPhone: string | null = null;
-  private countdown: ReturnType<typeof setInterval> | null = null;
+  private expiresAt: number | null = null;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  private verificationGeneration = 0;
+  private pollInFlight = false;
 
   protected readonly step = computed<Step>(() => {
     const view = this.view();
@@ -350,7 +363,8 @@ export class BookingFlow implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.clearCountdown();
+    this.verificationGeneration++;
+    this.stopTimers();
   }
 
   protected reminderText(appointment: Pick<Appointment, 'date' | 'time'>): string {
@@ -374,6 +388,14 @@ export class BookingFlow implements OnInit, OnDestroy {
   protected onSelectionChange(next: SlotSelection): void {
     this.selection.set(next);
     if (this.notice()) this.notice.set(null);
+  }
+
+  /** Changing the phone discards any verification already in progress (S5). */
+  protected onPatientChange(next: PatientData): void {
+    if (normalizePhone(next.phone) !== normalizePhone(this.patient().phone)) {
+      this.resetVerification();
+    }
+    this.patient.set(next);
   }
 
   protected goToStep2(): void {
@@ -411,43 +433,96 @@ export class BookingFlow implements OnInit, OnDestroy {
     }, { injector: this.injector });
   }
 
-  /** Sends (or resends) the WhatsApp code and starts the 60-second resend countdown. */
-  protected async requestCode(): Promise<void> {
-    if (this.sendingCode()) return;
-    this.requestError.set(null);
-    this.codeError.set(null);
-    this.sendingCode.set(true);
+  /** Starts the WhatsApp verification, opens the chat and polls until the token arrives. */
+  protected async startVerification(): Promise<void> {
+    if (this.verificationState() === 'starting' || this.verificationState() === 'pending') return;
+    this.resetVerification();
+    const generation = ++this.verificationGeneration;
+    this.verificationState.set('starting');
     const phone = normalizePhone(this.patient().phone);
     try {
-      await this.api.requestPhoneCode(phone);
+      const { verificationId, code, whatsappUrl, expiresAt } = await this.api.startPhoneVerification(phone);
+      if (generation !== this.verificationGeneration) return;
+      this.verificationId = verificationId;
       this.verifiedPhone = phone;
-      this.verificationToken = null;
-      this.code.set('');
-      this.codeSent.set(true);
-      this.startCountdown();
+      this.verificationCode.set(code);
+      this.whatsappUrl.set(whatsappUrl);
+      const parsedExpiry = Date.parse(expiresAt);
+      this.expiresAt = Number.isNaN(parsedExpiry) ? null : parsedExpiry;
+      this.verificationState.set('pending');
+      window.open(whatsappUrl, '_blank', 'noopener');
+      this.startPolling();
     } catch (error) {
-      this.requestError.set(this.errorMessage(error, REQUEST_ERRORS, SEND_ERROR_MESSAGE));
-    } finally {
-      this.sendingCode.set(false);
+      if (generation !== this.verificationGeneration) return;
+      this.verificationState.set('idle');
+      this.requestError.set(this.startErrorMessage(error));
     }
   }
 
-  protected async confirm(): Promise<void> {
-    if (this.saving()) return;
-    const phone = normalizePhone(this.patient().phone);
-    if (this.verifiedPhone !== phone) {
-      this.resetVerification();
+  private startPolling(): void {
+    this.stopTimers();
+    const generation = ++this.verificationGeneration;
+    void this.pollToken(generation);
+    this.pollTimer = setInterval(() => void this.pollToken(generation), POLL_INTERVAL_MS);
+    if (this.expiresAt !== null) {
+      const remaining = Math.max(this.expiresAt - Date.now(), 0);
+      this.expiryTimer = setTimeout(() => this.expire(generation), remaining);
+    }
+  }
+
+  private expire(generation: number): void {
+    if (generation !== this.verificationGeneration || this.verificationState() !== 'pending') return;
+    this.stopTimers();
+    this.verificationError.set(CODE_ERRORS['CODE_EXPIRED']);
+    this.verificationState.set('retry');
+  }
+
+  /** Polls the token endpoint; 409 VERIFICATION_PENDING and transient failures keep waiting. */
+  private async pollToken(generation: number): Promise<void> {
+    if (generation !== this.verificationGeneration) return;
+    if (this.verificationState() !== 'pending' || !this.verificationId || this.pollInFlight) return;
+    if (this.expiresAt !== null && Date.now() >= this.expiresAt) {
+      this.expire(generation);
       return;
     }
-    const code = this.code().trim();
-    if (!/^\d{6}$/.test(code)) {
-      this.codeError.set(CODE_FORMAT_MESSAGE);
+    this.pollInFlight = true;
+    try {
+      const { verificationToken } = await this.api.exchangeVerificationToken(this.verificationId);
+      if (generation !== this.verificationGeneration) return;
+      this.verificationToken = verificationToken;
+      this.stopTimers();
+      this.verificationState.set('verified');
+    } catch (error) {
+      if (generation !== this.verificationGeneration) return;
+      if (error instanceof ApiError && error.code && CODE_ERRORS[error.code]) {
+        this.stopTimers();
+        this.verificationError.set(CODE_ERRORS[error.code]);
+        this.verificationState.set('retry');
+      }
+    } finally {
+      this.pollInFlight = false;
+    }
+  }
+
+  private stopTimers(): void {
+    if (this.pollTimer !== null) clearInterval(this.pollTimer);
+    if (this.expiryTimer !== null) clearTimeout(this.expiryTimer);
+    this.pollTimer = null;
+    this.expiryTimer = null;
+  }
+
+  protected async confirm(): Promise<void> {
+    if (this.saving() || this.verificationState() !== 'verified') return;
+    const phone = normalizePhone(this.patient().phone);
+    if (this.verifiedPhone !== phone || !this.verificationToken) {
+      this.resetVerification();
+      this.verificationError.set(PHONE_NOT_VERIFIED_MESSAGE);
+      this.verificationState.set('retry');
       return;
     }
     this.saving.set(true);
-    this.codeError.set(null);
+    this.bookingError.set(null);
     try {
-      const verificationToken = this.verificationToken ?? (await this.verify(phone, code));
       // The store owns the booking call and the conflict mapping; the flow adds the token.
       const result = await this.store.createAppointment({
         patientName: this.patient().name.trim(),
@@ -457,7 +532,7 @@ export class BookingFlow implements OnInit, OnDestroy {
         date: this.selection().date,
         time: this.selection().time,
         origin: 'Web',
-        verificationToken,
+        verificationToken: this.verificationToken,
       });
       if (result.ok) {
         this.created.set(result.appointment);
@@ -489,61 +564,41 @@ export class BookingFlow implements OnInit, OnDestroy {
     this.scrollToTop();
   }
 
-  private async verify(phone: string, code: string): Promise<string> {
-    const { verificationToken } = await this.api.verifyPhoneCode(phone, code);
-    this.verificationToken = verificationToken;
-    return verificationToken;
-  }
-
-  /** Keeps the phone-verification failures inline: the code field for S3/S4, the banner for sending. */
+  /** The backend rejected the token at booking time: ask for a new code (S4). */
   private handleBookingError(error: unknown): void {
-    if (error instanceof ApiError) {
-      const codeMessage = error.code ? CODE_ERRORS[error.code] : undefined;
-      if (codeMessage) {
-        this.verificationToken = null;
-        if (error.code !== 'INVALID_CODE') this.code.set('');
-        this.codeError.set(codeMessage);
-        return;
-      }
-      if (error.code === 'PHONE_NOT_VERIFIED') {
-        this.verificationToken = null;
-        this.code.set('');
-        this.codeError.set(PHONE_NOT_VERIFIED_MESSAGE);
-        return;
-      }
+    if (error instanceof ApiError && error.code === 'PHONE_NOT_VERIFIED') {
+      this.verificationToken = null;
+      this.verificationError.set(PHONE_NOT_VERIFIED_MESSAGE);
+      this.verificationState.set('retry');
+      return;
     }
-    this.codeError.set(SAVE_ERROR_MESSAGE);
+    this.bookingError.set(SAVE_ERROR_MESSAGE);
   }
 
-  private errorMessage(error: unknown, messages: Record<string, string>, fallback: string): string {
-    return error instanceof ApiError && error.code && messages[error.code] ? messages[error.code] : fallback;
+  /** S1/S2 failures keep the spec messages; any other API detail (503) is shown as-is. */
+  private startErrorMessage(error: unknown): string {
+    if (error instanceof ApiError) {
+      if (error.code && REQUEST_ERRORS[error.code]) return REQUEST_ERRORS[error.code];
+      if (error.message) return error.message;
+    }
+    return START_ERROR_MESSAGE;
   }
 
-  private startCountdown(): void {
-    this.clearCountdown();
-    this.resendRemaining.set(RESEND_SECONDS);
-    this.countdown = setInterval(() => {
-      const remaining = this.resendRemaining() - 1;
-      this.resendRemaining.set(remaining > 0 ? remaining : 0);
-      if (remaining <= 0) this.clearCountdown();
-    }, 1000);
-  }
-
-  private clearCountdown(): void {
-    if (this.countdown !== null) clearInterval(this.countdown);
-    this.countdown = null;
-  }
-
-  /** Going back to the phone discards the code and the verification token (S5). */
+  /** Leaving step 3, changing the phone or a failed token discards the whole verification (S5). */
   private resetVerification(): void {
-    this.clearCountdown();
-    this.resendRemaining.set(0);
-    this.codeSent.set(false);
-    this.code.set('');
-    this.codeError.set(null);
+    this.verificationGeneration++;
+    this.stopTimers();
+    this.pollInFlight = false;
+    this.verificationState.set('idle');
+    this.verificationCode.set('');
+    this.whatsappUrl.set(null);
+    this.verificationError.set(null);
     this.requestError.set(null);
-    this.verifiedPhone = null;
+    this.bookingError.set(null);
+    this.verificationId = null;
     this.verificationToken = null;
+    this.verifiedPhone = null;
+    this.expiresAt = null;
   }
 
   private scrollToTop(): void {

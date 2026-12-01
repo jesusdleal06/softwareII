@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
 import co.edu.unipamplona.villadent.support.BogotaReminderPolicy;
@@ -48,13 +49,13 @@ class SimpleReminderServicesTest {
     }
 
     private Reminder reminder(ReminderStatus state) {
-        return new Reminder(1L, 7L, LocalDateTime.of(2026, 10, 26, 8, 0),
+        return new Reminder(1L, 7L, ReminderKind.RECORDATORIO, LocalDateTime.of(2026, 10, 26, 8, 0),
                 null, state, 2, "error");
     }
 
     @Test
     void cancelDoesNothingWithoutAProgrammedReminder() {
-        when(reminders.findProgrammedByAppointmentId(7L)).thenReturn(Optional.empty());
+        when(reminders.findProgrammedByAppointmentId(7L)).thenReturn(List.of());
 
         cancel.cancel(7L);
 
@@ -64,12 +65,24 @@ class SimpleReminderServicesTest {
     @Test
     void cancelMarksTheProgrammedReminder() {
         when(reminders.findProgrammedByAppointmentId(7L))
-                .thenReturn(Optional.of(reminder(ReminderStatus.PROGRAMADO)));
+                .thenReturn(List.of(reminder(ReminderStatus.PROGRAMADO)));
         when(reminders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         cancel.cancel(7L);
 
         verify(reminders).save(org.mockito.ArgumentMatchers.argThat(
+                value -> value.status() == ReminderStatus.CANCELADO));
+    }
+
+    @Test
+    void cancelMarksEveryProgrammedReminder() {
+        when(reminders.findProgrammedByAppointmentId(7L)).thenReturn(List.of(
+                reminder(ReminderStatus.PROGRAMADO), reminder(ReminderStatus.PROGRAMADO)));
+        when(reminders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        cancel.cancel(7L);
+
+        verify(reminders, org.mockito.Mockito.times(2)).save(org.mockito.ArgumentMatchers.argThat(
                 value -> value.status() == ReminderStatus.CANCELADO));
     }
 
@@ -91,14 +104,14 @@ class SimpleReminderServicesTest {
 
     @Test
     void statusIsEmptyWhenThereIsNoReminder() {
-        when(reminders.findLatestByAppointmentId(7L)).thenReturn(Optional.empty());
+        when(reminders.findLatestByAppointmentIdAndKind(7L, ReminderKind.RECORDATORIO)).thenReturn(Optional.empty());
 
         assertThat(status.statusFor(7L)).isEmpty();
     }
 
     @Test
     void statusReportsTheLatestReminder() {
-        when(reminders.findLatestByAppointmentId(7L))
+        when(reminders.findLatestByAppointmentIdAndKind(7L, ReminderKind.RECORDATORIO))
                 .thenReturn(Optional.of(reminder(ReminderStatus.FALLIDO)));
 
         var result = status.statusFor(7L).orElseThrow();

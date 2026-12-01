@@ -30,4 +30,9 @@ public record BogotaReminderPolicy() implements ClinicReminderPolicyPort {
     public LocalTime sameDay() {
         return SAME_DAY;
     }
+
+    @Override
+    public boolean hasConfirmationTemplate() {
+        return true;
+    }
 }
