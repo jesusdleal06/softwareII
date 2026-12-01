@@ -19,12 +19,6 @@ const DAY_START_FALLBACK = 8 * 60; // 8:00
 const DAY_END_FALLBACK = 18 * 60; // 18:00
 /** 30 min = 72px: enough for name + procedure without clipping. */
 const PX_PER_MINUTE = 2.4;
-/**
- * The lunch break is one compact row instead of two hours of empty axis: the vertical
- * scale skips the hours between the two windows and states them in that row, which is
- * what makes the morning and the afternoon meet without a hole in the agenda.
- */
-const BREAK_ROW_HEIGHT = 40;
 const TIME_AXIS_REM = 5;
 const SINGLE_LANE_MAX_REM = 30;
 export const SINGLETON_FRAME_CONTENT_WIDTH = `${TIME_AXIS_REM + SINGLE_LANE_MAX_REM}rem`;
@@ -56,13 +50,13 @@ interface LunchSpan {
 }
 
 /**
- * Pixels the compressed break row takes out of the scale above this minute. Minutes
- * before the break keep their proportional position, so the morning is untouched; the
- * afternoon shifts up by the hours the break no longer occupies, minus its own row.
+ * Pixels the break takes out of the scale above this minute. The agenda draws no row for
+ * it: the morning and the afternoon simply meet, without the two hours the clinic closes
+ * in between. Minutes before the break keep their proportional position.
  */
 function breakShrink(minutes: number, lunch: LunchSpan | null): number {
   if (!lunch || minutes < lunch.end) return 0;
-  return (lunch.end - lunch.start) * PX_PER_MINUTE - BREAK_ROW_HEIGHT;
+  return (lunch.end - lunch.start) * PX_PER_MINUTE;
 }
 
 /**
@@ -73,16 +67,6 @@ function breakShrink(minutes: number, lunch: LunchSpan | null): number {
  */
 function positionFor(minutes: number, axisStart: number, lunch: LunchSpan | null): number {
   return (minutes - axisStart) * PX_PER_MINUTE - breakShrink(minutes, lunch);
-}
-
-/**
- * Clock without the meridiem, for a range that lives in the hour axis: the axis already
- * names AM and PM on the hours around it, and `12:00 PM a 2:00 PM` does not fit the
- * column the other hour labels use.
- */
-function clockOf(minutes: number): string {
-  const hours = Math.floor(minutes / 60) % 24;
-  return `${hours % 12 === 0 ? 12 : hours % 12}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
 interface Block {
@@ -102,14 +86,11 @@ interface Block {
   cardClass: string;
 }
 
-/** One row of the compact table: an hour with something in it, or the lunch break. */
+/** One row of the compact table: an hour with something in it. */
 interface AgendaRow {
   minute: number;
-  kind: 'hour' | 'break';
-  /** Hour of the row, as the axis words it; the break has none. */
+  /** Hour of the row, as the axis words it. */
   label: string;
-  /** Range of the break, `12:00-2:00`. */
-  range: string;
   cells: ReadonlyArray<{ dentist: Dentist; blocks: readonly Block[] }>;
 }
 
@@ -216,23 +197,7 @@ interface AgendaRow {
                 </div>
               </div>
             }
-            @for (row of compactRows(); track row.kind + '-' + row.minute) {
-              @if (row.kind === 'break') {
-                <div
-                  data-testid="descanso"
-                  class="relative col-span-full h-10 border-t border-border bg-muted"
-                >
-                  <span
-                    class="absolute inset-y-0 left-0 flex items-center justify-end pr-2 text-xs font-medium tabular-nums whitespace-nowrap text-muted-foreground"
-                    [style.width.rem]="axisRem"
-                  >
-                    {{ row.range }}
-                  </span>
-                  <span class="absolute inset-0 flex items-center justify-center text-xs font-semibold text-foreground">
-                    Descanso
-                  </span>
-                </div>
-              } @else {
+            @for (row of compactRows(); track row.minute) {
                 <div
                   data-testid="hora"
                   class="flex items-start justify-end border-t border-border py-2 pr-2 text-xs font-medium tabular-nums whitespace-nowrap text-muted-foreground"
@@ -264,7 +229,6 @@ interface AgendaRow {
                     }
                   </div>
                 }
-              }
             }
           </div>
         } @else {
@@ -362,29 +326,6 @@ interface AgendaRow {
           </div>
         }
         </div>
-        @if (lunchBreak(); as band) {
-          <!-- One row for the whole agenda: the lanes and the axis skip the hours the
-               clinic closes, and this row states them instead of two hours of empty grid. -->
-          <div
-            data-testid="descanso"
-            class="absolute inset-x-0 z-10 border-y border-border bg-muted"
-            [style.top.px]="band.top"
-            [style.height.px]="band.height"
-            aria-hidden="true"
-          >
-            <!-- The range lives in the hour axis, right-aligned like every other hour. -->
-            <span
-              class="absolute inset-y-0 left-0 flex items-center justify-end pr-2 text-xs font-medium tabular-nums whitespace-nowrap text-muted-foreground"
-              [style.width.rem]="axisRem"
-            >
-              {{ band.range }}
-            </span>
-            <!-- The word is centred on the whole table, not on the lanes. -->
-            <span class="absolute inset-0 flex items-center justify-center text-xs font-semibold text-foreground">
-              Descanso
-            </span>
-          </div>
-        }
         </div>
         </div>
         }
@@ -405,8 +346,6 @@ export class DayAgenda {
   readonly selected = output<Appointment>();
 
   protected readonly cn = cn;
-  /** Width of the hour axis, so the break row's text lines up with the lanes. */
-  protected readonly axisRem = TIME_AXIS_REM;
   protected readonly formatTimeFromMinutes = formatTimeFromMinutes;
   private readonly clinicConfig = inject(ClinicConfigService);
 
@@ -430,12 +369,12 @@ export class DayAgenda {
   private readonly axisEnd = computed(() => this.windows().at(-1)?.end ?? DAY_END_FALLBACK);
   protected readonly axisHeight = computed(() => {
     const span = (this.axisEnd() - this.axisStart()) * PX_PER_MINUTE;
-    const band = this.lunchBreak();
-    const skipped = band ? (band.end - band.start) * PX_PER_MINUTE - BREAK_ROW_HEIGHT : 0;
+    const band = this.breakSpan();
+    const skipped = band ? (band.end - band.start) * PX_PER_MINUTE : 0;
     return span - skipped;
   });
   protected readonly hours = computed(() => {
-    const band = this.lunchBreak();
+    const band = this.breakSpan();
     return Array.from(
       { length: (this.axisEnd() - this.axisStart()) / 60 + 1 },
       (_, i) => this.axisStart() + i * 60,
@@ -444,33 +383,25 @@ export class DayAgenda {
   protected readonly halfHours = computed(() => this.hours().slice(0, -1));
 
   /**
-   * The lunch break, as the one row that replaces the two hours between the two windows.
-   * A day with a single window (Sunday) has no break at all.
+   * The hours the clinic closes between the two windows. The agenda draws no row for
+   * them: the scale skips them, so the morning and the afternoon meet. A day with a
+   * single window (Sunday) has none.
    */
-  protected readonly lunchBreak = computed(() => {
+  private readonly breakSpan = computed(() => {
     const [morning, afternoon] = this.windows();
-    if (!afternoon) return null;
-    return {
-      start: morning.end,
-      end: afternoon.start,
-      top: positionFor(morning.end, this.axisStart(), null),
-      height: BREAK_ROW_HEIGHT,
-      range: `${clockOf(morning.end)}-${clockOf(afternoon.start)}`,
-    };
+    return afternoon ? { start: morning.end, end: afternoon.start } : null;
   });
 
   protected top(minutes: number): number {
-    return positionFor(minutes, this.axisStart(), this.lunchBreak());
+    return positionFor(minutes, this.axisStart(), this.breakSpan());
   }
 
   /**
    * Whether the hour label hangs from its own line instead of being centred on it: the
-   * first hour has no room above, and the hour that closes the break shares its line with
-   * the bottom edge of the break row, which would cover the top half of a centred label.
+   * first hour has no room above it.
    */
   protected anchorsToTop(minutes: number, first: boolean): boolean {
-    const band = this.lunchBreak();
-    return first || (band !== null && minutes === band.end);
+    return first || minutes === this.axisStart();
   }
 
   /** Narrow screens cannot fit several columns: one dentist at a time with tabs. */
@@ -508,10 +439,9 @@ export class DayAgenda {
       : `${TIME_AXIS_REM}rem repeat(${count}, minmax(0, 1fr))`;
   });
 
-  /** Minutes of the current time when the day on display is today and within hours. */
 
   protected readonly columns = computed(() => {
-    const lunch = this.lunchBreak();
+    const lunch = this.breakSpan();
     return this.visibleDentists().map((dentist) => ({
       dentist,
       blocks: this.appointments()
@@ -522,8 +452,8 @@ export class DayAgenda {
 
   /**
    * The compact table: one row per hour that has at least one appointment, sorted by the
-   * hour, plus the break as a row of its own. Every dentist gets a cell in every row, empty
-   * when nothing happens there, so the columns never lose their alignment.
+   * hour. Every dentist gets a cell in every row, empty when nothing happens there, so the
+   * columns never lose their alignment.
    *
    * <p>An appointment belongs to the hour it starts in, also when it ends later: the row
    * states the start, and the card carries its own range.
@@ -538,11 +468,9 @@ export class DayAgenda {
         byHour.set(hour, cells);
       }
     }
-    const rows: AgendaRow[] = [...byHour.keys()].sort((a, b) => a - b).map((minute) => ({
+    return [...byHour.keys()].sort((a, b) => a - b).map((minute) => ({
       minute,
-      kind: 'hour' as const,
       label: formatTimeFromMinutes(minute),
-      range: '',
       cells: this.visibleDentists().map((dentist) => ({
         dentist,
         blocks: [...(byHour.get(minute)?.get(dentist.id) ?? [])].sort(
@@ -550,12 +478,6 @@ export class DayAgenda {
         ),
       })),
     }));
-    const band = this.lunchBreak();
-    if (band) {
-      rows.push({ minute: band.start, kind: 'break', label: '', range: band.range, cells: [] });
-      rows.sort((a, b) => a.minute - b.minute);
-    }
-    return rows;
   });
 }
 

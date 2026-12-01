@@ -49,8 +49,8 @@ const APPOINTMENTS: Appointment[] = [
     time: '08:30',
     patientName: 'Gloria Mantilla',
   }),
-  // 14:00 Exodoncia (60 min): the break is one 40px row instead of 2 h × 2.4,
-  // so top (360 × 2.4) − 248 + 2 = 618px, height 144 − 4 = 140px.
+  // 14:00 Exodoncia (60 min): the two hours the clinic closes are not on the scale,
+  // so top (360 × 2.4) − 288 + 2 = 578px, height 144 − 4 = 140px.
   makeAppointment({
     id: 'a2',
     dentistId: 'd1',
@@ -154,12 +154,12 @@ describe('DayAgenda', () => {
     expect((el.querySelector('.grid') as HTMLElement).style.gridTemplateColumns).toBe(
       '5rem repeat(3, minmax(0, 1fr))',
     );
-    // 08:00-18:00 with the two hours of break compressed into a single 40px row and no
-    // outer margin: 480 × 2.4 − 248 = 1192px.
-    expect((cols[0] as HTMLElement).style.height).toBe('1192px');
+    // 08:00-18:00 without the two hours the clinic closes and without an outer margin:
+    // 600 min × 2.4 − 288 = 1152px.
+    expect((cols[0] as HTMLElement).style.height).toBe('1152px');
     expect(text(el)).toContain('8:00 AM');
     expect(text(el)).toContain('6:00 PM');
-    expect(el.querySelector('[data-testid="descanso"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="descanso"]')).toBeNull();
     expect(frame().style.maxWidth).toBe('');
   });
 
@@ -168,7 +168,7 @@ describe('DayAgenda', () => {
     const rules = Array.from(columns()[0].querySelectorAll<HTMLElement>('.border-border'));
     // The opening hour sits on the header's edge and the closing one on the bottom edge.
     expect(rules[0].style.top).toBe('0px');
-    expect(rules[rules.length - 1].style.top).toBe('1192px');
+    expect(rules[rules.length - 1].style.top).toBe('1152px');
 
     const labels = Array.from(el.querySelectorAll<HTMLElement>('span.right-2'));
     // The first and last labels hang from their own line instead of being centred on it,
@@ -176,60 +176,7 @@ describe('DayAgenda', () => {
     expect(labels[0].style.top).toBe('0px');
     expect(labels[0].className).not.toContain('-translate-y-1/2');
     expect(labels[labels.length - 1].className).toContain('-translate-y-full');
-    // The hour that closes the break shares its line with the bottom of that row: centred,
-    // the top half of the label would be painted over.
-    const afterBreak = labels.find((label) => text(label) === '2:00 PM') as HTMLElement;
-    expect(afterBreak.className).not.toContain('-translate-y-1/2');
-  });
-
-  it('anchors the break row and the lanes in the same coordinate system', () => {
-    render();
-    const strip = el.querySelector('[data-testid="descanso"]') as HTMLElement;
-    const holder = strip.parentElement as HTMLElement;
-    // The row is positioned against the container that also holds the lane grid, so its
-    // top is the hour itself and not the hour plus the header.
-    expect(holder.className).toContain('relative');
-    expect(holder.querySelectorAll('[aria-label^="Agenda de "]')).toHaveLength(3);
-    expect(holder.querySelector('.grid')?.getAttribute('style')).toContain(
-      'grid-template-columns',
-    );
-  });
-
-  it('collapses the lunch break into one compact row with its range', () => {
-    render();
-    const row = el.querySelector('[data-testid="descanso"]') as HTMLElement;
-    // 12:00 is 240 min after the axis start: 240 × 2.4.
-    expect(row.style.top).toBe('576px');
-    // Two hours of break spend one row of 40px, not the 288px they take on the axis.
-    expect(row.style.height).toBe('40px');
-    expect(text(row)).toContain('Descanso');
-    // The range sits in the hour axis, right-aligned like the other hour labels, and
-    // without the meridiem the axis already names around it.
-    const range = Array.from(row.querySelectorAll('span')).find((s) => text(s) === '12:00-2:00');
-    expect(range).not.toBeUndefined();
-    expect(range?.style.width).toBe('5rem');
-    expect(range?.className).toContain('justify-end');
-    // The word is centred on the whole table, not on one column.
-    const word = Array.from(row.querySelectorAll('span')).find((s) => text(s) === 'Descanso');
-    expect(word?.className).toContain('justify-center');
-    expect(word?.className).toContain('inset-0');
-    // One row for the whole agenda, never one badge per dentist.
-    expect(el.querySelectorAll('[data-testid="descanso"]')).toHaveLength(1);
-    for (const column of Array.from(columns())) {
-      expect(text(column)).not.toContain('Descanso');
-    }
-    // The hours the break covers are stated by the row, not repeated on the axis.
-    expect(axisLabels()).toEqual([
-      '8:00 AM',
-      '9:00 AM',
-      '10:00 AM',
-      '11:00 AM',
-      '2:00 PM',
-      '3:00 PM',
-      '4:00 PM',
-      '5:00 PM',
-      '6:00 PM',
-    ]);
+    expect(labels.find((label) => text(label) === '2:00 PM')).not.toBeUndefined();
   });
 
   it('positions and sizes each block by start time and duration', () => {
@@ -238,7 +185,7 @@ describe('DayAgenda', () => {
     expect(morning.style.top).toBe('74px');
     expect(morning.style.height).toBe('68px');
     const afternoon = block('Rosa Jaimes');
-    expect(afternoon.style.top).toBe('618px');
+    expect(afternoon.style.top).toBe('578px');
     expect(afternoon.style.height).toBe('140px');
     expect(text(afternoon)).toContain('Exodoncia · 2:00 PM-3:00 PM');
     // Blocks of 100px or more also show the phone.
@@ -397,6 +344,15 @@ describe('DayAgenda', () => {
     expect(el.querySelector('.bg-destructive.h-0\\.5')).toBeNull();
   });
 
+  it('draws no break row, in either view', () => {
+    render();
+    expect(el.querySelector('[data-testid="descanso"]')).toBeNull();
+    expect(text(el)).not.toContain('Descanso');
+    render({ compact: true });
+    expect(el.querySelector('[data-testid="descanso"]')).toBeNull();
+    expect(text(el)).not.toContain('Descanso');
+  });
+
   describe('compact view', () => {
     /** Hour labels and the break row, in the order they render. */
     function rows(): string[] {
@@ -408,10 +364,10 @@ describe('DayAgenda', () => {
         : text(node)));
     }
 
-    it('renders only the hours with an appointment, in order, with the break among them', () => {
+    it('renders only the hours with an appointment, in order', () => {
       render({ compact: true });
-      // 08:30 and 14:00 in d1, 10:00 in d3: three active hours plus the break at 12:00.
-      expect(rows()).toEqual(['8:00 AM', '10:00 AM', 'Descanso', '2:00 PM']);
+      // 08:30 and 14:00 in d1, 10:00 in d3: three active hours, and no break row.
+      expect(rows()).toEqual(['8:00 AM', '10:00 AM', '2:00 PM']);
     });
 
     it('keeps one cell per dentist in every row, empty when that dentist has nothing', () => {
