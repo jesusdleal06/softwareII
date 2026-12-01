@@ -11,6 +11,7 @@ public interface SaveClinicWhatsAppCredentialsUseCase {
             String token,
             String reminderTemplate,
             String verificationTemplate,
+            String confirmationTemplate,
             String templateLanguage,
             Long createdBy) {
     }
@@ -21,6 +22,7 @@ public interface SaveClinicWhatsAppCredentialsUseCase {
             String businessNumber,
             String reminderTemplate,
             String verificationTemplate,
+            String confirmationTemplate,
             String templateLanguage,
             boolean active) {
     }

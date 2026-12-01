@@ -143,7 +143,7 @@ class WhatsAppWebhookIntegrationTest {
         String phoneNumberId = uniquePhoneNumberId();
         saveCredentials.save(clinicId, new SaveClinicWhatsAppCredentialsUseCase
                 .SaveClinicWhatsAppCredentialsCommand(
-                        phoneNumberId, "573001112233", "token-clinica", "recordatorio", null, "es", null));
+                        phoneNumberId, "573001112233", "token-clinica", "recordatorio", null, null, "es", null));
         String body = payloadWithPhoneNumberId(phoneNumberId);
         Map<String, Long> before = tableCounts();
 

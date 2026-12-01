@@ -287,6 +287,7 @@ export interface ClinicWhatsAppPayload {
   token: string;
   reminderTemplate: string;
   verificationTemplate: string | null;
+  confirmationTemplate: string;
   templateLanguage: string | null;
 }
 
@@ -300,6 +301,7 @@ export interface ClinicWhatsAppDto {
   businessNumber: string;
   reminderTemplate: string;
   verificationTemplate: string | null;
+  confirmationTemplate: string | null;
   templateLanguage: string;
   active: boolean;
 }

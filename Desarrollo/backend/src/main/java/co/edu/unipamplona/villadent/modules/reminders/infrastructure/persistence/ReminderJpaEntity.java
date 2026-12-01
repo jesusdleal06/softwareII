@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.reminders.infrastructure.persistence;
 
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import org.hibernate.annotations.TenantId;
 import jakarta.persistence.Column;
@@ -28,6 +29,10 @@ public class ReminderJpaEntity {
 
     @Column(name = "canal", nullable = false)
     private String channel;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo", nullable = false)
+    private ReminderKind kind;
 
     @Column(name = "programado_para", nullable = false)
     private Instant scheduledFor;
@@ -65,6 +70,10 @@ public class ReminderJpaEntity {
         return channel;
     }
 
+    public ReminderKind getKind() {
+        return kind;
+    }
+
     public Instant getScheduledFor() {
         return scheduledFor;
     }
@@ -95,6 +104,10 @@ public class ReminderJpaEntity {
 
     public void setChannel(String channel) {
         this.channel = channel;
+    }
+
+    public void setKind(ReminderKind kind) {
+        this.kind = kind;
     }
 
     public void setScheduledFor(Instant scheduledFor) {

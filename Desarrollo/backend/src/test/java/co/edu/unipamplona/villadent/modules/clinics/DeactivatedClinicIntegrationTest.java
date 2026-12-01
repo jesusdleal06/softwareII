@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
@@ -315,7 +316,7 @@ class DeactivatedClinicIntegrationTest {
                 day, LocalTime.of(10, 0), "REC-" + UUID.randomUUID().toString().substring(0, 8), "PENDIENTE");
         LocalDateTime due = LocalDateTime.ofInstant(clock.instant(), BOGOTA).minusMinutes(5);
         long reminderId = TenantContext.callWith(targetClinicId, () -> reminders.save(
-                Reminder.scheduled(appointmentId, due)).id());
+                Reminder.scheduled(appointmentId, ReminderKind.RECORDATORIO, due)).id());
         return new DueReminder(appointmentId, reminderId);
     }
 

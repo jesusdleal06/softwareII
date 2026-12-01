@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.reminders.application;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetReminderAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.ReminderAppointment;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderMessage;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ClinicReminderPolicyPort;
@@ -70,16 +71,26 @@ public class ReminderDeliveryService {
             return;
         }
         ReminderAppointment view = appointment.get();
-        var link = manageLinks.issue(view.id());
+        // Only the reminder carries a manage link. The confirmation must not
+        // issue one: it would rotate the hash and break the link the patient
+        // receives with the reminder.
+        String manageUrl = null;
+        String manageToken = null;
+        if (reminder.kind() == ReminderKind.RECORDATORIO) {
+            var link = manageLinks.issue(view.id());
+            manageUrl = link.url();
+            manageToken = link.token();
+        }
         sender.send(new ReminderMessage(
+                reminder.kind(),
                 view.patientName(),
                 view.patientPhone(),
                 view.date(),
                 view.time(),
                 view.dentistName(),
                 view.procedureName(),
-                link.url(),
-                link.token()));
+                manageUrl,
+                manageToken));
         reminders.save(reminder.sent(now));
     }
 }

@@ -6,14 +6,19 @@ import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentOrigin;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase.BookAppointmentCommand;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.dentists.domain.model.Dentist;
 import co.edu.unipamplona.villadent.modules.dentists.domain.model.Schedule;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.DentistRepository;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.ScheduleRepository;
 import co.edu.unipamplona.villadent.modules.procedures.domain.model.Procedure;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivens.ProcedureRepository;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderMessage;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderSender;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import co.edu.unipamplona.villadent.support.ClinicOneTenantExtension;
 import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 import co.edu.unipamplona.villadent.support.MutableClock;
@@ -31,6 +36,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,6 +47,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -79,14 +86,27 @@ class ReminderAfterCommitIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private ClinicRepository clinics;
+
+    @Autowired
+    private CredentialCipher cipher;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     private Dentist dentist;
 
     private Procedure procedure;
 
     @BeforeEach
     void setUp() {
+        TenantContext.set(TenantContext.DEFAULT_CLINIC_ID);
         clock.set(LocalDateTime.of(2026, 10, 26, 9, 0));
         sender.clear();
+        clinics.saveWhatsAppCredentials(TenantContext.DEFAULT_CLINIC_ID, new WhatsAppCredentials(
+                "demo-phone-number-id", "573000000000", cipher.encrypt("token"),
+                "recordatorio_demo", "verificacion_demo", "confirmacion_demo", "es", true));
         dentist = dentists.save(Dentist.create(
                 "Dra. Camila Ortiz " + UUID.randomUUID(), "Ortodoncia", null));
         int day = MONDAY.getDayOfWeek().getValue();
@@ -95,6 +115,14 @@ class ReminderAfterCommitIntegrationTest {
         schedules.save(Schedule.create(
                 dentist.id(), day, LocalTime.of(14, 0), LocalTime.of(18, 0), ClinicScheduleFixture.villadent()));
         procedure = procedures.save(Procedure.create("Limpieza " + UUID.randomUUID(), 30));
+    }
+
+    @AfterEach
+    void tearDown() {
+        jdbcTemplate.update(
+                "DELETE FROM credenciales_whatsapp WHERE id_clinica = ?",
+                TenantContext.DEFAULT_CLINIC_ID);
+        TenantContext.clear();
     }
 
     private void book(LocalTime time) {
@@ -110,11 +138,12 @@ class ReminderAfterCommitIntegrationTest {
     }
 
     @Test
-    @DisplayName("A reminder due at booking time leaves only after the booking commits")
+    @DisplayName("A confirmation due at booking time leaves only after the booking commits")
     void theReminderIsSentOnlyAfterTheBookingCommits() {
         book(LocalTime.of(10, 0));
 
         assertThat(sender.messages()).hasSize(1);
+        assertThat(sender.messages().get(0).kind()).isEqualTo(ReminderKind.CONFIRMACION);
         assertThat(sender.appointmentWasCommitted()).containsExactly(true);
     }
 

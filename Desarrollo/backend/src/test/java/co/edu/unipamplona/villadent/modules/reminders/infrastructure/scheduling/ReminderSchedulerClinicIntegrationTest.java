@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.DueReminderReader;
@@ -62,6 +63,8 @@ class ReminderSchedulerClinicIntegrationTest {
     @BeforeEach
     void clearSender() {
         sender.clear();
+        jdbcTemplate.update(
+                "UPDATE recordatorios SET estado_envio = 'CANCELADO' WHERE estado_envio = 'PROGRAMADO'");
     }
 
     @AfterEach
@@ -104,7 +107,7 @@ class ReminderSchedulerClinicIntegrationTest {
                 day, LocalTime.of(10, 0), "REC-" + UUID.randomUUID().toString().substring(0, 8), "PENDIENTE");
         LocalDateTime due = LocalDateTime.ofInstant(clock.instant(), BOGOTA).minusMinutes(5);
         long reminderId = TenantContext.callWith(clinicId, () -> reminders.save(
-                Reminder.scheduled(appointmentId, due)).id());
+                Reminder.scheduled(appointmentId, ReminderKind.RECORDATORIO, due)).id());
         return new DueReminder(appointmentId, reminderId);
     }
 

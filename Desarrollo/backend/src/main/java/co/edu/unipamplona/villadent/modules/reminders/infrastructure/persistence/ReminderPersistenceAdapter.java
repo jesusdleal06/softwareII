@@ -1,6 +1,7 @@
 package co.edu.unipamplona.villadent.modules.reminders.infrastructure.persistence;
 
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
 import co.edu.unipamplona.villadent.shared.tenancy.ClinicSettings;
@@ -33,17 +34,27 @@ public class ReminderPersistenceAdapter implements ReminderRepository {
     }
 
     @Override
-    public Optional<Reminder> findProgrammedByAppointmentId(Long appointmentId) {
+    public List<Reminder> findProgrammedByAppointmentId(Long appointmentId) {
         ZoneId zone = settings.zone();
-        return reminders.findFirstByAppointmentIdAndStatusOrderByIdDesc(
+        return reminders.findByAppointmentIdAndStatusOrderByIdAsc(
                         appointmentId, ReminderStatus.PROGRAMADO)
-                .map(entity -> mapper.toDomain(entity, zone));
+                .stream()
+                .map(entity -> mapper.toDomain(entity, zone))
+                .toList();
     }
 
     @Override
     public Optional<Reminder> findLatestByAppointmentId(Long appointmentId) {
         ZoneId zone = settings.zone();
         return reminders.findFirstByAppointmentIdOrderByIdDesc(appointmentId)
+                .map(entity -> mapper.toDomain(entity, zone));
+    }
+
+    @Override
+    public Optional<Reminder> findLatestByAppointmentIdAndKind(
+            Long appointmentId, ReminderKind kind) {
+        ZoneId zone = settings.zone();
+        return reminders.findFirstByAppointmentIdAndKindOrderByIdDesc(appointmentId, kind)
                 .map(entity -> mapper.toDomain(entity, zone));
     }
 

@@ -10,6 +10,7 @@ public final class Reminder {
 
     private final Long id;
     private final Long appointmentId;
+    private final ReminderKind kind;
     private final LocalDateTime scheduledFor;
     private final LocalDateTime sentAt;
     private final ReminderStatus status;
@@ -19,6 +20,7 @@ public final class Reminder {
     public Reminder(
             Long id,
             Long appointmentId,
+            ReminderKind kind,
             LocalDateTime scheduledFor,
             LocalDateTime sentAt,
             ReminderStatus status,
@@ -29,6 +31,7 @@ public final class Reminder {
         }
         this.id = id;
         this.appointmentId = appointmentId;
+        this.kind = Objects.requireNonNull(kind, "kind");
         this.scheduledFor = scheduledFor;
         this.sentAt = sentAt;
         this.status = Objects.requireNonNull(status, "status");
@@ -36,12 +39,12 @@ public final class Reminder {
         this.lastError = lastError;
     }
 
-    public static Reminder scheduled(Long appointmentId, LocalDateTime scheduledFor) {
-        return new Reminder(null, appointmentId, scheduledFor, null, ReminderStatus.PROGRAMADO, 0, null);
+    public static Reminder scheduled(Long appointmentId, ReminderKind kind, LocalDateTime scheduledFor) {
+        return new Reminder(null, appointmentId, kind, scheduledFor, null, ReminderStatus.PROGRAMADO, 0, null);
     }
 
     public Reminder sent(LocalDateTime at) {
-        return new Reminder(id, appointmentId, scheduledFor, at, ReminderStatus.ENVIADO, attempts + 1, null);
+        return new Reminder(id, appointmentId, kind, scheduledFor, at, ReminderStatus.ENVIADO, attempts + 1, null);
     }
 
     public Reminder failed(String error, LocalDateTime now, int maxAttempts) {
@@ -49,6 +52,7 @@ public final class Reminder {
         return new Reminder(
                 id,
                 appointmentId,
+                kind,
                 now.plus(RETRY_DELAY),
                 null,
                 nextAttempts >= maxAttempts ? ReminderStatus.FALLIDO : ReminderStatus.PROGRAMADO,
@@ -57,7 +61,7 @@ public final class Reminder {
     }
 
     public Reminder cancelled() {
-        return new Reminder(id, appointmentId, scheduledFor, sentAt, ReminderStatus.CANCELADO, attempts, lastError);
+        return new Reminder(id, appointmentId, kind, scheduledFor, sentAt, ReminderStatus.CANCELADO, attempts, lastError);
     }
 
     public boolean isDue(LocalDateTime now) {
@@ -70,6 +74,10 @@ public final class Reminder {
 
     public Long appointmentId() {
         return appointmentId;
+    }
+
+    public ReminderKind kind() {
+        return kind;
     }
 
     public LocalDateTime scheduledFor() {
