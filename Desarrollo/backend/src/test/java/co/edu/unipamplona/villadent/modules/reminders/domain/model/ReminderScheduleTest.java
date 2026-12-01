@@ -55,7 +55,7 @@ class ReminderScheduleTest {
     @DisplayName("CP-RF05-04: the third failure leaves the reminder failed")
     void threeFailuresLeaveTheReminderFailed() {
         LocalDateTime now = LocalDateTime.of(2026, 10, 25, 18, 0);
-        Reminder reminder = Reminder.scheduled(1L, now);
+        Reminder reminder = Reminder.scheduled(1L, ReminderKind.RECORDATORIO, now);
 
         reminder = reminder.failed("boom", now, 3);
         assertThat(reminder.status()).isEqualTo(ReminderStatus.PROGRAMADO);
@@ -73,7 +73,7 @@ class ReminderScheduleTest {
     @Test
     @DisplayName("CP-RF05-03: a cancelled appointment reminder is cancelled")
     void cancelledAppointmentReminderIsCancelled() {
-        Reminder reminder = Reminder.scheduled(1L, LocalDateTime.of(2026, 10, 25, 18, 0));
+        Reminder reminder = Reminder.scheduled(1L, ReminderKind.RECORDATORIO, LocalDateTime.of(2026, 10, 25, 18, 0));
 
         assertThat(reminder.cancelled().status()).isEqualTo(ReminderStatus.CANCELADO);
     }

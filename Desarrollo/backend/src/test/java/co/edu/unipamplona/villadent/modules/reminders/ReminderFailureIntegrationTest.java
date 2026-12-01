@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
@@ -65,7 +66,7 @@ class ReminderFailureIntegrationTest {
 
     private Reminder dueReminder(long appointmentId) {
         return reminders.save(Reminder.scheduled(
-                appointmentId, LocalDateTime.of(2026, 10, 20, 8, 0)));
+                appointmentId, ReminderKind.RECORDATORIO, LocalDateTime.of(2026, 10, 20, 8, 0)));
     }
 
     @Test

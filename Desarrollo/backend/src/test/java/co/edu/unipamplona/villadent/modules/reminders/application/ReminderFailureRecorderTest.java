@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
 import co.edu.unipamplona.villadent.support.BogotaReminderPolicy;
@@ -40,7 +41,7 @@ class ReminderFailureRecorderTest {
     }
 
     private Reminder programmed() {
-        return new Reminder(9L, 7L, LocalDateTime.of(2026, 10, 26, 8, 0),
+        return new Reminder(9L, 7L, ReminderKind.RECORDATORIO, LocalDateTime.of(2026, 10, 26, 8, 0),
                 null, ReminderStatus.PROGRAMADO, 0, null);
     }
 
@@ -95,7 +96,7 @@ class ReminderFailureRecorderTest {
     @Test
     void aReminderThatIsNoLongerProgrammedIsNotOverwritten() {
         when(reminders.findById(9L)).thenReturn(Optional.of(new Reminder(
-                9L, 7L, LocalDateTime.of(2026, 10, 26, 8, 0), LocalDateTime.now(CLOCK),
+                9L, 7L, ReminderKind.RECORDATORIO, LocalDateTime.of(2026, 10, 26, 8, 0), LocalDateTime.now(CLOCK),
                 ReminderStatus.ENVIADO, 1, null)));
 
         recorder.record(9L, new IllegalStateException("x"));

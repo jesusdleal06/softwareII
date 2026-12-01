@@ -61,7 +61,7 @@ class WhatsAppVerificationSenderTest {
             long clinicId, String token, String phoneNumberId, String template, String language) {
         return new ClinicWhatsAppCredentials(
                 clinicId, phoneNumberId, "573001234567", token,
-                "recordatorio", template, language, true);
+                "recordatorio", template, null, language, true);
     }
 
     /** The credentials of several clinics, looked up by the clinic of the send. */
