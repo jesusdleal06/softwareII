@@ -12,6 +12,8 @@ public interface VerificationCodeJpaRepository
 
     Optional<VerificationCodeJpaEntity> findFirstByPhoneOrderByIdDesc(String phone);
 
+    Optional<VerificationCodeJpaEntity> findFirstByVerificationIdHash(String verificationIdHash);
+
     long countByPhoneAndCreatedAtGreaterThanEqual(String phone, Instant since);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -19,7 +21,7 @@ public interface VerificationCodeJpaRepository
             update VerificationCodeJpaEntity code
                set code.invalidated = true
              where code.phone = :phone
-               and code.used = false
+               and code.state = 'PENDING'
                and code.invalidated = false
             """)
     int invalidateActiveByPhone(@Param("phone") String phone);
@@ -30,7 +32,7 @@ public interface VerificationCodeJpaRepository
                set code.attempts = code.attempts + 1,
                    code.invalidated = case when code.attempts + 1 >= :maxAttempts then true else false end
              where code.id = :id
-               and code.used = false
+               and code.state = 'PENDING'
                and code.invalidated = false
                and code.attempts < :maxAttempts
                and code.expiresAt > :now
@@ -43,13 +45,25 @@ public interface VerificationCodeJpaRepository
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update VerificationCodeJpaEntity code
-               set code.used = true
+               set code.state = 'VERIFIED'
              where code.id = :id
-               and code.used = false
+               and code.state = 'PENDING'
                and code.invalidated = false
                and code.expiresAt > :now
             """)
-    int markUsedIfUsable(@Param("id") Long id, @Param("now") Instant now);
+    int markVerifiedIfPending(@Param("id") Long id, @Param("now") Instant now);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update VerificationCodeJpaEntity code
+               set code.state = 'CONSUMED'
+             where code.verificationIdHash = :verificationIdHash
+               and code.state = 'VERIFIED'
+               and code.expiresAt > :now
+            """)
+    int markConsumedIfVerified(
+            @Param("verificationIdHash") String verificationIdHash,
+            @Param("now") Instant now);
 
     @Query(value = "select pg_advisory_xact_lock(hashtext(:key))", nativeQuery = true)
     void acquireTransactionLock(@Param("key") String key);

@@ -2,7 +2,9 @@ package co.edu.unipamplona.villadent.modules.webhooks.infrastructure.config;
 
 import co.edu.unipamplona.villadent.modules.webhooks.application.WhatsAppWebhookService;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.ClinicPhoneNumberIndex;
+import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.InboundMessageHandler;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.WebhookSignatureVerifier;
+import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.WhatsAppInboundMessageReader;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.WhatsAppWebhookReader;
 import co.edu.unipamplona.villadent.modules.webhooks.infrastructure.security.HmacSha256WebhookSignatureVerifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,7 +29,9 @@ public class WebhooksConfig {
     public WhatsAppWebhookService whatsAppWebhookService(
             WebhookSignatureVerifier signatureVerifier,
             WhatsAppWebhookReader reader,
-            ClinicPhoneNumberIndex clinics) {
-        return new WhatsAppWebhookService(signatureVerifier, reader, clinics);
+            ClinicPhoneNumberIndex clinics,
+            WhatsAppInboundMessageReader messages,
+            InboundMessageHandler handler) {
+        return new WhatsAppWebhookService(signatureVerifier, reader, clinics, messages, handler);
     }
 }

@@ -25,14 +25,17 @@ public class VerificationCodeJpaEntity {
     @Column(name = "hash_codigo", nullable = false, length = 64)
     private String codeHash;
 
+    @Column(name = "hash_verificacion", nullable = false, length = 64)
+    private String verificationIdHash;
+
     @Column(name = "expira_en", nullable = false)
     private Instant expiresAt;
 
     @Column(name = "intentos", nullable = false)
     private int attempts;
 
-    @Column(name = "usado", nullable = false)
-    private boolean used;
+    @Column(name = "estado", nullable = false, length = 16)
+    private String state;
 
     @Column(name = "invalidado", nullable = false)
     private boolean invalidated;
@@ -68,6 +71,14 @@ public class VerificationCodeJpaEntity {
         this.codeHash = codeHash;
     }
 
+    public String getVerificationIdHash() {
+        return verificationIdHash;
+    }
+
+    public void setVerificationIdHash(String verificationIdHash) {
+        this.verificationIdHash = verificationIdHash;
+    }
+
     public Instant getExpiresAt() {
         return expiresAt;
     }
@@ -84,12 +95,12 @@ public class VerificationCodeJpaEntity {
         this.attempts = attempts;
     }
 
-    public boolean isUsed() {
-        return used;
+    public String getState() {
+        return state;
     }
 
-    public void setUsed(boolean used) {
-        this.used = used;
+    public void setState(String state) {
+        this.state = state;
     }
 
     public boolean isInvalidated() {

@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
-import { getPhoneCode, type DentistDto, type ProcedureDto, type SlotTarget } from './api';
+import { sendInboundMessage, type DentistDto, type ProcedureDto, type SlotTarget } from './api';
 import {
   MONTH_NAMES,
   dayDiff,
@@ -216,17 +216,28 @@ export function escapeRegExp(value: string): string {
 }
 
 /**
- * Requests the WhatsApp code from step 3, reads the code the e2e backend captured and
- * types it into the verification field. Leaves the flow ready to press «Confirmar cita».
+ * Starts the WhatsApp verification from step 3, simulates the patient's WhatsApp message with
+ * the code the start response returned and waits for «Número verificado». The popup is stubbed
+ * so the external wa.me page never loads. Leaves the flow ready to press «Confirmar cita».
  */
 export async function verifyPublicPhone(
   page: Page,
   api: APIRequestContext,
   phone: string,
 ): Promise<void> {
-  await page.getByRole('button', { name: 'Enviar código por WhatsApp' }).click();
-  const codeField = page.locator('#booking-code');
-  await expect(codeField).toBeVisible();
-  const code = await getPhoneCode(api, phone);
-  await codeField.fill(code);
+  await page.evaluate(() => {
+    window.open = () => null;
+  });
+  const started = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith('/api/v1/public/phone-verifications'),
+  );
+  await page.getByRole('button', { name: 'Verificar por WhatsApp' }).click();
+  const response = await started;
+  expect(response.status()).toBe(201);
+  const { code } = (await response.json()) as { code: string };
+  await sendInboundMessage(api, phone, `Mi código de verificación Villadent es ${code}`);
+  await expect(page.getByText('Número verificado')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirmar cita' })).toBeEnabled();
 }

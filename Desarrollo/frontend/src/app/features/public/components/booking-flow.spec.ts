@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ApiError } from '../../../core/api/api-error';
 import { ClinicApi } from '../../../core/api/clinic-api';
-import { makeAppointment } from '../../../core/testing/appointment.fixture';
 import { createFakeStore, DENTISTS, FakeStore, PROCEDURES, provideFakeStore } from '../../../shared/testing/fake-store';
 import { provideFakeClinicConfig } from '../../../shared/testing/clinic-config.fixture';
 import { clickButton, getByText, settle, text, typeInto } from '../../../shared/testing/dom';
@@ -10,10 +9,11 @@ import { BookingFlow } from './booking-flow';
 
 // Wednesday 2026-10-14 09:10; Thursday 15 at 10:00 is free for Dra. Villamizar (d1).
 const NOW = new Date(2026, 9, 14, 9, 10);
+const WHATSAPP_URL = 'https://wa.me/573160992256?text=Mi%20c%C3%B3digo';
 
 type FakeApi = {
-  requestPhoneCode: ReturnType<typeof vi.fn>;
-  verifyPhoneCode: ReturnType<typeof vi.fn>;
+  startPhoneVerification: ReturnType<typeof vi.fn>;
+  exchangeVerificationToken: ReturnType<typeof vi.fn>;
 };
 
 describe('BookingFlow', () => {
@@ -24,20 +24,29 @@ describe('BookingFlow', () => {
 
   beforeEach(() => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    vi.spyOn(window, 'open').mockImplementation(() => null);
     store = createFakeStore({ now: NOW });
     // The store converts the ids to numbers for the API, so the catalogs keep the numeric suffix.
     store.dentistsState.set(DENTISTS.map((dentist) => ({ ...dentist, id: dentist.id.slice(1) })));
     store.proceduresState.set(PROCEDURES.map((procedure) => ({ ...procedure, id: procedure.id.slice(1) })));
     api = {
-      requestPhoneCode: vi.fn(async () => undefined),
-      verifyPhoneCode: vi.fn(async () => ({ verificationToken: 'vt-1' })),
+      startPhoneVerification: vi.fn(async () => ({
+        verificationId: 'v-1',
+        code: '482913',
+        whatsappUrl: WHATSAPP_URL,
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      })),
+      exchangeVerificationToken: vi.fn(async () => ({ verificationToken: 'vt-1' })),
     };
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideFakeStore(store), { provide: ClinicApi, useValue: api }, provideFakeClinicConfig()],
     });
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   function create(): void {
     fixture = TestBed.createComponent(BookingFlow);
@@ -71,6 +80,12 @@ describe('BookingFlow', () => {
     typeInto(el.querySelector('#pac-telefono') as HTMLInputElement, phone);
     fixture.detectChanges();
     clickButton(el, 'Continuar');
+    await refresh();
+  }
+
+  /** Starts the verification and lets the first poll answer (verified by default). */
+  async function verifyPhone(): Promise<void> {
+    clickButton(el, 'Verificar por WhatsApp');
     await refresh();
   }
 
@@ -132,14 +147,6 @@ describe('BookingFlow', () => {
     expect(el.innerHTML).not.toContain('oklch');
   });
 
-  /** Requests the WhatsApp code, which reveals the code field, and types `code`. */
-  async function sendCode(code = '123456'): Promise<void> {
-    clickButton(el, 'Enviar código por WhatsApp');
-    await refresh();
-    typeInto(el.querySelector('#booking-code') as HTMLInputElement, code);
-    fixture.detectChanges();
-  }
-
   it('books an appointment through the three steps', async () => {
     create();
     await pickSlot();
@@ -147,23 +154,24 @@ describe('BookingFlow', () => {
     await refresh();
     expect(el.querySelector('h1')?.textContent).toContain('Tus datos');
     expect(text(el)).toContain(
-      '10 dígitos. A este número enviaremos un código de verificación y el recordatorio por WhatsApp.',
+      '10 dígitos. Lo verificaremos por WhatsApp y a este número enviaremos el recordatorio.',
     );
 
     await fillPatient('Ana Pérez', '300 999 8877');
     expect(el.querySelector('h1')?.textContent).toContain('Confirma tu cita');
     expect(text(el)).toContain('Revisa que todo esté correcto antes de confirmar.');
     expect(text(el)).toContain('el día anterior (14/10/2026) a las 6:00 PM');
-    expect(getByText<HTMLButtonElement>(el, 'button', 'Enviar código por WhatsApp')).toBeTruthy();
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp')).toBeTruthy();
 
-    await sendCode();
+    await verifyPhone();
+    expect(api.startPhoneVerification).toHaveBeenCalledWith('3009998877');
+    expect(api.exchangeVerificationToken).toHaveBeenCalledWith('v-1');
     const confirmButton = getByText<HTMLButtonElement>(el, 'button', 'Confirmar cita');
     expect(confirmButton.className).toContain('flex-1');
     expect(confirmButton.className).toContain('min-h-16');
     confirmButton.click();
     await refresh();
 
-    expect(api.verifyPhoneCode).toHaveBeenCalledWith('3009998877', '123456');
     // The store owns the public booking and the conflict mapping; the flow only adds the token.
     expect(store.createAppointment).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -205,6 +213,23 @@ describe('BookingFlow', () => {
     expect(reminder.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('CP-RNF03-06: links the privacy policy from the patient data step', async () => {
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+
+    expect(el.querySelector('h1')?.textContent).toContain('Tus datos');
+    expect(text(el)).toContain(
+      'Al continuar aceptas el tratamiento de tus datos según la Política de privacidad.',
+    );
+
+    const link = Array.from(el.querySelectorAll('a')).find(
+      (anchor) => text(anchor) === 'Política de privacidad',
+    );
+    expect(link?.getAttribute('href')).toBe('/privacidad');
+  });
+
   it('keeps the patient on step 2 while the data is invalid', async () => {
     create();
     await pickSlot();
@@ -223,7 +248,7 @@ describe('BookingFlow', () => {
     clickButton(el, 'Continuar');
     await refresh();
     await fillPatient('Rosa Elvira Jaimes', '313 555 6677');
-    await sendCode();
+    await verifyPhone();
     clickButton(el, 'Confirmar cita');
     await refresh();
 
@@ -240,7 +265,7 @@ describe('BookingFlow', () => {
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
 
-    await sendCode();
+    await verifyPhone();
     clickButton(el, 'Confirmar cita');
     await refresh();
 
@@ -261,7 +286,7 @@ describe('BookingFlow', () => {
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
 
-    await sendCode();
+    await verifyPhone();
     clickButton(el, 'Confirmar cita');
     await refresh();
 
@@ -283,7 +308,7 @@ describe('BookingFlow', () => {
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
 
-    await sendCode();
+    await verifyPhone();
     clickButton(el, 'Confirmar cita');
     await refresh();
 
@@ -363,7 +388,7 @@ describe('BookingFlow', () => {
     clickButton(el, 'Continuar');
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
-    await sendCode();
+    await verifyPhone();
     clickButton(el, 'Confirmar cita');
     await refresh();
 
@@ -372,7 +397,10 @@ describe('BookingFlow', () => {
     expect(el.innerHTML).not.toContain('dark:bg-success/25');
   });
 
-  it('CP-RF02-10: asks for the WhatsApp code on step 3 and allows a resend after 60 seconds', async () => {
+  it('CP-RF02-10: opens WhatsApp, shows the code and polls until the number is verified', async () => {
+    api.exchangeVerificationToken.mockRejectedValue(
+      new ApiError(409, 'VERIFICATION_PENDING', 'Aún no recibimos tu mensaje de WhatsApp.'),
+    );
     create();
     await pickSlot();
     clickButton(el, 'Continuar');
@@ -380,54 +408,141 @@ describe('BookingFlow', () => {
     await fillPatient('Ana Pérez', '300 999 8877');
 
     expect(el.querySelectorAll('ol[aria-label="Progreso"] li')).toHaveLength(3);
-    expect(getByText<HTMLButtonElement>(el, 'button', 'Enviar código por WhatsApp').disabled).toBe(false);
 
     vi.useFakeTimers();
-    getByText<HTMLButtonElement>(el, 'button', 'Enviar código por WhatsApp').click();
+    getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp').click();
     await vi.advanceTimersByTimeAsync(0);
     fixture.detectChanges();
 
-    expect(api.requestPhoneCode).toHaveBeenCalledWith('3009998877');
-    const input = el.querySelector('#booking-code') as HTMLInputElement;
-    expect(input.getAttribute('inputmode')).toBe('numeric');
-    expect(input.getAttribute('autocomplete')).toBe('one-time-code');
-    expect(el.querySelector('label[for="booking-code"]')?.textContent?.trim()).toBe('Código de verificación');
+    expect(api.startPhoneVerification).toHaveBeenCalledWith('3009998877');
+    expect(window.open).toHaveBeenCalledWith(WHATSAPP_URL, '_blank', 'noopener');
+    const openLink = el.querySelector<HTMLAnchorElement>(`a[href="${WHATSAPP_URL}"]`);
+    expect(openLink).not.toBeNull();
+    expect(openLink?.textContent).toContain('Abrir WhatsApp');
+    expect(openLink?.target).toBe('_blank');
+    expect(openLink?.rel).toContain('noopener');
+    expect(text(el)).toContain('Tu código: 482913');
+    expect(text(el)).toContain('Envía el mensaje que preparamos en WhatsApp sin cambiarlo.');
+    const live = el.querySelector('[aria-live="polite"]');
+    expect(text(live as HTMLElement)).toContain('Esperando tu mensaje de WhatsApp…');
     expect(el.querySelectorAll('ol[aria-label="Progreso"] li')).toHaveLength(3);
-    expect(text(el)).toContain('Podrás reenviar el código en 60 s.');
+    const confirm = () => getByText<HTMLButtonElement>(el, 'button', 'Confirmar cita');
+    expect(confirm().disabled).toBe(true);
+    expect(api.exchangeVerificationToken).toHaveBeenCalledTimes(1);
 
-    const resend = () => getByText<HTMLButtonElement>(el, 'button', 'Reenviar código');
-    expect(resend().disabled).toBe(true);
-
-    await vi.advanceTimersByTimeAsync(59_000);
+    await vi.advanceTimersByTimeAsync(3_000);
     fixture.detectChanges();
-    expect(resend().disabled).toBe(true);
-    expect(text(el)).toContain('Podrás reenviar el código en 1 s.');
+    expect(api.exchangeVerificationToken).toHaveBeenCalledTimes(2);
+    expect(confirm().disabled).toBe(true);
 
-    await vi.advanceTimersByTimeAsync(1_000);
+    api.exchangeVerificationToken.mockResolvedValue({ verificationToken: 'vt-1' });
+    await vi.advanceTimersByTimeAsync(3_000);
     fixture.detectChanges();
-    expect(resend().disabled).toBe(false);
-    expect(text(el)).toContain('Ya puedes solicitar un nuevo código.');
+    expect(text(el)).toContain('Número verificado');
+    expect(confirm().disabled).toBe(false);
+    expect(el.querySelector(`a[href="${WHATSAPP_URL}"]`)).toBeNull();
 
-    vi.useRealTimers();
+    confirm().click();
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    expect(store.createAppointment).toHaveBeenCalledWith(
+      expect.objectContaining({ verificationToken: 'vt-1' }),
+    );
+    expect(text(el)).toContain('¡Tu cita quedó agendada!');
   });
 
-  it('shows the WhatsApp code error inline when the backend rejects it', async () => {
-    api.verifyPhoneCode.mockRejectedValue(new ApiError(400, 'INVALID_CODE', 'El código no es correcto.'));
+  it('stops polling and offers a new code when the verification expires', async () => {
+    api.exchangeVerificationToken.mockRejectedValue(
+      new ApiError(409, 'VERIFICATION_PENDING', 'Aún no recibimos tu mensaje de WhatsApp.'),
+    );
     create();
     await pickSlot();
     clickButton(el, 'Continuar');
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
-    await sendCode('000000');
-    clickButton(el, 'Confirmar cita');
-    await refresh();
 
-    expect(el.querySelector('#booking-code-error')?.textContent).toContain('El código no es correcto.');
-    expect(store.createAppointment).not.toHaveBeenCalled();
-    expect(el.querySelector('h1')?.textContent).toContain('Confirma tu cita');
+    vi.useFakeTimers();
+    getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp').click();
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+
+    await vi.advanceTimersByTimeAsync(600_000);
+    fixture.detectChanges();
+    expect(text(el)).toContain('El código venció. Solicita uno nuevo.');
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Generar un código nuevo')).toBeTruthy();
+
+    const calls = api.exchangeVerificationToken.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(api.exchangeVerificationToken).toHaveBeenCalledTimes(calls);
   });
 
-  it('shows the phone-not-verified error inline and keeps the code step', async () => {
+  it('stops polling when the token endpoint reports too many attempts', async () => {
+    api.exchangeVerificationToken.mockRejectedValue(
+      new ApiError(400, 'TOO_MANY_ATTEMPTS', 'Superaste los intentos permitidos. Solicita un código nuevo.'),
+    );
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+
+    vi.useFakeTimers();
+    getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp').click();
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+
+    expect(text(el)).toContain('Superaste los intentos permitidos. Solicita un código nuevo.');
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Generar un código nuevo')).toBeTruthy();
+
+    const calls = api.exchangeVerificationToken.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(api.exchangeVerificationToken).toHaveBeenCalledTimes(calls);
+  });
+
+  it('stops polling when the patient leaves step 3', async () => {
+    api.exchangeVerificationToken.mockRejectedValue(
+      new ApiError(409, 'VERIFICATION_PENDING', 'Aún no recibimos tu mensaje de WhatsApp.'),
+    );
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+
+    vi.useFakeTimers();
+    getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp').click();
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+
+    getByText<HTMLButtonElement>(el, 'button', 'Atrás').click();
+    fixture.detectChanges();
+    const calls = api.exchangeVerificationToken.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(api.exchangeVerificationToken).toHaveBeenCalledTimes(calls);
+  });
+
+  it('stops polling when the component is destroyed', async () => {
+    api.exchangeVerificationToken.mockRejectedValue(
+      new ApiError(409, 'VERIFICATION_PENDING', 'Aún no recibimos tu mensaje de WhatsApp.'),
+    );
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+
+    vi.useFakeTimers();
+    getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp').click();
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+
+    const calls = api.exchangeVerificationToken.mock.calls.length;
+    fixture.destroy();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(api.exchangeVerificationToken).toHaveBeenCalledTimes(calls);
+  });
+
+  it('shows the phone-not-verified error and asks for a new code', async () => {
     store.createAppointment.mockRejectedValue(
       new ApiError(400, 'PHONE_NOT_VERIFIED', 'Verifica tu número de celular para confirmar la cita.'),
     );
@@ -436,17 +551,17 @@ describe('BookingFlow', () => {
     clickButton(el, 'Continuar');
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
-    await sendCode();
+    await verifyPhone();
     clickButton(el, 'Confirmar cita');
     await refresh();
 
     expect(text(el)).toContain('Verifica tu número de celular para confirmar la cita.');
-    expect(el.querySelector('#booking-code')).toBeTruthy();
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Generar un código nuevo')).toBeTruthy();
     expect(el.querySelector('h1')?.textContent).toContain('Confirma tu cita');
   });
 
-  it('shows the request-code error inline when the phone asked for too many codes', async () => {
-    api.requestPhoneCode.mockRejectedValue(
+  it('shows the start error inline when the phone asked for too many codes', async () => {
+    api.startPhoneVerification.mockRejectedValue(
       new ApiError(429, 'TOO_MANY_CODE_REQUESTS', 'Has solicitado demasiados códigos. Intenta de nuevo más tarde.'),
     );
     create();
@@ -454,39 +569,40 @@ describe('BookingFlow', () => {
     clickButton(el, 'Continuar');
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
-    clickButton(el, 'Enviar código por WhatsApp');
-    await refresh();
+    await verifyPhone();
 
     expect(el.querySelector('[role="alert"]')?.textContent).toContain(
       'Has solicitado demasiados códigos. Intenta de nuevo más tarde.',
     );
-    expect(el.querySelector('#booking-code')).toBeNull();
+    expect(text(el)).not.toContain('Tu código:');
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp')).toBeTruthy();
   });
 
-  it('shows the send failure inline when WhatsApp cannot deliver the code', async () => {
-    api.requestPhoneCode.mockRejectedValue(new ApiError(503, null, 'Service Unavailable'));
+  it('shows the backend detail inline when WhatsApp verification is unavailable', async () => {
+    api.startPhoneVerification.mockRejectedValue(
+      new ApiError(503, null, 'La verificación por WhatsApp no está disponible en este momento.'),
+    );
     create();
     await pickSlot();
     clickButton(el, 'Continuar');
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
-    clickButton(el, 'Enviar código por WhatsApp');
-    await refresh();
+    await verifyPhone();
 
     expect(el.querySelector('[role="alert"]')?.textContent).toContain(
-      'No pudimos enviar el código. Intenta de nuevo en unos minutos.',
+      'La verificación por WhatsApp no está disponible en este momento.',
     );
-    expect(el.querySelector('#booking-code')).toBeNull();
+    expect(text(el)).not.toContain('Tu código:');
   });
 
-  it('discards the code and token when the patient goes back to change the phone', async () => {
+  it('discards the verification when the patient goes back to change the phone', async () => {
     create();
     await pickSlot();
     clickButton(el, 'Continuar');
     await refresh();
     await fillPatient('Ana Pérez', '300 999 8877');
-    await sendCode();
-    expect(el.querySelector('#booking-code')).toBeTruthy();
+    await verifyPhone();
+    expect(text(el)).toContain('Número verificado');
 
     clickButton(el, 'Atrás');
     await refresh();
@@ -494,7 +610,7 @@ describe('BookingFlow', () => {
 
     clickButton(el, 'Continuar');
     await refresh();
-    expect(el.querySelector('#booking-code')).toBeNull();
-    expect(getByText<HTMLButtonElement>(el, 'button', 'Enviar código por WhatsApp')).toBeTruthy();
+    expect(text(el)).not.toContain('Número verificado');
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp')).toBeTruthy();
   });
 });

@@ -9,7 +9,7 @@ public class VerificationTestConfiguration {
 
     @Bean
     @Primary
-    public CapturingVerificationSender capturingVerificationSender() {
-        return new CapturingVerificationSender();
+    public CapturingVerificationReplySender capturingVerificationReplySender() {
+        return new CapturingVerificationReplySender();
     }
 }

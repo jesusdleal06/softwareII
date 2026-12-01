@@ -18,7 +18,6 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.Sched
 import co.edu.unipamplona.villadent.modules.verification.domain.error.PhoneNotVerifiedException;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.VerificationToken;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ConsumeVerificationTokenUseCase;
-import co.edu.unipamplona.villadent.support.CapturingVerificationSender;
 import co.edu.unipamplona.villadent.support.MutableClock;
 import co.edu.unipamplona.villadent.support.PublicBookingTestSupport;
 import co.edu.unipamplona.villadent.support.VerificationTestConfiguration;
@@ -63,8 +62,6 @@ class PhoneVerificationTokenLifecycleIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @Autowired
-    private CapturingVerificationSender verificationSender;
 
     @Autowired
     private ConsumeVerificationTokenUseCase consumeVerificationToken;
@@ -88,7 +85,7 @@ class PhoneVerificationTokenLifecycleIntegrationTest {
     @DisplayName("CP-RF02-09: an expired verification token is rejected")
     void anExpiredVerificationTokenIsRejected() throws Exception {
         String phone = uniquePhone();
-        String token = PublicBookingTestSupport.obtainToken(mockMvc, verificationSender, phone);
+        String token = PublicBookingTestSupport.obtainToken(mockMvc, phone);
 
         clock.advanceMinutes(VerificationToken.VALIDITY_MINUTES + 1L);
 
@@ -105,7 +102,7 @@ class PhoneVerificationTokenLifecycleIntegrationTest {
         clinicHours(dentist, date);
         Procedure procedure = procedure("Limpieza");
         String phone = uniquePhone();
-        String token = PublicBookingTestSupport.obtainToken(mockMvc, verificationSender, phone);
+        String token = PublicBookingTestSupport.obtainToken(mockMvc, phone);
 
         assertThatThrownBy(() -> mockMvc.perform(post(PUBLIC_APPOINTMENTS)
                         .contentType(MediaType.APPLICATION_JSON)
