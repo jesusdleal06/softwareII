@@ -8,6 +8,11 @@ public interface VerificationSecrets {
     String newCode();
 
     /**
+     * @return a 32 byte URL safe opaque verification id.
+     */
+    String newVerificationId();
+
+    /**
      * @return a 32 byte URL safe random token.
      */
     String newToken();

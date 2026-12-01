@@ -3,20 +3,22 @@ package co.edu.unipamplona.villadent.modules.verification.domain.model;
 import java.time.Instant;
 
 /**
- * A one-time code requested to prove that a patient owns a phone number.
- * Only the SHA-256 hash of the code is kept.
+ * A one-time code requested to prove that a patient owns a phone number. The backend never sends
+ * the code: the patient sends it from WhatsApp and the inbound handler matches it.
+ * Only the SHA-256 hashes of the code and of the verification id are kept.
  */
 public final class PhoneVerificationCode {
 
     public static final int MAX_ATTEMPTS = 3;
-    public static final int VALIDITY_MINUTES = 5;
+    public static final int VALIDITY_MINUTES = 10;
 
     private final Long id;
     private final String phone;
     private final String codeHash;
+    private final String verificationIdHash;
     private final Instant expiresAt;
     private final int attempts;
-    private final boolean used;
+    private final VerificationState state;
     private final boolean invalidated;
     private final String clientIp;
     private final Instant createdAt;
@@ -25,18 +27,20 @@ public final class PhoneVerificationCode {
             Long id,
             String phone,
             String codeHash,
+            String verificationIdHash,
             Instant expiresAt,
             int attempts,
-            boolean used,
+            VerificationState state,
             boolean invalidated,
             String clientIp,
             Instant createdAt) {
         this.id = id;
         this.phone = phone;
         this.codeHash = codeHash;
+        this.verificationIdHash = verificationIdHash;
         this.expiresAt = expiresAt;
         this.attempts = attempts;
-        this.used = used;
+        this.state = state;
         this.invalidated = invalidated;
         this.clientIp = clientIp;
         this.createdAt = createdAt;
@@ -45,11 +49,21 @@ public final class PhoneVerificationCode {
     public static PhoneVerificationCode issue(
             String phone,
             String codeHash,
+            String verificationIdHash,
             Instant createdAt,
             Instant expiresAt,
             String clientIp) {
         return new PhoneVerificationCode(
-                null, phone, codeHash, expiresAt, 0, false, false, clientIp, createdAt);
+                null,
+                phone,
+                codeHash,
+                verificationIdHash,
+                expiresAt,
+                0,
+                VerificationState.PENDING,
+                false,
+                clientIp,
+                createdAt);
     }
 
     public PhoneVerificationCode registerWrongAttempt() {
@@ -58,30 +72,54 @@ public final class PhoneVerificationCode {
                 id,
                 phone,
                 codeHash,
+                verificationIdHash,
                 expiresAt,
                 nextAttempts,
-                used,
-                nextAttempts >= MAX_ATTEMPTS,
+                state,
+                invalidated || nextAttempts >= MAX_ATTEMPTS,
                 clientIp,
                 createdAt);
     }
 
     public PhoneVerificationCode invalidate() {
         return new PhoneVerificationCode(
-                id, phone, codeHash, expiresAt, attempts, used, true, clientIp, createdAt);
+                id, phone, codeHash, verificationIdHash, expiresAt, attempts, state, true, clientIp, createdAt);
     }
 
-    public PhoneVerificationCode markUsed() {
+    public PhoneVerificationCode markVerified() {
         return new PhoneVerificationCode(
-                id, phone, codeHash, expiresAt, attempts, true, invalidated, clientIp, createdAt);
+                id, phone, codeHash, verificationIdHash, expiresAt, attempts,
+                VerificationState.VERIFIED, invalidated, clientIp, createdAt);
+    }
+
+    public PhoneVerificationCode markConsumed() {
+        return new PhoneVerificationCode(
+                id, phone, codeHash, verificationIdHash, expiresAt, attempts,
+                VerificationState.CONSUMED, invalidated, clientIp, createdAt);
     }
 
     public boolean isExpired(Instant now) {
         return !expiresAt.isAfter(now);
     }
 
+    public boolean isPending() {
+        return state == VerificationState.PENDING;
+    }
+
+    public boolean isVerified() {
+        return state == VerificationState.VERIFIED;
+    }
+
+    public boolean isConsumed() {
+        return state == VerificationState.CONSUMED;
+    }
+
     public boolean isUsable(Instant now) {
-        return !used && !invalidated && !isExpired(now);
+        return isPending() && !invalidated && !isExpired(now);
+    }
+
+    public boolean isExchangeable(Instant now) {
+        return isVerified() && !invalidated && !isExpired(now);
     }
 
     public Long id() {
@@ -96,6 +134,10 @@ public final class PhoneVerificationCode {
         return codeHash;
     }
 
+    public String verificationIdHash() {
+        return verificationIdHash;
+    }
+
     public Instant expiresAt() {
         return expiresAt;
     }
@@ -104,8 +146,8 @@ public final class PhoneVerificationCode {
         return attempts;
     }
 
-    public boolean used() {
-        return used;
+    public VerificationState state() {
+        return state;
     }
 
     public boolean invalidated() {

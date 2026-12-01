@@ -19,6 +19,7 @@ import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivens.Proc
 import co.edu.unipamplona.villadent.support.MutableClock;
 import java.time.Instant;
 import java.time.ZoneId;
+import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderSender;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -64,6 +65,9 @@ class E2eManageLinkIntegrationTest {
     private ReminderSender sender;
 
     @Autowired
+    private SendDueRemindersUseCase sendDueReminders;
+
+    @Autowired
     private BookAppointmentUseCase bookAppointment;
 
     @Autowired
@@ -81,7 +85,7 @@ class E2eManageLinkIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        clock.set(LocalDateTime.of(2026, 10, 26, 9, 0));
+        clock.set(LocalDateTime.of(2026, 10, 25, 9, 0));
         dentist = dentists.save(Dentist.create(
                 "Dra. Camila Ortiz " + UUID.randomUUID(), "Ortodoncia", null));
         int day = MONDAY.getDayOfWeek().getValue();
@@ -131,6 +135,8 @@ class E2eManageLinkIntegrationTest {
     @Test
     void recordsRemindersInsteadOfSendingWhatsApp() {
         book(LocalTime.of(10, 0));
+        clock.set(LocalDateTime.of(2026, 10, 25, 18, 0));
+        sendDueReminders.sendDue();
         assertThat(sender).isInstanceOfSatisfying(InMemoryReminderSender.class, fake ->
                 assertThat(fake.messages()).anySatisfy(message -> {
                     assertThat(message.dentistName()).isEqualTo(dentist.name());

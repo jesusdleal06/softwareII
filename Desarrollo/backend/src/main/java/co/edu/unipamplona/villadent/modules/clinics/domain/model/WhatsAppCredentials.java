@@ -6,6 +6,7 @@ public record WhatsAppCredentials(
         byte[] encryptedToken,
         String reminderTemplate,
         String verificationTemplate,
+        String confirmationTemplate,
         String language,
         boolean active) {
 

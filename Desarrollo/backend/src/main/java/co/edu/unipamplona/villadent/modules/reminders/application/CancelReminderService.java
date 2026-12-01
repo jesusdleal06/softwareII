@@ -16,6 +16,6 @@ public class CancelReminderService implements CancelReminderUseCase {
     @Transactional
     public void cancel(Long appointmentId) {
         reminders.findProgrammedByAppointmentId(appointmentId)
-                .ifPresent(reminder -> reminders.save(reminder.cancelled()));
+                .forEach(reminder -> reminders.save(reminder.cancelled()));
     }
 }

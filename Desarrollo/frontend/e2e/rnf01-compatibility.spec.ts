@@ -76,9 +76,9 @@ test('CP-RNF01-02: el agendamiento y el ingreso del personal funcionan sin desbo
 
   // Paso 3: pedir el código de WhatsApp y confirmar.
   await expect(page.getByRole('heading', { name: 'Confirma tu cita' })).toBeVisible();
-  const sendCode = page.getByRole('button', { name: 'Enviar código por WhatsApp' });
-  await expect(sendCode).toBeVisible();
-  await expect(sendCode).toBeEnabled();
+  const verify = page.getByRole('button', { name: 'Verificar por WhatsApp' });
+  await expect(verify).toBeVisible();
+  await expect(verify).toBeEnabled();
   await expectNoHorizontalOverflow(page, 'agendamiento paso 3');
 
   await verifyPublicPhone(page, api, patient.phone);

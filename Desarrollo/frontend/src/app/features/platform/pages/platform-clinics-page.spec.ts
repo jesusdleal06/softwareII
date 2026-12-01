@@ -77,6 +77,7 @@ class FakeClinicApi {
       phoneNumberId: payload.phoneNumberId,
       businessNumber: payload.businessNumber,
       reminderTemplate: payload.reminderTemplate,
+      confirmationTemplate: payload.confirmationTemplate ?? null,
       verificationTemplate: payload.verificationTemplate ?? null,
       templateLanguage: payload.templateLanguage ?? 'es',
       active: true,
@@ -405,6 +406,10 @@ describe('PlatformClinicsPage', () => {
     typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-negocio'), '573001112233');
     typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-token'), 'EAAB-secreto');
     typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-plantilla'), 'recordatorio_cita');
+    typeInto(
+      byId<HTMLInputElement>(fixture, 'whatsapp-plantilla-confirmacion'),
+      'confirmacion_cita',
+    );
     fixture.detectChanges();
     clickButton(el(fixture), 'Guardar credenciales');
     await settle();
@@ -415,6 +420,7 @@ describe('PlatformClinicsPage', () => {
       businessNumber: '573001112233',
       token: 'EAAB-secreto',
       reminderTemplate: 'recordatorio_cita',
+      confirmationTemplate: 'confirmacion_cita',
       verificationTemplate: null,
       templateLanguage: 'es',
     });
@@ -434,6 +440,10 @@ describe('PlatformClinicsPage', () => {
     typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-negocio'), '573001112233');
     typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-token'), 'EAAB-secreto');
     typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-plantilla'), 'recordatorio_cita');
+    typeInto(
+      byId<HTMLInputElement>(fixture, 'whatsapp-plantilla-confirmacion'),
+      'confirmacion_cita',
+    );
     fixture.detectChanges();
     clickButton(el(fixture), 'Guardar credenciales');
     await settle();

@@ -36,8 +36,8 @@ const HOW_IT_WORKS: readonly HowItWorksStep[] = [
   },
   { title: 'Déjanos tus datos', text: 'Solo necesitamos tu nombre y tu número de celular.' },
   {
-    title: 'Recibe tu recordatorio',
-    text: 'Te escribimos por WhatsApp antes de tu cita para que no la olvides.',
+    title: 'Te confirmamos y te recordamos',
+    text: 'Te escribimos por WhatsApp al agendar y antes de tu cita para que no la olvides.',
   },
 ];
 

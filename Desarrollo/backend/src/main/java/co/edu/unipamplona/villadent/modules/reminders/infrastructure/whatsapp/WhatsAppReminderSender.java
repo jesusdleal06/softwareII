@@ -3,11 +3,13 @@ package co.edu.unipamplona.villadent.modules.reminders.infrastructure.whatsapp;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicWhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.error.ReminderDeliveryException;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderMessage;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderSender;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import co.edu.unipamplona.villadent.shared.whatsapp.InternationalPhoneFormatter;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,11 +46,27 @@ public class WhatsAppReminderSender implements ReminderSender {
         ClinicWhatsAppCredentials clinic = clinicCredentials
                 .forClinic(TenantContext.requireClinicId())
                 .orElseThrow(() -> new ReminderDeliveryException(NOT_CONFIGURED));
-        String templateName = clinic.reminderTemplate();
+        String templateName = message.kind() == ReminderKind.CONFIRMACION
+                ? clinic.confirmationTemplate()
+                : clinic.reminderTemplate();
         String language = clinic.language();
         if (templateName == null || templateName.isBlank()
                 || language == null || language.isBlank()) {
             throw new ReminderDeliveryException(NOT_CONFIGURED);
+        }
+        List<Map<String, Object>> components = new ArrayList<>();
+        components.add(Map.of("type", "body", "parameters", List.of(
+                text(message.patientName()),
+                text(message.date().format(DATE)),
+                text(message.time().format(TIME)),
+                text(message.dentistName()),
+                text(message.procedureName()))));
+        if (message.kind() == ReminderKind.RECORDATORIO) {
+            // The approved template holds the fixed URL prefix (the host of the
+            // clinic); WhatsApp appends this parameter to it, so only the token
+            // goes here. The confirmation has no manage link.
+            components.add(Map.of("type", "button", "sub_type", "url", "index", "0",
+                    "parameters", List.of(text(message.manageToken()))));
         }
         Map<String, Object> payload = Map.of(
                 "messaging_product", "whatsapp",
@@ -57,18 +75,7 @@ public class WhatsAppReminderSender implements ReminderSender {
                 "template", Map.of(
                         "name", templateName,
                         "language", Map.of("code", language),
-                        "components", List.of(
-                                Map.of("type", "body", "parameters", List.of(
-                                        text(message.patientName()),
-                                        text(message.date().format(DATE)),
-                                        text(message.time().format(TIME)),
-                                        text(message.dentistName()),
-                                        text(message.procedureName()))),
-                                // The approved template holds the fixed URL prefix (the host of the
-                                // clinic); WhatsApp appends this parameter to it, so only the token
-                                // goes here.
-                                Map.of("type", "button", "sub_type", "url", "index", "0",
-                                        "parameters", List.of(text(message.manageToken()))))));
+                        "components", components));
         restClient.post()
                 .uri("/{phoneNumberId}/messages", clinic.phoneNumberId())
                 .header("Authorization", "Bearer " + clinic.token())

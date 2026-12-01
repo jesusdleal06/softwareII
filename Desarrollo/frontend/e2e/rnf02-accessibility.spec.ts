@@ -4,8 +4,8 @@ import { type Page } from '@playwright/test';
 import {
   bookPublic,
   findSlot,
-  getPhoneCode,
   issueManageLink,
+  sendInboundMessage,
   uniqueName,
   uniquePhone,
 } from './support/api';
@@ -279,20 +279,27 @@ test('CP-RNF02-02: una cita se agenda solo con el teclado y el foco es visible',
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Confirma tu cita' })).toBeVisible();
 
-  // Código de WhatsApp: se pide con el teclado, se lee del backend y se escribe.
+  // Verificación por WhatsApp: se inicia con el teclado y el mensaje del paciente se simula.
+  await page.evaluate(() => {
+    window.open = () => null;
+  });
   await tabUntil(
     page,
-    (control) => control.role === 'button' && control.text === 'Enviar código por WhatsApp',
-    'botón Enviar código por WhatsApp',
+    (control) => control.role === 'button' && control.text === 'Verificar por WhatsApp',
+    'botón Verificar por WhatsApp',
   );
-  await expectFocusVisible(page, 'botón Enviar código por WhatsApp');
+  await expectFocusVisible(page, 'botón Verificar por WhatsApp');
+  const started = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith('/api/v1/public/phone-verifications'),
+  );
   await page.keyboard.press('Enter');
-  await expect(page.locator('#booking-code')).toBeVisible();
-  const code = await getPhoneCode(api, patientPhone);
-
-  await tabUntil(page, (control) => control.id === 'booking-code', 'campo código');
-  await expectFocusVisible(page, 'campo código');
-  await page.keyboard.type(code);
+  const startResponse = await started;
+  expect(startResponse.status()).toBe(201);
+  const { code } = (await startResponse.json()) as { code: string };
+  await sendInboundMessage(api, patientPhone, `Mi código de verificación Villadent es ${code}`);
+  await expect(page.getByText('Número verificado')).toBeVisible();
 
   // Confirmar cita.
   await tabUntil(

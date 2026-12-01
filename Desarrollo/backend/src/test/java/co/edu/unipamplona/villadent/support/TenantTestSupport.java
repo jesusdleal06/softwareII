@@ -4,8 +4,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -35,6 +37,17 @@ public final class TenantTestSupport {
                 INSERT INTO configuracion_clinica (id_clinica) VALUES (?)
                 ON CONFLICT (id_clinica) DO NOTHING
                 """, id);
+        db.update("""
+                INSERT INTO credenciales_whatsapp
+                    (id_clinica, phone_number_id, numero_negocio, token_cifrado,
+                     plantilla_recordatorio, idioma_plantilla, activo)
+                VALUES (?, ?, ?, ?, ?, 'es', TRUE)
+                ON CONFLICT (id_clinica) DO UPDATE
+                    SET phone_number_id = EXCLUDED.phone_number_id,
+                        numero_negocio = EXCLUDED.numero_negocio,
+                        activo = TRUE
+                """, id, phoneNumberIdFor(slug), "573000000000", new byte[] {1, 2, 3},
+                "recordatorio_cita");
         db.update("DELETE FROM horarios_clinica WHERE id_clinica = ?", id);
         for (int day = 1; day <= 5; day++) {
             addShift(db, id, day, "Mañana", "08:00", "12:00");
@@ -151,12 +164,18 @@ public final class TenantTestSupport {
         return "Bearer " + token;
     }
 
+    public static String phoneNumberIdFor(String clinicSlug) {
+        String digest = UUID.nameUUIDFromBytes(clinicSlug.getBytes(StandardCharsets.UTF_8))
+                .toString()
+                .replace("-", "");
+        return "pnid-" + digest.substring(0, 24);
+    }
+
     public static String verificationToken(
             MockMvc mvc,
-            CapturingVerificationSender sender,
             String clinicSlug,
             String phone) throws Exception {
-        mvc.perform(post("/api/v1/public/phone-verifications")
+        String challenge = mvc.perform(post("/api/v1/public/phone-verifications")
                         .header(CLINIC_SLUG_HEADER, clinicSlug)
                         .header(HttpHeaders.HOST, "localhost")
                         .with(request -> {
@@ -165,12 +184,17 @@ public final class TenantTestSupport {
                         })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"phone\":\"%s\"}".formatted(phone)))
-                .andExpect(status().isAccepted());
-        String code = sender.latestCode(phone).orElseThrow();
-        String body = mvc.perform(post("/api/v1/public/phone-verifications/verify")
-                        .header(CLINIC_SLUG_HEADER, clinicSlug)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phone\":\"%s\",\"code\":\"%s\"}".formatted(phone, code)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String verificationId = JsonPath.read(challenge, "$.verificationId");
+        String code = JsonPath.read(challenge, "$.code");
+        PublicBookingTestSupport.sendMessage(
+                mvc,
+                "57" + phone,
+                "Mi código de verificación Villadent es " + code,
+                phoneNumberIdFor(clinicSlug));
+        String body = mvc.perform(post("/api/v1/public/phone-verifications/%s/token".formatted(verificationId))
+                        .header(CLINIC_SLUG_HEADER, clinicSlug))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(body, "$.verificationToken");

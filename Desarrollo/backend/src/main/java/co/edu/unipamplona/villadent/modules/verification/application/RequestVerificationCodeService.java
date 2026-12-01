@@ -2,12 +2,10 @@ package co.edu.unipamplona.villadent.modules.verification.application;
 
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.NormalizePhoneUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.error.TooManyCodeRequestsException;
-import co.edu.unipamplona.villadent.modules.verification.domain.error.VerificationDeliveryException;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.PhoneVerificationCode;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.RequestVerificationCodeUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationCodeRepository;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationSecrets;
-import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationSender;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -17,7 +15,6 @@ public class RequestVerificationCodeService implements RequestVerificationCodeUs
 
     private final NormalizePhoneUseCase phones;
     private final VerificationCodeRepository codes;
-    private final VerificationSender sender;
     private final VerificationSecrets secrets;
     private final Clock clock;
     private final int maxCodesPerPhonePerHour;
@@ -26,14 +23,12 @@ public class RequestVerificationCodeService implements RequestVerificationCodeUs
     public RequestVerificationCodeService(
             NormalizePhoneUseCase phones,
             VerificationCodeRepository codes,
-            VerificationSender sender,
             VerificationSecrets secrets,
             Clock clock,
             int maxCodesPerPhonePerHour,
             int maxCodesPerIpPerHour) {
         this.phones = phones;
         this.codes = codes;
-        this.sender = sender;
         this.secrets = secrets;
         this.clock = clock;
         this.maxCodesPerPhonePerHour = maxCodesPerPhonePerHour;
@@ -41,8 +36,8 @@ public class RequestVerificationCodeService implements RequestVerificationCodeUs
     }
 
     @Override
-    @Transactional(noRollbackFor = VerificationDeliveryException.class)
-    public void request(RequestCodeCommand command) {
+    @Transactional
+    public VerificationChallenge request(RequestCodeCommand command) {
         String phone = phones.normalize(command.phone());
         Instant now = clock.instant();
         Instant oneHourAgo = now.minus(1, ChronoUnit.HOURS);
@@ -59,19 +54,17 @@ public class RequestVerificationCodeService implements RequestVerificationCodeUs
         }
 
         String code = secrets.newCode();
+        String verificationId = secrets.newVerificationId();
+        Instant expiresAt = now.plus(PhoneVerificationCode.VALIDITY_MINUTES, ChronoUnit.MINUTES);
         codes.invalidateActiveByPhone(phone);
-        PhoneVerificationCode saved = codes.save(PhoneVerificationCode.issue(
+        codes.save(PhoneVerificationCode.issue(
                 phone,
                 secrets.hash(code),
+                secrets.hash(verificationId),
                 now,
-                now.plus(PhoneVerificationCode.VALIDITY_MINUTES, ChronoUnit.MINUTES),
+                expiresAt,
                 command.clientIp()));
-        try {
-            sender.sendVerificationCode(phone, code);
-        } catch (RuntimeException exception) {
-            codes.save(saved.invalidate());
-            throw new VerificationDeliveryException(exception);
-        }
+        return new VerificationChallenge(verificationId, code, expiresAt);
     }
 
     private boolean hasClientIp(RequestCodeCommand command) {

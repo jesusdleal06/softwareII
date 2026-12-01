@@ -63,6 +63,15 @@ public class ClinicSettings implements
                 .orElse(DEFAULT_COUNTRY_CODE);
     }
 
+    @Override
+    public boolean hasConfirmationTemplate() {
+        return TenantContext.currentClinicId()
+                .flatMap(clinics::findWhatsAppCredentials)
+                .map(credentials -> credentials.confirmationTemplate() != null
+                        && !credentials.confirmationTemplate().isBlank())
+                .orElse(false);
+    }
+
     private ReminderTimes reminderTimes() {
         return TenantContext.currentClinicId()
                 .map(clinics::findReminderTimes)

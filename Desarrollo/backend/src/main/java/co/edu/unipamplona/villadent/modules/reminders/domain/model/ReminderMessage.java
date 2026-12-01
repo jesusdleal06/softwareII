@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 
 public record ReminderMessage(
+        ReminderKind kind,
         String patientName,
         String phone,
         LocalDate date,

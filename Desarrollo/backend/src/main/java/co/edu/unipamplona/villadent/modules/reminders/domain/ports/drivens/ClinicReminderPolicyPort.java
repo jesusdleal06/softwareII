@@ -13,4 +13,7 @@ public interface ClinicReminderPolicyPort {
     LocalTime dayBefore();
 
     LocalTime sameDay();
+
+    /** Whether the clinic has a WhatsApp template for the booking confirmation. */
+    boolean hasConfirmationTemplate();
 }

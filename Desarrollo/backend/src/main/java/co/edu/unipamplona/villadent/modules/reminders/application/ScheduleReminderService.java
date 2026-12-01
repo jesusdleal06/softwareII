@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.reminders.application;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetReminderAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.ReminderAppointment;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderSchedule;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.CancelReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
@@ -11,6 +12,7 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.Clini
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,20 +55,34 @@ public class ScheduleReminderService implements ScheduleReminderUseCase {
             return;
         }
         ReminderAppointment view = appointment.get();
+        cancelPending(appointmentId);
+        // The confirmation goes out as soon as the appointment is booked or
+        // rescheduled, but only for clinics that configured its template. It
+        // carries no manage link: issuing one here would rotate (invalidate)
+        // the link the day-before reminder will send later.
+        if (policy.isActive() && policy.hasConfirmationTemplate()) {
+            Reminder confirmation = reminders.save(
+                    Reminder.scheduled(appointmentId, ReminderKind.CONFIRMACION, now));
+            Long confirmationId = confirmation.id();
+            afterCommit.execute(() -> dispatcher.dispatch(confirmationId));
+        }
         LocalDateTime scheduledFor = ReminderSchedule.dueAtOrNow(
                 view.date(), view.time(), now, policy.dayBefore(), policy.sameDay());
-        reminders.findProgrammedByAppointmentId(appointmentId)
-                .ifPresent(existing -> {
-                    reminders.save(existing.cancelled());
-                    reminders.flush();
-                });
-        Reminder saved = reminders.save(Reminder.scheduled(appointmentId, scheduledFor));
-        if (saved.isDue(now) && policy.isActive()) {
-            // The booking still holds the clinic row lock taken by nextCode();
-            // the message leaves only after this transaction commits. A deactivated
-            // clinic keeps its reminder pending without burning an attempt.
-            Long reminderId = saved.id();
-            afterCommit.execute(() -> dispatcher.dispatch(reminderId));
+        // When the reminder time already passed, the confirmation is the only
+        // message: no second send is scheduled for this appointment.
+        if (scheduledFor.isAfter(now) || !policy.isActive()) {
+            reminders.save(Reminder.scheduled(appointmentId, ReminderKind.RECORDATORIO, scheduledFor));
         }
+    }
+
+    private void cancelPending(Long appointmentId) {
+        List<Reminder> pending = reminders.findProgrammedByAppointmentId(appointmentId);
+        if (pending.isEmpty()) {
+            return;
+        }
+        pending.forEach(existing -> reminders.save(existing.cancelled()));
+        // The partial unique index must see the cancelled rows before the new
+        // ones are inserted for the same kind.
+        reminders.flush();
     }
 }

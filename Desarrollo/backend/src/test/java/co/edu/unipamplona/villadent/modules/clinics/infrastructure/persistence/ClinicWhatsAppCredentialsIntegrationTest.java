@@ -64,7 +64,7 @@ class ClinicWhatsAppCredentialsIntegrationTest {
         byte[] encrypted = cipher.encrypt("token-real");
         clinics.saveWhatsAppCredentials(CLINIC_ID, new WhatsAppCredentials(
                 "1099" + UUID.randomUUID().toString().substring(0, 8),
-                "573001234567", encrypted, "recordatorio", "verificacion", "es", true));
+                "573001234567", encrypted, "recordatorio", "verificacion", null, "es", true));
 
         assertThat(encrypted).isNotEqualTo("token-real".getBytes());
         ClinicWhatsAppCredentials stored = credentials.forClinic(CLINIC_ID).orElseThrow();

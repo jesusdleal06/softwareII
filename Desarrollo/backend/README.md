@@ -248,8 +248,9 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 | `GET` | `/api/v1/public/assistants` | Público, solo activas; nombre, foto y descripción para «Nuestro equipo» |
 | `GET` | `/api/v1/public/procedures` | Público, solo activos |
 | `GET` | `/api/v1/public/availability?dentistId=&date=&procedureId=` | Público; devuelve solo franjas libres |
-| `POST` | `/api/v1/public/phone-verifications` | Público; envía un código de 6 dígitos por WhatsApp |
-| `POST` | `/api/v1/public/phone-verifications/verify` | Público; valida el código y entrega el token de verificación |
+| `POST` | `/api/v1/public/phone-verifications` | Público; inicia la verificación y devuelve el código y el enlace `wa.me` |
+| `POST` | `/api/v1/public/phone-verifications/{verificationId}/token` | Público; entrega el token cuando el mensaje de WhatsApp ya verificó el celular |
+| `GET/POST` | `/api/v1/public/whatsapp/webhook` | Público; handshake y webhook de entrada de Meta |
 | `POST` | `/api/v1/public/appointments` | Público; agenda una cita con la duración del procedimiento. Exige `verificationToken` |
 | `GET` | `/api/v1/public/appointments/manage/{token}` | Público; enlace personal del paciente, solo citas futuras y activas |
 | `POST` | `/api/v1/public/appointments/manage/{token}/confirm` | Público; confirma la cita |
@@ -310,6 +311,8 @@ El número emisor, el token, la plantilla y el idioma del recordatorio salen de 
 
 | Variable | Uso |
 | --- | --- |
+| `app.whatsapp.webhook-verify-token` (`APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN`) | Token del handshake del webhook de Meta (ver *Verificación del celular*) |
+| `app.whatsapp.app-secret` (`APP_WHATSAPP_APP_SECRET`) | App secret de Meta; firma `X-Hub-Signature-256` del webhook |
 | `app.verification.client-ip-header` (`APP_VERIFICATION_CLIENT_IP_HEADER`) | Cabecera con la IP real del cliente detrás de un proxy (por ejemplo `X-Forwarded-For`); vacía usa la dirección de la conexión |
 | `app.whatsapp.api-url` (`APP_WHATSAPP_API_URL`) | Base de la API; por defecto `https://graph.facebook.com/v21.0` |
 | `app.cloudinary.cloud-name` (`APP_CLOUDINARY_CLOUD_NAME`) | Cloudinary cloud name |
@@ -412,21 +415,22 @@ Esta entrega es el contrato y la API; la pantalla es de la otra entrega. Lo que 
 
 ### Verificación del celular por WhatsApp
 
-El paciente no tiene cuenta: antes de agendar desde el sitio público debe demostrar que el celular es suyo. El flujo tiene tres pasos.
+El paciente no tiene cuenta: antes de agendar desde el sitio público debe demostrar que el celular es suyo. **El backend nunca envía el código**: el paciente lo escribe desde su propio WhatsApp al número de la clínica y el backend lo recibe por el webhook de Meta. Así no hace falta una plantilla de autenticación.
 
-1. `POST /api/v1/public/phone-verifications` con `{"phone":"3143625362"}` valida el número con las mismas reglas del registro de pacientes y responde `202 Accepted` sin cuerpo. El backend genera un código de 6 dígitos, guarda **solo su hash SHA-256** con vencimiento de 5 minutos y lo envía por WhatsApp. Un código nuevo para el mismo celular invalida el anterior.
-2. `POST /api/v1/public/phone-verifications/verify` con `{"phone":"3143625362","code":"123456"}` responde `200` con `{"verificationToken":"<opaco>"}`. El token son 32 bytes aleatorios en base64url; en la base solo se guarda su hash SHA-256, vale 15 minutos, sirve una sola vez y queda atado al celular.
-3. `POST /api/v1/public/appointments` recibe el `verificationToken` como campo obligatorio y lo consume en la **misma transacción** de la cita mediante una actualización condicional (`where usado_en is null`), de modo que dos reservas simultáneas con el mismo token crean una sola cita. La agenda manual del personal (`POST /api/v1/appointments`, rol `AUXILIAR`) no pide token.
+1. `POST /api/v1/public/phone-verifications` con `{"phone":"3143625362"}` valida el número con las mismas reglas del registro de pacientes y responde `201` con `{"verificationId":"…","code":"482913","whatsappUrl":"https://wa.me/573160992256?text=…","expiresAt":"…"}`. El backend genera el código de 6 dígitos y un `verificationId` opaco (32 bytes base64url), guarda **solo los hashes SHA-256** de ambos con vencimiento de 10 minutos y no envía nada. Un código nuevo para el mismo celular invalida el anterior. Sin `APP_WHATSAPP_BUSINESS_NUMBER` responde `503` y no guarda nada.
+2. El paciente envía `Mi código de verificación Villadent es 482913` al número de la clínica. Meta lo entrega al webhook `POST /api/v1/public/whatsapp/webhook`; el backend convierte el `wa_id` al celular nacional (solo código de país `57`), busca la verificación pendiente de ese mismo número y, si el hash del código coincide, la marca como verificada (actualización condicional, atómica). Un código equivocado suma un intento; al tercero la verificación queda invalidada. Un código correcto enviado desde **otro** celular no verifica nada. Tras verificar, el backend intenta una respuesta de cortesía gratuita; si falla, la verificación no se ve afectada.
+3. `POST /api/v1/public/phone-verifications/{verificationId}/token` responde `200` con `{"verificationToken":"<opaco>"}` cuando el mensaje ya verificó el celular. El token son 32 bytes aleatorios en base64url; en la base solo se guarda su hash SHA-256, vale 15 minutos, sirve una sola vez y queda atado al celular. Si aún no llegó el mensaje responde `409`, y el segundo canje del mismo `verificationId` responde `400`.
+4. `POST /api/v1/public/appointments` recibe el `verificationToken` como campo obligatorio y lo consume en la **misma transacción** de la cita mediante una actualización condicional (`where usado_en is null`), de modo que dos reservas simultáneas con el mismo token crean una sola cita. La agenda manual del personal (`POST /api/v1/appointments`, rol `AUXILIAR`) no pide token.
 
 Límites y errores:
 
 | Situación | Respuesta |
 | --- | --- |
 | Más de 3 códigos por celular en una hora, o más de 10 por IP en una hora | `429` `TOO_MANY_CODE_REQUESTS` «Has solicitado demasiados códigos. Intenta de nuevo más tarde.» |
-| Código incorrecto | `400` `INVALID_CODE` «El código no es correcto.» (suma un intento) |
-| Tercer intento incorrecto | `400` `TOO_MANY_ATTEMPTS` «Superaste los intentos permitidos. Solicita un código nuevo.»; el código queda invalidado |
-| Código vencido, usado o inexistente | `400` `CODE_EXPIRED` «El código venció. Solicita uno nuevo.» |
-| Fallo o falta de configuración de WhatsApp | `503` `VERIFICATION_DELIVERY_FAILED` «No pudimos enviar el código. Intenta de nuevo en unos minutos.»; el código no queda usable |
+| Mensaje con código incorrecto (o sin código) | La verificación sigue pendiente; el canje responde `409` `VERIFICATION_PENDING` «Aún no recibimos tu mensaje de WhatsApp.» (el código equivocado suma un intento) |
+| Tercer intento incorrecto | La verificación queda invalidada; el canje responde `400` `TOO_MANY_ATTEMPTS` «Superaste los intentos permitidos. Solicita un código nuevo.» |
+| Verificación vencida, ya canjeada o inexistente | `400` `CODE_EXPIRED` «El código venció. Solicita uno nuevo.» |
+| Número de la clínica sin configurar | `503` `VERIFICATION_UNAVAILABLE` «La verificación por WhatsApp no está disponible en este momento.»; no se guarda nada |
 | Token ausente, vencido, usado o de otro celular | `400` `PHONE_NOT_VERIFIED` «Verifica tu número de celular para confirmar la cita.»; no se crea la cita |
 
 La IP del cliente sale de `HttpServletRequest#getRemoteAddr()` por defecto. Cuando el backend corre detrás de un proxy (por ejemplo Vercel + Tailscale) esa dirección es la del proxy, así que se configura `APP_VERIFICATION_CLIENT_IP_HEADER=X-Forwarded-For`: el backend toma el primer valor de la lista separada por comas y, si la cabecera falta o viene vacía, vuelve a `getRemoteAddr()`. Como un cliente directo puede falsificar esa cabecera, el límite por IP es solo una defensa complementaria: **el límite duro es el de 3 códigos por celular**.
@@ -443,14 +447,9 @@ El conteo vive **en memoria de cada instancia** y no en la base: la disponibilid
 
 Los dos límites salen de configuración: `app.verification.max-codes-per-phone-per-hour` (por defecto `3`) y `app.verification.max-codes-per-ip-per-hour` (por defecto `10`). El perfil `e2e` los sube a `1000` porque la suite agenda muchas veces desde una sola IP; en producción se dejan los valores por defecto.
 
-**La plantilla de verificación** se crea y se aprueba en Meta como plantilla de **autenticación** (categoría *Autenticación*), con idioma `es`, un botón de *copiar código* y una variable en el cuerpo. El backend le envía:
+**Configuración en Meta:** la app debe estar en modo *Live* y tener una URL de política de privacidad. El webhook se configura en Meta con la URL pública `https://<backend>/api/v1/public/whatsapp/webhook` y el valor de `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN`; se suscribe el campo `messages` y la app se suscribe a la WABA. Las peticiones llegan firmadas con `X-Hub-Signature-256` usando el app secret (`APP_WHATSAPP_APP_SECRET`); sin firma válida el backend responde `401` y no procesa nada. **Orden de despliegue:** configura el webhook y las tres variables antes de desplegar este cambio, porque el agendamiento público deja de funcionar si el paciente no puede verificar su celular.
 
-- **Cuerpo:** `{{1}}` con el código de 6 dígitos.
-- **Botón de copiar código:** el mismo código como único parámetro del botón (`sub_type: "url"`, índice `0`).
-
-El nombre de la plantilla de verificación y su idioma salen de las credenciales de la clínica (`plantilla_verificacion` e `idioma_plantilla` de `credenciales_whatsapp`) y deben coincidir con la plantilla aprobada en Meta. **Sin plantilla de verificación configurada el envío falla y el agendamiento público queda detenido**: la plantilla debe aprobarse, y guardarse en las credenciales de la clínica, antes de desplegar.
-
-Bajo el perfil `e2e` el envío no sale a WhatsApp: un remitente en memoria guarda el código y `GET /api/v1/e2e/phone-verifications/{phone}/code` lo devuelve para las pruebas de extremo a extremo.
+Bajo el perfil `e2e` no se llama a Meta: `POST /api/v1/e2e/whatsapp/inbound` con `{"phone":"3143625362","text":"Mi código de verificación Villadent es 482913"}` alimenta el mismo manejador de entrada sin verificar la firma, para las pruebas de extremo a extremo.
 
 ### Reportes administrativos
 

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetReminderAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.ReminderAppointment;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.CancelReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ClinicReminderPolicyPort;
@@ -18,6 +19,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +57,11 @@ class ClinicReminderTimesTest {
         public LocalTime sameDay() {
             return LocalTime.of(9, 0);
         }
+
+        @Override
+        public boolean hasConfirmationTemplate() {
+            return false;
+        }
     };
 
     private final GetReminderAppointmentUseCase appointments = mock(GetReminderAppointmentUseCase.class);
@@ -68,10 +75,10 @@ class ClinicReminderTimesTest {
     void setUp() {
         service = new ScheduleReminderService(
                 appointments, reminders, dispatcher, Runnable::run, cancelReminder, CLOCK, POLICY);
-        when(reminders.findProgrammedByAppointmentId(any())).thenReturn(Optional.empty());
+        when(reminders.findProgrammedByAppointmentId(any())).thenReturn(List.of());
         when(reminders.save(any())).thenAnswer(invocation -> {
             Reminder reminder = invocation.getArgument(0);
-            return new Reminder(9L, reminder.appointmentId(), reminder.scheduledFor(),
+            return new Reminder(9L, reminder.appointmentId(), reminder.kind(), reminder.scheduledFor(),
                     null, ReminderStatus.PROGRAMADO, 0, null);
         });
     }

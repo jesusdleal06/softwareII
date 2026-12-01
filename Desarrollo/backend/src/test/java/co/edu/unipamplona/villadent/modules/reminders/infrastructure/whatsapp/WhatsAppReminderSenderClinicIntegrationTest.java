@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
+import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
@@ -183,7 +184,7 @@ class WhatsAppReminderSenderClinicIntegrationTest {
             long clinicId, String phoneNumberId, String token, String template, String language) {
         saveCredentials.save(clinicId, new SaveClinicWhatsAppCredentialsUseCase
                 .SaveClinicWhatsAppCredentialsCommand(
-                        phoneNumberId, "573001112233", token, template, null, language, null));
+                        phoneNumberId, "573001112233", token, template, null, null, language, null));
     }
 
     private static String uniquePhoneNumberId() {
@@ -204,7 +205,7 @@ class WhatsAppReminderSenderClinicIntegrationTest {
                 day, LocalTime.of(10, 0), "REC-" + UUID.randomUUID().toString().substring(0, 8), "PENDIENTE");
         LocalDateTime due = LocalDateTime.now(BOGOTA).minusMinutes(5);
         return TenantContext.callWith(clinicId, () -> reminders.save(
-                Reminder.scheduled(appointmentId, due)).id());
+                Reminder.scheduled(appointmentId, ReminderKind.RECORDATORIO, due)).id());
     }
 
     private Reminder of(long clinicId, long reminderId) {

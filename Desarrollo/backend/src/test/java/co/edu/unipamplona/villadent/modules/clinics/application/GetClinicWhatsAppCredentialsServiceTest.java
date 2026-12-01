@@ -61,7 +61,7 @@ class GetClinicWhatsAppCredentialsServiceTest {
     private static WhatsAppCredentials stored() {
         return new WhatsAppCredentials(
                 "109900000000001", "573001234567", new byte[] {1, 2, 3},
-                "recordatorio", "verificacion", "es", true);
+                "recordatorio", "verificacion", null, "es", true);
     }
 
     @Test
@@ -91,7 +91,7 @@ class GetClinicWhatsAppCredentialsServiceTest {
         when(clinics.findWhatsAppCredentials(CLINIC_ID))
                 .thenReturn(Optional.of(new WhatsAppCredentials(
                         "109900000000001", "573000000000", new byte[] {1, 2, 3},
-                        "recordatorio", null, "es", false)));
+                        "recordatorio", null, null, "es", false)));
 
         assertThat(service.forClinic(CLINIC_ID)).isEmpty();
         verify(cipher, never()).decrypt(any());

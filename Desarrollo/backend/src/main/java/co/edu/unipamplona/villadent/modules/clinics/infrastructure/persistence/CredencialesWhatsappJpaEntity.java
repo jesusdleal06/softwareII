@@ -28,6 +28,9 @@ public class CredencialesWhatsappJpaEntity {
     @Column(name = "plantilla_verificacion", length = 120)
     private String verificationTemplate;
 
+    @Column(name = "plantilla_confirmacion", length = 120)
+    private String confirmationTemplate;
+
     @Column(name = "idioma_plantilla", nullable = false, length = 10)
     private String language;
 
@@ -80,6 +83,14 @@ public class CredencialesWhatsappJpaEntity {
 
     public void setVerificationTemplate(String verificationTemplate) {
         this.verificationTemplate = verificationTemplate;
+    }
+
+    public String getConfirmationTemplate() {
+        return confirmationTemplate;
+    }
+
+    public void setConfirmationTemplate(String confirmationTemplate) {
+        this.confirmationTemplate = confirmationTemplate;
     }
 
     public String getLanguage() {
