@@ -13,10 +13,14 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.DefaultApplicationArguments;
@@ -28,6 +32,8 @@ class BootstrapAdminRunnerTest {
 
     private static final String EMAIL = "admin@villadent.co";
     private static final String PASSWORD = "una-clave-larga";
+    private static final Instant NOW = Instant.parse("2026-11-30T15:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final TransactionOperations TRANSACTIONS = new TransactionOperations() {
         @Override
         public <T> T execute(TransactionCallback<T> action) {
@@ -44,7 +50,7 @@ class BootstrapAdminRunnerTest {
     private final DefaultApplicationArguments arguments = new DefaultApplicationArguments(new String[0]);
 
     private BootstrapAdminRunner runner(BootstrapAdminSettings settings) {
-        return new BootstrapAdminRunner(settings, users, passwordHasher, TRANSACTIONS);
+        return new BootstrapAdminRunner(settings, users, passwordHasher, TRANSACTIONS, CLOCK);
     }
 
     @Test
@@ -59,6 +65,43 @@ class BootstrapAdminRunnerTest {
 
         verify(passwordHasher).hash(PASSWORD);
         verify(users).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("The bootstrap account is exempt: it is born verified, so it can sign in")
+    void theBootstrapAccountIsBornVerified() {
+        when(users.existsActiveByRole(Role.AUXILIAR)).thenReturn(false);
+        when(users.findByClinicAndEmail(1L, EMAIL)).thenReturn(Optional.empty());
+        when(passwordHasher.hash(PASSWORD)).thenReturn("hash");
+        when(users.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        runner(new BootstrapAdminSettings(true, EMAIL, PASSWORD, "Administradora")).run(arguments);
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(users).save(saved.capture());
+        assertThat(saved.getValue().isEmailVerified()).isTrue();
+        assertThat(saved.getValue().emailVerifiedAt()).isEqualTo(NOW);
+        assertThat(saved.getValue().role()).isEqualTo(Role.AUXILIAR);
+    }
+
+    @Test
+    @DisplayName("The platform bootstrap account is exempt too: no clinic means no mailbox")
+    void thePlatformBootstrapAccountIsBornVerified() {
+        BootstrapAdminSettings withPlatform = new BootstrapAdminSettings(
+                true, EMAIL, PASSWORD, "Administradora",
+                "plataforma@agendapro.co", "otra-clave-larga", "Jefe de plataforma");
+        when(users.existsActiveByRole(Role.AUXILIAR)).thenReturn(true);
+        when(users.existsActiveByRole(Role.PLATAFORMA)).thenReturn(false);
+        when(users.findByEmail("plataforma@agendapro.co")).thenReturn(Optional.empty());
+        when(passwordHasher.hash("otra-clave-larga")).thenReturn("hash");
+        when(users.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        runner(withPlatform).run(arguments);
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(users).save(saved.capture());
+        assertThat(saved.getValue().role()).isEqualTo(Role.PLATAFORMA);
+        assertThat(saved.getValue().isEmailVerified()).isTrue();
     }
 
     @Test

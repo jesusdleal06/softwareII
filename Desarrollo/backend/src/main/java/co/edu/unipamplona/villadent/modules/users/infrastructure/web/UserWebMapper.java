@@ -1,10 +1,12 @@
 package co.edu.unipamplona.villadent.modules.users.infrastructure.web;
 
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.EnrollMfaUseCase.Enrollment;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase.LoginCommand;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase.LoginResult;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.RegisterUserUseCase.RegisterUserCommand;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.UserSummary;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.VerifyEmailUseCase.VerifiedEmail;
 import co.edu.unipamplona.villadent.shared.config.CentralMapperConfig;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -18,11 +20,26 @@ public interface UserWebMapper {
 
     RegisterUserCommand toCommand(RegisterUserRequest request);
 
-    @Mapping(target = "tokenType", constant = "Bearer")
-    @Mapping(target = "user", source = "user")
-    LoginResponse toLoginResponse(LoginResult result);
+    /**
+     * Either step of the login answers the same record. A challenge carries no token,
+     * no user and no lifetime, so {@link LoginResponse} leaves those fields out of the
+     * body and the staff screen only reads {@code mfaRequired}.
+     */
+    default LoginResponse toLoginResponse(LoginResult result) {
+        if (result.isChallenge()) {
+            return new LoginResponse(null, null, 0, null, true, result.challenge());
+        }
+        return new LoginResponse(
+                result.token(), "Bearer", result.expiresInSeconds(),
+                toUserResponse(result.user()), false, null);
+    }
+
+    EnrollMfaResponse toEnrollMfaResponse(Enrollment enrollment);
 
     UserResponse toUserResponse(UserSummary summary);
+
+    @Mapping(target = "verified", constant = "true")
+    VerifyEmailResponse toVerifyEmailResponse(VerifiedEmail result);
 
     @Mapping(target = "id", expression = "java(user.id())")
     @Mapping(target = "name", expression = "java(user.name())")

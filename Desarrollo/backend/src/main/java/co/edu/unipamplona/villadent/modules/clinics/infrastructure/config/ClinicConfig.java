@@ -110,8 +110,8 @@ public class ClinicConfig {
 
     @Bean
     public ProvisionClinicUseCase provisionClinicUseCase(
-            PlatformClinicRepository clinics, PasswordHasher passwordHasher) {
-        return new ProvisionClinicService(clinics, passwordHasher);
+            PlatformClinicRepository clinics, PasswordHasher passwordHasher, Clock clock) {
+        return new ProvisionClinicService(clinics, passwordHasher, clock);
     }
 
     @Bean

@@ -16,6 +16,13 @@ public interface UserRepository {
 
     Optional<User> findById(Long id);
 
+    /**
+     * The account of one clinic, or a platform account when {@code clinicId} is null.
+     * Used by the second step of the login, which knows the clinic from the signed
+     * challenge instead of from the host of the request.
+     */
+    Optional<User> findByClinicAndId(Long clinicId, Long id);
+
     List<User> findAll();
 
     boolean existsActiveByRole(Role role);

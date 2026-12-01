@@ -1,12 +1,21 @@
 package co.edu.unipamplona.villadent.modules.users.infrastructure.web;
 
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ActivateMfaUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.DeactivateMfaUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.EnrollMfaUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase.LoginCommand;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.VerifyEmailUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.VerifyMfaLoginUseCase;
+import co.edu.unipamplona.villadent.shared.security.CurrentUser;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -14,13 +23,37 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final LoginUseCase loginUseCase;
+    private final VerifyEmailUseCase verifyEmailUseCase;
+    private final VerifyMfaLoginUseCase verifyMfaLoginUseCase;
+    private final EnrollMfaUseCase enrollMfaUseCase;
+    private final ActivateMfaUseCase activateMfaUseCase;
+    private final DeactivateMfaUseCase deactivateMfaUseCase;
     private final UserWebMapper mapper;
+    private final CurrentUser currentUser;
 
-    public AuthController(LoginUseCase loginUseCase, UserWebMapper mapper) {
+    public AuthController(
+            LoginUseCase loginUseCase,
+            VerifyEmailUseCase verifyEmailUseCase,
+            VerifyMfaLoginUseCase verifyMfaLoginUseCase,
+            EnrollMfaUseCase enrollMfaUseCase,
+            ActivateMfaUseCase activateMfaUseCase,
+            DeactivateMfaUseCase deactivateMfaUseCase,
+            UserWebMapper mapper,
+            CurrentUser currentUser) {
         this.loginUseCase = loginUseCase;
+        this.verifyEmailUseCase = verifyEmailUseCase;
+        this.verifyMfaLoginUseCase = verifyMfaLoginUseCase;
+        this.enrollMfaUseCase = enrollMfaUseCase;
+        this.activateMfaUseCase = activateMfaUseCase;
+        this.deactivateMfaUseCase = deactivateMfaUseCase;
         this.mapper = mapper;
+        this.currentUser = currentUser;
     }
 
+    /**
+     * First step. With an active second factor (or a mandatory one) it answers the
+     * challenge and no session; otherwise it answers the token of always.
+     */
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         LoginCommand command = mapper.toCommand(request);
@@ -30,5 +63,54 @@ public class AuthController {
                 TenantContext.currentClinicId().orElse(null),
                 TenantContext.loginFallbackClinicId().orElse(null));
         return mapper.toLoginResponse(loginUseCase.login(scoped));
+    }
+
+    /**
+     * Second step: the challenge plus a code of the authenticator app or one of the ten
+     * recovery codes. It is public because the challenge is the only credential of the
+     * call; the challenge itself dies here.
+     */
+    @PostMapping("/login/mfa")
+    public LoginResponse loginWithMfa(@Valid @RequestBody MfaLoginRequest request) {
+        return mapper.toLoginResponse(
+                verifyMfaLoginUseCase.verify(request.challenge(), request.code()));
+    }
+
+    /**
+     * Configures the own factor for the signed-in account, any role of the staff. It
+     * does not activate it: the next call proves that the secret reached the app. The
+     * ten recovery codes are in this answer and nowhere else.
+     */
+    @PostMapping("/mfa/enroll")
+    public EnrollMfaResponse enrollMfa() {
+        return mapper.toEnrollMfaResponse(
+                enrollMfaUseCase.enroll(currentUser.clinicId(), (long) currentUser.userId()));
+    }
+
+    /** Activates the factor only with a valid code of the app: {@code 400} otherwise. */
+    @PostMapping("/mfa/activate")
+    public MfaStatusResponse activateMfa(@Valid @RequestBody MfaCodeRequest request) {
+        activateMfaUseCase.activate(currentUser.clinicId(), (long) currentUser.userId(), request.code());
+        return MfaStatusResponse.activated();
+    }
+
+    /**
+     * Removes the own factor. It asks for a code — of the app or a recovery code — so a
+     * borrowed session alone cannot strip the factor of its owner.
+     */
+    @DeleteMapping("/mfa")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deactivateMfa(@Valid @RequestBody MfaCodeRequest request) {
+        deactivateMfaUseCase.deactivate(
+                currentUser.clinicId(), (long) currentUser.userId(), request.code());
+    }
+
+    /**
+     * Public: the confirmation link of a new account arrives by mail, so the person that
+     * opens it has no session yet. The token is the only credential of this call.
+     */
+    @PostMapping("/verify-email")
+    public VerifyEmailResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        return mapper.toVerifyEmailResponse(verifyEmailUseCase.verify(request.token()));
     }
 }

@@ -1,11 +1,34 @@
 package co.edu.unipamplona.villadent.modules.users.domain.model;
 
 import co.edu.unipamplona.villadent.modules.users.domain.error.InvalidUserDataException;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Staff account. Never stores a raw password: only its BCrypt hash. */
+/**
+ * Staff account. Never stores a raw password: only its BCrypt hash.
+ *
+ * <p>It carries the state of its email address: {@code emailVerifiedAt == null} means the
+ * account was created while its clinic could deliver the confirmation link and its owner
+ * has not opened it yet, so the account cannot sign in.
+ *
+ * <p>It also carries the state of its second factor: the shared secret, encrypted with
+ * the credential key (never in clear text), the moment it became active and the last
+ * TOTP step accepted for it. The factor is only active when the secret and the
+ * activation moment are both present. Those three values are written by their own
+ * adapter, not by {@code UserRepository#save}, so a use case that saves the identity of
+ * an account can never roll them back by accident; here they are read-only state.
+ */
 public final class User {
+
+    /**
+     * Accounts verified by design (the bootstrap admin, the first auxiliary of a clinic
+     * and the fixtures of rows that predate V22) have no real confirmation moment: the
+     * migration stores {@code now()} for every row that exists, and the epoch is used for
+     * the ones the application itself marks as already verified without knowing when. The
+     * column only needs to be non-null to mean "verified".
+     */
+    private static final Instant UNKNOWN_VERIFICATION_MOMENT = Instant.EPOCH;
 
     private final Long id;
     private final String name;
@@ -14,9 +37,13 @@ public final class User {
     private final Role role;
     private final boolean active;
     private final Long clinicId;
+    private final Instant emailVerifiedAt;
+    private final byte[] mfaSecretCiphertext;
+    private final Instant mfaActivatedAt;
+    private final Long mfaLastStep;
 
     public User(Long id, String name, String email, String passwordHash, Role role, boolean active) {
-        this(id, name, email, passwordHash, role, active, null);
+        this(id, name, email, passwordHash, role, active, null, UNKNOWN_VERIFICATION_MOMENT, null, null, null);
     }
 
     public User(
@@ -27,6 +54,33 @@ public final class User {
             Role role,
             boolean active,
             Long clinicId) {
+        this(id, name, email, passwordHash, role, active, clinicId, UNKNOWN_VERIFICATION_MOMENT, null, null, null);
+    }
+
+    public User(
+            Long id,
+            String name,
+            String email,
+            String passwordHash,
+            Role role,
+            boolean active,
+            Long clinicId,
+            Instant emailVerifiedAt) {
+        this(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt, null, null, null);
+    }
+
+    public User(
+            Long id,
+            String name,
+            String email,
+            String passwordHash,
+            Role role,
+            boolean active,
+            Long clinicId,
+            Instant emailVerifiedAt,
+            byte[] mfaSecretCiphertext,
+            Instant mfaActivatedAt,
+            Long mfaLastStep) {
         this.id = id;
         this.name = requireName(name);
         this.email = normalizeEmail(email);
@@ -34,22 +88,57 @@ public final class User {
         this.role = Objects.requireNonNull(role, "role is required");
         this.active = active;
         this.clinicId = clinicId;
+        this.emailVerifiedAt = emailVerifiedAt;
+        this.mfaSecretCiphertext = mfaSecretCiphertext;
+        this.mfaActivatedAt = mfaActivatedAt;
+        this.mfaLastStep = mfaLastStep;
     }
 
+    /** An account born verified: the clinic has no mailbox that could prove the address. */
     public static User create(String name, String email, String passwordHash, Role role) {
-        return new User(null, name, email, passwordHash, role, true, null);
+        return new User(null, name, email, passwordHash, role, true, null, UNKNOWN_VERIFICATION_MOMENT);
     }
 
     public static User create(String name, String email, String passwordHash, Role role, Long clinicId) {
-        return new User(null, name, email, passwordHash, role, true, clinicId);
+        return new User(null, name, email, passwordHash, role, true, clinicId, UNKNOWN_VERIFICATION_MOMENT);
+    }
+
+    /**
+     * An account verified by design, with the moment stated by the caller. The bootstrap
+     * and the provisioning of a clinic use it so the exemption is visible here and not as
+     * a condition scattered over the use cases.
+     */
+    public static User createVerified(
+            String name,
+            String email,
+            String passwordHash,
+            Role role,
+            Long clinicId,
+            Instant verifiedAt) {
+        return new User(null, name, email, passwordHash, role, true, clinicId,
+                Objects.requireNonNull(verifiedAt, "verifiedAt is required"));
+    }
+
+    /** An account that must confirm its address before signing in. */
+    public static User createPending(
+            String name, String email, String passwordHash, Role role, Long clinicId) {
+        return new User(null, name, email, passwordHash, role, true, clinicId, null);
     }
 
     public User changeActive(boolean active) {
-        return new User(id, name, email, passwordHash, role, active, clinicId);
+        return new User(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt,
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep);
     }
 
     public User changeIdentity(String name, String email) {
-        return new User(id, name, email, passwordHash, role, active, clinicId);
+        return new User(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt,
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep);
+    }
+
+    public User markEmailVerified(Instant verifiedAt) {
+        return new User(id, name, email, passwordHash, role, active, clinicId,
+                Objects.requireNonNull(verifiedAt, "verifiedAt is required"),
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep);
     }
 
     public static String normalizeEmail(String email) {
@@ -99,5 +188,38 @@ public final class User {
 
     public Long clinicId() {
         return clinicId;
+    }
+
+    /** The moment the address was proven, or null while the account is still pending. */
+    public Instant emailVerifiedAt() {
+        return emailVerifiedAt;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
+    }
+
+    /** The TOTP secret encrypted with the credential key; null when there is no factor. */
+    public byte[] mfaSecretCiphertext() {
+        return mfaSecretCiphertext;
+    }
+
+    /** The moment the second factor started being required, or null while it is only configured. */
+    public Instant mfaActivatedAt() {
+        return mfaActivatedAt;
+    }
+
+    /** The last RFC 6238 step accepted for this account; null before its first code. */
+    public Long mfaLastStep() {
+        return mfaLastStep;
+    }
+
+    public boolean hasMfaSecret() {
+        return mfaSecretCiphertext != null && mfaSecretCiphertext.length > 0;
+    }
+
+    /** Configured <em>and</em> proven once: from now on the login always asks for a code. */
+    public boolean isMfaActive() {
+        return hasMfaSecret() && mfaActivatedAt != null;
     }
 }

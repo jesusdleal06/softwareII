@@ -170,11 +170,18 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
             }
         }
 
+        // correo_verificado_en is written explicitly: the first auxiliary of a clinic is
+        // exempt from the email verification rule (T4), and the moment comes from the
+        // factory that created it, not from the column default.
         jdbc.update("""
-                insert into usuarios (nombre, correo, password_hash, id_rol, activo, id_clinica)
-                values (?, ?, ?, (select id_rol from roles where nombre_rol = 'AUXILIAR'), true, ?)
+                insert into usuarios (nombre, correo, password_hash, id_rol, activo, id_clinica,
+                                      correo_verificado_en)
+                values (?, ?, ?, (select id_rol from roles where nombre_rol = 'AUXILIAR'), true, ?, ?)
                 """, clinic.firstAssistant().name(), clinic.firstAssistant().email(),
-                clinic.firstAssistant().passwordHash(), clinicId);
+                clinic.firstAssistant().passwordHash(), clinicId,
+                clinic.firstAssistant().emailVerifiedAt() == null
+                        ? null
+                        : java.sql.Timestamp.from(clinic.firstAssistant().emailVerifiedAt()));
 
         return new Clinic(clinicId,
                 new co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicSlug(clinic.slug()),
