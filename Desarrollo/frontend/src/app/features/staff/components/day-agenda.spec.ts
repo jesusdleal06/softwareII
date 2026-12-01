@@ -170,7 +170,16 @@ describe('DayAgenda', () => {
     // Two hours of break spend one row of 40px, not the 288px they take on the axis.
     expect(row.style.height).toBe('40px');
     expect(text(row)).toContain('Descanso');
-    expect(text(row)).toContain('12:00 PM a 2:00 PM');
+    // The range sits in the hour axis, right-aligned like the other hour labels, and
+    // without the meridiem the axis already names around it.
+    const range = Array.from(row.querySelectorAll('span')).find((s) => text(s) === '12:00-2:00');
+    expect(range).not.toBeUndefined();
+    expect(range?.style.width).toBe('5rem');
+    expect(range?.className).toContain('justify-end');
+    // The word is centred on the whole table, not on one column.
+    const word = Array.from(row.querySelectorAll('span')).find((s) => text(s) === 'Descanso');
+    expect(word?.className).toContain('justify-center');
+    expect(word?.className).toContain('inset-0');
     // One row for the whole agenda, never one badge per dentist.
     expect(el.querySelectorAll('[data-testid="descanso"]')).toHaveLength(1);
     for (const column of Array.from(columns())) {

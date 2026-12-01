@@ -66,6 +66,16 @@ function positionFor(minutes: number, axisStart: number, lunch: LunchSpan | null
   return (minutes - axisStart) * PX_PER_MINUTE + MARGIN - breakShrink(minutes, lunch);
 }
 
+/**
+ * Clock without the meridiem, for a range that lives in the hour axis: the axis already
+ * names AM and PM on the hours around it, and `12:00 PM a 2:00 PM` does not fit the
+ * column the other hour labels use.
+ */
+function clockOf(minutes: number): string {
+  const hours = Math.floor(minutes / 60) % 24;
+  return `${hours % 12 === 0 ? 12 : hours % 12}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
 interface Block {
   appointment: Appointment;
   label: string;
@@ -256,14 +266,22 @@ interface Block {
                clinic closes, and this row states them instead of two hours of empty grid. -->
           <div
             data-testid="descanso"
-            class="absolute inset-x-0 z-10 flex items-center gap-2 border-y border-border bg-muted"
+            class="absolute inset-x-0 z-10 border-y border-border bg-muted"
             [style.top.px]="band.top"
             [style.height.px]="band.height"
-            [style.padding-left.rem]="axisRem + 0.75"
             aria-hidden="true"
           >
-            <span class="text-xs font-semibold text-foreground">Descanso</span>
-            <span class="text-xs tabular-nums text-muted-foreground">{{ band.range }}</span>
+            <!-- The range lives in the hour axis, right-aligned like every other hour. -->
+            <span
+              class="absolute inset-y-0 left-0 flex items-center justify-end pr-2 text-xs font-medium tabular-nums whitespace-nowrap text-muted-foreground"
+              [style.width.rem]="axisRem"
+            >
+              {{ band.range }}
+            </span>
+            <!-- The word is centred on the whole table, not on the lanes. -->
+            <span class="absolute inset-0 flex items-center justify-center text-xs font-semibold text-foreground">
+              Descanso
+            </span>
           </div>
         }
         </div>
@@ -333,7 +351,7 @@ export class DayAgenda {
       end: afternoon.start,
       top: positionFor(morning.end, this.axisStart(), null),
       height: BREAK_ROW_HEIGHT,
-      range: `${formatTimeFromMinutes(morning.end)} a ${formatTimeFromMinutes(afternoon.start)}`,
+      range: `${clockOf(morning.end)}-${clockOf(afternoon.start)}`,
     };
   });
 
