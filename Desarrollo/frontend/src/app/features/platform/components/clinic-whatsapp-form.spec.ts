@@ -36,6 +36,7 @@ describe('ClinicWhatsAppForm', () => {
     'whatsapp-negocio': '573001112233',
     'whatsapp-token': 'EAAB-secreto',
     'whatsapp-plantilla': 'recordatorio_cita',
+    'whatsapp-plantilla-confirmacion': 'confirmacion_cita',
   };
 
   function emitted(fixture: ComponentFixture<ClinicWhatsAppForm>): ClinicWhatsAppPayload[] {
@@ -65,6 +66,18 @@ describe('ClinicWhatsAppForm', () => {
     expect(body).toContain('El número de negocio es obligatorio.');
     expect(body).toContain('El token de WhatsApp es obligatorio.');
     expect(body).toContain('La plantilla de recordatorio es obligatoria.');
+    expect(body).toContain('La plantilla de confirmación es obligatoria.');
+  });
+
+  it('rejects a confirmation template longer than 100 characters', async () => {
+    const fixture = await open();
+    const payloads = emitted(fixture);
+    fill(fixture, { ...VALID, 'whatsapp-plantilla-confirmacion': 'c'.repeat(101) });
+    clickButton(el(fixture), 'Guardar credenciales');
+    await settle();
+
+    expect(text(el(fixture))).toContain('La plantilla no puede superar 100 caracteres.');
+    expect(payloads).toEqual([]);
   });
 
   it('emits nothing while a field is rejected', async () => {
@@ -90,6 +103,7 @@ describe('ClinicWhatsAppForm', () => {
         businessNumber: '573001112233',
         token: 'EAAB-secreto',
         reminderTemplate: 'recordatorio_cita',
+        confirmationTemplate: 'confirmacion_cita',
         verificationTemplate: null,
         templateLanguage: 'es',
       },

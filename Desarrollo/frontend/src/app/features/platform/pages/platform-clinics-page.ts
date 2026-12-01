@@ -394,10 +394,13 @@ export class PlatformClinicsPage implements OnInit {
 
   /** What the platform may read back: never the token, only how the account is set up. */
   protected credentialsLine(saved: ClinicWhatsAppDto): string {
+    const confirmation = saved.confirmationTemplate
+      ? `confirmación ${saved.confirmationTemplate}`
+      : 'confirmación sin configurar';
     return (
       `WhatsApp: ${saved.businessNumber} · número ${saved.phoneNumberId} · ` +
-      `plantilla ${saved.reminderTemplate} (${saved.templateLanguage}). ` +
-      'El token no se vuelve a mostrar.'
+      `plantilla de recordatorio ${saved.reminderTemplate} · ${confirmation} ` +
+      `(${saved.templateLanguage}). El token no se vuelve a mostrar.`
     );
   }
 

@@ -283,6 +283,7 @@ describe('ClinicApi', () => {
       businessNumber: '573001112233',
       token: 'EAAB-secreto',
       reminderTemplate: 'recordatorio_cita',
+      confirmationTemplate: 'confirmacion_cita',
       verificationTemplate: 'verificacion_telefono',
       templateLanguage: 'es',
     };
@@ -376,6 +377,7 @@ describe('ClinicApi', () => {
         phoneNumberId: '1234567890',
         businessNumber: '573001112233',
         reminderTemplate: 'recordatorio_cita',
+        confirmationTemplate: 'confirmacion_cita',
         verificationTemplate: 'verificacion_telefono',
         templateLanguage: 'es',
         active: true,

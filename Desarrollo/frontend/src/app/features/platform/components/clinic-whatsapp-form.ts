@@ -14,6 +14,7 @@ export interface ClinicWhatsAppFormValue {
   businessNumber: string;
   token: string;
   reminderTemplate: string;
+  confirmationTemplate: string;
   verificationTemplate: string;
   templateLanguage: string;
 }
@@ -23,6 +24,7 @@ export interface ClinicWhatsAppErrors {
   businessNumber?: string;
   token?: string;
   reminderTemplate?: string;
+  confirmationTemplate?: string;
   verificationTemplate?: string;
   templateLanguage?: string;
 }
@@ -42,6 +44,7 @@ export function emptyClinicWhatsAppForm(): ClinicWhatsAppFormValue {
     businessNumber: '',
     token: '',
     reminderTemplate: '',
+    confirmationTemplate: '',
     verificationTemplate: '',
     templateLanguage: DEFAULT_TEMPLATE_LANGUAGE,
   };
@@ -73,6 +76,13 @@ export function validateClinicWhatsApp(form: ClinicWhatsAppFormValue): ClinicWha
     errors.reminderTemplate = 'La plantilla no puede superar 100 caracteres.';
   }
 
+  const confirmationTemplate = form.confirmationTemplate.trim();
+  if (!confirmationTemplate) {
+    errors.confirmationTemplate = 'La plantilla de confirmación es obligatoria.';
+  } else if (confirmationTemplate.length > MAX_TEMPLATE_LENGTH) {
+    errors.confirmationTemplate = 'La plantilla no puede superar 100 caracteres.';
+  }
+
   if (form.verificationTemplate.trim().length > MAX_TEMPLATE_LENGTH) {
     errors.verificationTemplate = 'La plantilla de verificación no puede superar 100 caracteres.';
   }
@@ -91,6 +101,7 @@ export function toClinicWhatsAppPayload(form: ClinicWhatsAppFormValue): ClinicWh
     // The token is sent exactly as typed and is never stored in the page.
     token: form.token,
     reminderTemplate: form.reminderTemplate.trim(),
+    confirmationTemplate: form.confirmationTemplate.trim(),
     verificationTemplate: form.verificationTemplate.trim() || null,
     templateLanguage: form.templateLanguage.trim() || DEFAULT_TEMPLATE_LANGUAGE,
   };
@@ -166,6 +177,17 @@ export function toClinicWhatsAppPayload(form: ClinicWhatsAppFormValue): ClinicWh
             [value]="value().reminderTemplate"
             [error]="errors().reminderTemplate"
             (valueChange)="set('reminderTemplate', $event)"
+          />
+          <app-text-field
+            fieldId="whatsapp-plantilla-confirmacion"
+            label="Plantilla de confirmación"
+            placeholder="confirmacion_cita"
+            autocomplete="off"
+            [required]="true"
+            [maxLength]="MAX_TEMPLATE_LENGTH"
+            [value]="value().confirmationTemplate"
+            [error]="errors().confirmationTemplate"
+            (valueChange)="set('confirmationTemplate', $event)"
           />
           <app-text-field
             fieldId="whatsapp-plantilla-verificacion"
