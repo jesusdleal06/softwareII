@@ -35,4 +35,10 @@ public class ReplaceClinicLogoService implements ReplaceClinicLogoUseCase {
         clinics.saveLogoUrl(clinicId, logoUrl);
         return logoUrl;
     }
+
+    @Override
+    @Transactional
+    public void clear(Long clinicId) {
+        clinics.saveLogoUrl(clinicId, null);
+    }
 }

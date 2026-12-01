@@ -52,8 +52,8 @@ describe('PublicFooter', () => {
     const images = Array.from(render().querySelectorAll('img'));
     expect(images.map((img) => img.getAttribute('src'))).toEqual([
       'https://res.cloudinary.com/agendapro/villadent.png',
-      // No dark logo uploaded: the same fallback the header uses.
-      'brand/agendapro-logo-dark.svg',
+      // No dark logo uploaded: the dark theme inherits the light one.
+      'https://res.cloudinary.com/agendapro/villadent.png',
     ]);
     // Decorative: the clinic name is printed right below, so it is not read twice.
     expect(images.map((img) => img.getAttribute('alt'))).toEqual(['', '']);
@@ -73,9 +73,12 @@ describe('PublicFooter', () => {
     ]);
   });
 
-  it('#8: paints the neutral mark when the clinic uploaded no logo', () => {
+  it('#8: paints the neutral marks when the clinic uploaded no logo', () => {
     const footer = render({ ...VILLADENT, branding: { ...VILLADENT.branding, logoUrl: null } });
-    expect(footer.querySelector('img')?.getAttribute('src')).toBe('brand/agendapro-logo.svg');
+    expect(Array.from(footer.querySelectorAll('img')).map((img) => img.getAttribute('src'))).toEqual([
+      'brand/agendapro-logo.svg',
+      'brand/agendapro-logo-dark.svg',
+    ]);
   });
 
   // The footer identifies the clinic, and it already prints its name; the product's

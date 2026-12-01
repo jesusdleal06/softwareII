@@ -64,6 +64,15 @@ class ReplaceClinicFaviconServiceTest {
         verify(clinics, never()).saveFaviconUrl(anyLong(), anyString());
     }
 
+    @Test
+    @DisplayName("Clearing the favicon writes a null URL and never touches the storage")
+    void clearWritesNull() {
+        service.clear(CLINIC_ID);
+
+        verify(clinics).saveFaviconUrl(CLINIC_ID, null);
+        verify(storage, never()).store(any(), anyString());
+    }
+
     private static byte[] ico() {
         return new byte[] {0x00, 0x00, 0x01, 0x00};
     }

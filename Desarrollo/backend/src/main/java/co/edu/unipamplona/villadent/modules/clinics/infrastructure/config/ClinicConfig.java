@@ -8,6 +8,7 @@ import co.edu.unipamplona.villadent.modules.clinics.application.GetClinicSetting
 import co.edu.unipamplona.villadent.modules.clinics.application.ListPlatformClinicsService;
 import co.edu.unipamplona.villadent.modules.clinics.application.ProvisionClinicService;
 import co.edu.unipamplona.villadent.modules.clinics.application.ReplaceClinicFaviconService;
+import co.edu.unipamplona.villadent.modules.clinics.application.ReplaceClinicLogoDarkService;
 import co.edu.unipamplona.villadent.modules.clinics.application.ReplaceClinicLogoService;
 import co.edu.unipamplona.villadent.modules.clinics.application.SaveClinicEmailCredentialsService;
 import co.edu.unipamplona.villadent.modules.clinics.application.SaveClinicWhatsAppCredentialsService;
@@ -23,12 +24,14 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetPubl
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ListPlatformClinicsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ProvisionClinicUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ReplaceClinicFaviconUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ReplaceClinicLogoDarkUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.ReplaceClinicLogoUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicEmailCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveClinicWhatsAppCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdateClinicSettingsUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdatePlatformClinicUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicFaviconStorage;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicLogoDarkStorage;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicLogoStorage;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
@@ -38,6 +41,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.SendFirst
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.cloudinary.ClinicFaviconCloudinaryStorage;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.cloudinary.ClinicLogoCloudinaryStorage;
+import co.edu.unipamplona.villadent.modules.clinics.infrastructure.cloudinary.ClinicLogoDarkCloudinaryStorage;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.AesGcmCredentialCipher;
 import co.edu.unipamplona.villadent.modules.clinics.infrastructure.security.UnconfiguredCredentialCipher;
 import co.edu.unipamplona.villadent.shared.cloudinary.CloudinaryClient;
@@ -92,6 +96,17 @@ public class ClinicConfig {
     public ReplaceClinicLogoUseCase replaceClinicLogoUseCase(
             ClinicRepository clinics, ClinicLogoStorage logoStorage) {
         return new ReplaceClinicLogoService(clinics, logoStorage);
+    }
+
+    @Bean
+    public ClinicLogoDarkStorage clinicLogoDarkStorage(CloudinaryClient cloudinary) {
+        return new ClinicLogoDarkCloudinaryStorage(cloudinary);
+    }
+
+    @Bean
+    public ReplaceClinicLogoDarkUseCase replaceClinicLogoDarkUseCase(
+            ClinicRepository clinics, ClinicLogoDarkStorage logoDarkStorage) {
+        return new ReplaceClinicLogoDarkService(clinics, logoDarkStorage);
     }
 
     @Bean

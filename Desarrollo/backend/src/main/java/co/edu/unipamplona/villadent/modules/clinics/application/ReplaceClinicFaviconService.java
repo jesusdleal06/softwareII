@@ -35,4 +35,10 @@ public class ReplaceClinicFaviconService implements ReplaceClinicFaviconUseCase 
         clinics.saveFaviconUrl(clinicId, faviconUrl);
         return faviconUrl;
     }
+
+    @Override
+    @Transactional
+    public void clear(Long clinicId) {
+        clinics.saveFaviconUrl(clinicId, null);
+    }
 }

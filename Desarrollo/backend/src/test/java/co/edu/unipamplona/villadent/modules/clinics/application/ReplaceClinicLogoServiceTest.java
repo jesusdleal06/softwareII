@@ -62,6 +62,15 @@ class ReplaceClinicLogoServiceTest {
         verify(clinics, never()).saveLogoUrl(any(), anyString());
     }
 
+    @Test
+    @DisplayName("Clearing the logo writes a null URL and never touches the storage")
+    void clearWritesNull() {
+        service.clear(CLINIC_ID);
+
+        verify(clinics).saveLogoUrl(CLINIC_ID, null);
+        verify(storage, never()).store(any(), anyString());
+    }
+
     private static byte[] png() {
         return new byte[] {(byte) 0x89, 'P', 'N', 'G'};
     }

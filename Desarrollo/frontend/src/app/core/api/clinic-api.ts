@@ -351,6 +351,57 @@ export class ClinicApi {
   }
 
   /**
+   * Replaces the dark-theme logo as `multipart/form-data` (part `logoDark`) and answers with
+   * the URL it stored. It has its own column, so it travels on its own request. Needs an
+   * AUXILIAR token.
+   */
+  async uploadClinicLogoDark(file: File): Promise<{ logoDarkUrl: string }> {
+    const body = new FormData();
+    body.append('logoDark', file);
+    return this.request(
+      this.http.put<{ logoDarkUrl: string }>('/api/v1/clinic/settings/logo-dark', body, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /**
+   * Replaces the tab icon as `multipart/form-data` (part `favicon`) and answers with the URL
+   * it stored. It has its own column, so it never travels inside the settings payload.
+   * Needs an AUXILIAR token.
+   */
+  async uploadClinicFavicon(file: File): Promise<{ faviconUrl: string }> {
+    const body = new FormData();
+    body.append('favicon', file);
+    return this.request(
+      this.http.put<{ faviconUrl: string }>('/api/v1/clinic/settings/favicon', body, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /** Removes the clinic logo, so the site falls back to the packaged mark. */
+  async removeClinicLogo(): Promise<void> {
+    return this.request(
+      this.http.delete<void>('/api/v1/clinic/settings/logo', { headers: this.auth() }),
+    );
+  }
+
+  /** Removes the dark-theme logo, so the dark theme inherits the light one. */
+  async removeClinicLogoDark(): Promise<void> {
+    return this.request(
+      this.http.delete<void>('/api/v1/clinic/settings/logo-dark', { headers: this.auth() }),
+    );
+  }
+
+  /** Removes the tab icon, so the browser falls back to the packaged one. */
+  async removeClinicFavicon(): Promise<void> {
+    return this.request(
+      this.http.delete<void>('/api/v1/clinic/settings/favicon', { headers: this.auth() }),
+    );
+  }
+
+  /**
    * Platform screens (S8): every clinic with its state and its domain. Needs a
    * PLATAFORMA token, which carries no clinic; the backend answers 403 to any other role.
    */

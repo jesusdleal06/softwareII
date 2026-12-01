@@ -22,12 +22,19 @@ class ClinicFaviconTest {
     }
 
     @Test
+    @DisplayName("JPG and WebP favicons are accepted with their content type")
+    void acceptsJpegAndWebp() {
+        assertThat(ClinicFavicon.of(jpeg(8)).contentType()).isEqualTo("image/jpeg");
+        assertThat(ClinicFavicon.of(webp(16)).contentType()).isEqualTo("image/webp");
+    }
+
+    @Test
     @DisplayName("A PDF is rejected with INVALID_CLINIC_FAVICON")
     void rejectsPdfBytes() {
         assertThatThrownBy(() -> ClinicFavicon.of(new byte[] {'%', 'P', 'D', 'F'}))
                 .isInstanceOfSatisfying(InvalidClinicFaviconException.class, error -> {
                     assertThat(error.getErrorCode()).isEqualTo("INVALID_CLINIC_FAVICON");
-                    assertThat(error.getDetail()).isEqualTo("La imagen debe ser PNG o ICO.");
+                    assertThat(error.getDetail()).isEqualTo("La imagen debe ser JPG, PNG, WebP o ICO.");
                     assertThat(error.getStatus()).isEqualTo(400);
                 });
     }
@@ -37,10 +44,10 @@ class ClinicFaviconTest {
     void rejectsEmptyBytes() {
         assertThatThrownBy(() -> ClinicFavicon.of(new byte[0]))
                 .isInstanceOfSatisfying(InvalidClinicFaviconException.class,
-                        error -> assertThat(error.getDetail()).isEqualTo("La imagen debe ser PNG o ICO."));
+                        error -> assertThat(error.getDetail()).isEqualTo("La imagen debe ser JPG, PNG, WebP o ICO."));
         assertThatThrownBy(() -> ClinicFavicon.of(null))
                 .isInstanceOfSatisfying(InvalidClinicFaviconException.class,
-                        error -> assertThat(error.getDetail()).isEqualTo("La imagen debe ser PNG o ICO."));
+                        error -> assertThat(error.getDetail()).isEqualTo("La imagen debe ser JPG, PNG, WebP o ICO."));
     }
 
     @Test
@@ -75,6 +82,27 @@ class ClinicFaviconTest {
     private static byte[] ico(int size) {
         byte[] data = new byte[Math.max(size, 4)];
         data[2] = 0x01;
+        return data;
+    }
+
+    private static byte[] jpeg(int size) {
+        byte[] data = new byte[Math.max(size, 3)];
+        data[0] = (byte) 0xff;
+        data[1] = (byte) 0xd8;
+        data[2] = (byte) 0xff;
+        return data;
+    }
+
+    private static byte[] webp(int size) {
+        byte[] data = new byte[Math.max(size, 12)];
+        data[0] = 'R';
+        data[1] = 'I';
+        data[2] = 'F';
+        data[3] = 'F';
+        data[8] = 'W';
+        data[9] = 'E';
+        data[10] = 'B';
+        data[11] = 'P';
         return data;
     }
 }

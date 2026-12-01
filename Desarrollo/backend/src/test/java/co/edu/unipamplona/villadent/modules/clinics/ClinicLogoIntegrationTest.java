@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.clinics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -137,6 +138,18 @@ class ClinicLogoIntegrationTest {
                 .andExpect(jsonPath("$.detail").value("No tienes permisos para realizar esta acción."));
 
         assertThat(configuration()).containsEntry("logo_url", null);
+    }
+
+    @Test
+    @DisplayName("An auxiliary removes the logo and the dark logo survives")
+    void anAuxiliaryRemovesTheLogo() throws Exception {
+        db.update("UPDATE configuracion_clinica SET logo_url = ? WHERE id_clinica = ?",
+                STORED_URL, clinicId);
+
+        mvc.perform(delete(LOGO).with(as("AUXILIAR"))).andExpect(status().isNoContent());
+
+        assertThat(configuration()).containsEntry("logo_url", null)
+                .containsEntry("logo_oscuro_url", PREVIOUS_DARK_LOGO);
     }
 
     private ResultActions upload(byte[] bytes) throws Exception {

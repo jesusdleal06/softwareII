@@ -48,6 +48,32 @@ export class App {
         name: 'description',
         content: clinic?.branding.siteDescription ?? NEUTRAL_DESCRIPTION,
       });
+      this.applyFavicon(clinic?.branding.faviconUrl ?? null);
     });
   }
+
+  /**
+   * Paints the clinic tab icon when it has one. `index.html` ships the neutral icons; the
+   * clinic's own favicon lives in Cloudinary, so it replaces the icon links once the
+   * configuration is loaded. A clinic without a favicon keeps the neutral one.
+   */
+  private applyFavicon(url: string | null): void {
+    if (!url) return;
+    const type = faviconType(url);
+    this.document.head
+      .querySelectorAll<HTMLLinkElement>('link[rel="icon"]')
+      .forEach((link) => {
+        link.href = url;
+        link.type = type;
+      });
+  }
+}
+
+/** Content type of the tab icon from its URL, so the browser does not have to sniff it. */
+function faviconType(url: string): string {
+  const path = url.split('?')[0].toLowerCase();
+  if (path.endsWith('.ico')) return 'image/x-icon';
+  if (path.endsWith('.jpg') || path.endsWith('.jpeg')) return 'image/jpeg';
+  if (path.endsWith('.webp')) return 'image/webp';
+  return 'image/png';
 }

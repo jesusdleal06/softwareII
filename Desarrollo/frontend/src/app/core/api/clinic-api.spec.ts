@@ -70,6 +70,19 @@ describe('ClinicApi', () => {
       '/api/v1/clinic/settings/logo',
       (a) => a.uploadClinicLogo(new File(['x'], 'logo.png', { type: 'image/png' })),
     ],
+    [
+      'PUT',
+      '/api/v1/clinic/settings/logo-dark',
+      (a) => a.uploadClinicLogoDark(new File(['x'], 'logo-dark.png', { type: 'image/png' })),
+    ],
+    [
+      'PUT',
+      '/api/v1/clinic/settings/favicon',
+      (a) => a.uploadClinicFavicon(new File(['x'], 'favicon.ico', { type: 'image/x-icon' })),
+    ],
+    ['DELETE', '/api/v1/clinic/settings/logo', (a) => a.removeClinicLogo()],
+    ['DELETE', '/api/v1/clinic/settings/logo-dark', (a) => a.removeClinicLogoDark()],
+    ['DELETE', '/api/v1/clinic/settings/favicon', (a) => a.removeClinicFavicon()],
   ];
 
   it.each(staffCalls)('sends the staff token on %s %s', async (method, url, call) => {
