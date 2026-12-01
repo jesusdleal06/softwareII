@@ -209,9 +209,9 @@ describe('staff pages', () => {
   });
 
   // RF11: both clinic roles own a profile, and the shared route dispatches to the page of
-  // the role. The assistant never reaches the dentist profile (her own endpoints answer
-  // 403 for it, CP-RF11-08 of the API).
-  it('CP-RF11-08: gives the assistant her own profile at «Mi perfil»', async () => {
+  // the role. The assistant never reaches the dentist profile (the API answers 403 for her
+  // there, CP-RF11-08): the UI wiring has no case of its own in the plan.
+  it('gives the assistant her own profile at «Mi perfil»', async () => {
     const el = await open('/panel/mi-perfil', ASSISTANT_SESSION);
     expect(getByText(el, 'nav a', 'Mi perfil').getAttribute('href')).toBe('/panel/mi-perfil');
     expect(el.querySelector('app-assistant-profile-page')).not.toBeNull();
