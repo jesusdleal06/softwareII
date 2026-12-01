@@ -8,10 +8,11 @@ import { clinicSlugFromHostname } from './clinic-slug';
 import { isPlatformHost } from './platform-host';
 
 /**
- * State of the clinic configuration every screen depends on. `platform` is the host of
- * the platform panel: it has no clinic by design, so there is nothing to load there (S8).
+ * State of the clinic configuration every screen depends on. Two hosts name no clinic and
+ * must not paint another tenant's brand: `platform` is the operator's panel (S8) and
+ * `product` is the SaaS site, the one a bare `localhost` or an address serves.
  */
-export type ClinicStatus = 'loading' | 'ready' | 'notFound' | 'error' | 'platform';
+export type ClinicStatus = 'loading' | 'ready' | 'notFound' | 'error' | 'platform' | 'product';
 
 /** Exact message of the not-found page (S1: «Clínica no encontrada.»). */
 export const CLINIC_NOT_FOUND_MESSAGE = 'Clínica no encontrada.';
@@ -72,6 +73,12 @@ export class ClinicConfigService {
   private readonly platformHost = computed(() =>
     isPlatformHost(this.document.location?.hostname ?? ''),
   );
+  /**
+   * Host of the product's own site: it names no clinic, so asking the API would answer
+   * with the default clinic of the stack and paint its colour and its description on a
+   * page that speaks for the SaaS. See `product-host.guard`.
+   */
+  protected readonly productHost = computed(() => !this.platformHost() && this.slug() === null);
 
   /**
    * Loads the clinic once and shares the result with every caller.
@@ -89,6 +96,12 @@ export class ClinicConfigService {
       // there on purpose, and asking would only turn that answer into a false
       // «Clínica no encontrada.» on the panel and on the login.
       this.state.set('platform');
+      return null;
+    }
+    if (this.productHost()) {
+      // A host that names no clinic is the product's own site: nothing to request, and no
+      // tenant's brand may reach it.
+      this.state.set('product');
       return null;
     }
     try {

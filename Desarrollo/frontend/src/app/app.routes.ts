@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { CLINIC_NOT_FOUND_PATH, clinicAvailabilityGuard } from './core/clinic/clinic-availability.guard';
+import { MARKETING_ROUTES } from './features/marketing/marketing.routes';
 import { PLATFORM_ROUTES } from './features/platform/platform.routes';
 import { PUBLIC_ROUTES } from './features/public/public.routes';
 import { STAFF_ROUTES } from './features/staff/staff.routes';
@@ -11,6 +12,9 @@ export const routes: Routes = [
     path: '',
     canActivateChild: [clinicAvailabilityGuard],
     children: [
+      // The product site goes first: on a host that names no clinic both it and the clinic
+      // landing could match `''`, and the product page is the one that belongs there.
+      ...MARKETING_ROUTES,
       ...PUBLIC_ROUTES,
       ...STAFF_ROUTES,
       // S8: the platform screens are outside the staff shell but inside this one, so a host
