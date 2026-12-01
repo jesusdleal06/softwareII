@@ -18,6 +18,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordH
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
 import co.edu.unipamplona.villadent.shared.email.CapturingJavaMailSenderFactory;
 import co.edu.unipamplona.villadent.support.ClinicOneTenantExtension;
+import co.edu.unipamplona.villadent.support.TenantTestSupport;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.mail.internet.MimeMessage;
 import java.time.Clock;
@@ -243,6 +244,39 @@ class EmailVerificationIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_EMAIL_VERIFICATION_TOKEN"));
 
         assertThat(isVerified(pending.email())).isFalse();
+    }
+
+    @Test
+    @DisplayName("S5: a link of another clinic verifies from a public request with no clinic (the token names its clinic)")
+    void aLinkOfAnotherClinicVerifiesFromAPublicRequestWithNoClinic() throws Exception {
+        String slug = "clinica-b-" + UUID.randomUUID().toString().substring(0, 8);
+        long clinicB = TenantTestSupport.createClinic(db, slug, "Clínica B", true);
+        String email = uniqueEmail("auxiliar-b");
+
+        // A pending auxiliary of clinic B, owned by that clinic, plus its confirmation token.
+        long userId = db.queryForObject("""
+                INSERT INTO usuarios (nombre, correo, password_hash, id_rol, id_clinica, correo_verificado_en)
+                SELECT ?, ?, ?, id_rol, ?, NULL FROM roles WHERE nombre_rol = 'AUXILIAR'
+                RETURNING id_usuario
+                """, Long.class, "Auxiliar B", email, passwordHasher.hash(PASSWORD), clinicB);
+
+        String rawToken = "clinica-b-" + UUID.randomUUID();
+        db.update("""
+                INSERT INTO tokens_verificacion_correo
+                    (id_clinica, id_usuario, hash_token, expira_en, creado_en)
+                VALUES (?, ?, ?, now() + interval '1 hour', now())
+                """, clinicB, userId, secrets.hash(rawToken));
+
+        // The public confirmation carries no clinic and the Host is not clinic B: only the
+        // token row can name the clinic, so the account is found and verified under it.
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"%s\"}".formatted(rawToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.verified").value(true));
+
+        assertThat(isVerified(email)).isTrue();
     }
 
     @Test

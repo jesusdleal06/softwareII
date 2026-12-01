@@ -159,7 +159,8 @@ class EmailVerificationServiceTest {
     @DisplayName("A valid token verifies the account with the moment of the clock")
     void aValidTokenVerifiesTheAccount() {
         String rawToken = "raw-token-de-prueba";
-        when(tokens.consume(secrets.hash(rawToken), NOW)).thenReturn(Optional.of(7L));
+        when(tokens.consume(secrets.hash(rawToken), NOW))
+                .thenReturn(Optional.of(new EmailVerificationToken.Reference(7L, 1L)));
         when(users.findById(7L)).thenReturn(Optional.of(PENDING));
 
         var result = service.verify(rawToken);

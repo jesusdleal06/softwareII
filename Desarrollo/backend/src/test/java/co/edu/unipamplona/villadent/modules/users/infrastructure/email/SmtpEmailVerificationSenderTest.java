@@ -91,6 +91,22 @@ class SmtpEmailVerificationSenderTest {
     }
 
     @Test
+    @DisplayName("The mail carries a «Confirmar mi correo» button and the link written out as a fallback")
+    void carriesAButtonAndAFallbackLink() throws Exception {
+        sender(CLINIC_CREDENTIALS, PLATFORM).sendVerificationLink(pendingAssistant(), "token-html");
+
+        MimeMessage message = transport.latestTo("auxiliar@nueva.test").orElseThrow();
+        String host = "http://localhost:4200/verificar-correo?token=token-html";
+        assertThat(CapturingJavaMailSenderFactory.html(message))
+                .as("the button and the plain fallback link, so a broken button still works")
+                .contains("Confirmar mi correo")
+                .contains("Si el botón no funciona")
+                .contains(host);
+        // The plain alternative must keep the raw link for clients that render no HTML.
+        assertThat(CapturingJavaMailSenderFactory.body(message)).contains(host);
+    }
+
+    @Test
     @DisplayName("With neither mailbox the send fails with the email exception and sends nothing")
     void failsWithoutAnyMailbox() {
         SmtpEmailVerificationSender sender = sender(null, NO_PLATFORM);

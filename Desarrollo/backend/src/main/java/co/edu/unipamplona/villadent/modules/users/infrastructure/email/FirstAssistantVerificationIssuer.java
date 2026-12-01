@@ -45,15 +45,23 @@ public class FirstAssistantVerificationIssuer implements SendFirstAssistantVerif
      * Reissues the link from the platform panel. It is the only way back for a clinic whose
      * assistant lost, never received or let expire its invitation: the staff resend needs a
      * signed-in assistant, and the only assistant of a new clinic is this pending account.
+     *
+     * <p>The platform panel calls it with the clinic it created, never with an account id: the
+     * pending auxiliary is resolved here, so a creation answered with
+     * {@code invitationDelivered: false} can be recovered with the {@code id} of the clinic
+     * alone. A clinic without any auxiliary answers {@code 404}; a clinic whose auxiliary
+     * already confirmed its address answers {@code 409}.
      */
     @Override
-    public void resendToAssistant(Long clinicId, Long userId) {
+    public void resendToPendingAssistant(Long clinicId) {
         TenantContext.callWith(clinicId, () -> {
-            User assistant = users.findByClinicAndId(clinicId, userId)
-                    .orElseThrow(() -> new NotFoundException("No se encontró el auxiliar en esta clínica."));
-            if (assistant.isEmailVerified()) {
-                throw new EmailAlreadyVerifiedException();
-            }
+            User assistant = users.findPendingAssistant(clinicId)
+                    .orElseThrow(() -> {
+                        if (users.existsAssistant(clinicId)) {
+                            throw new EmailAlreadyVerifiedException();
+                        }
+                        throw new NotFoundException("La clínica todavía no tiene un auxiliar.");
+                    });
             verificationLink.sendTo(assistant);
             return null;
         });

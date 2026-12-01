@@ -140,6 +140,7 @@ class PlatformMailboxProvisionIntegrationTest {
         MvcResult created = createClinic(slug, email)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.slug").value(slug))
+                .andExpect(jsonPath("$.invitationDelivered").value(true))
                 .andReturn();
         long clinicId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.id")).longValue();
 
@@ -198,7 +199,6 @@ class PlatformMailboxProvisionIntegrationTest {
 
         MvcResult created = createClinic(slug, email).andExpect(status().isCreated()).andReturn();
         long clinicId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.id")).longValue();
-        Long userId = db.queryForObject("SELECT id_usuario FROM usuarios WHERE correo = ?", Long.class, email);
 
         // La invitación original se perdió: su enlace caducó antes de abrirse.
         db.update("UPDATE tokens_verificacion_correo SET expira_en = now() - interval '1 hour' "
@@ -211,8 +211,8 @@ class PlatformMailboxProvisionIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         // La única salida es el panel de plataforma: sin él, la clínica no tendría a nadie dentro.
-        mockMvc.perform(post("/api/v1/platform/clinics/%d/assistants/%d/verification"
-                        .formatted(clinicId, userId))
+        // El reenvío resuelve solo al auxiliar pendiente, así que basta el id de la clínica.
+        mockMvc.perform(post("/api/v1/platform/clinics/%d/assistant/verification".formatted(clinicId))
                         .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(platformToken)))
                 .andExpect(status().isNoContent());
 
@@ -229,9 +229,74 @@ class PlatformMailboxProvisionIntegrationTest {
                 .andExpect(jsonPath("$.token").isNotEmpty());
 
         // Reemitir para una cuenta ya confirmada no tiene sentido y se rechaza.
-        mockMvc.perform(post("/api/v1/platform/clinics/%d/assistants/%d/verification"
-                        .formatted(clinicId, userId))
+        mockMvc.perform(post("/api/v1/platform/clinics/%d/assistant/verification".formatted(clinicId))
                         .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(platformToken)))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMAIL_ALREADY_VERIFIED"));
+    }
+
+    @Test
+    @DisplayName("R3/R4: un envío rechazado no pierde la clínica y el reenvío la recupera con solo su id")
+    void anUndeliveredInvitationLeavesTheClinicCreatedAndTheResendRecoversIt() throws Exception {
+        String slug = "sin-entrega-" + UUID.randomUUID().toString().substring(0, 8);
+        String email = "auxiliar-" + UUID.randomUUID() + "@nueva.test";
+
+        // El buzón de la plataforma rechaza la invitación del alta.
+        transport.refuseSends(true);
+        MvcResult created;
+        try {
+            created = createClinic(slug, email)
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.slug").value(slug))
+                    .andExpect(jsonPath("$.invitationDelivered").value(false))
+                    .andReturn();
+        } finally {
+            transport.refuseSends(false);
+        }
+        long clinicId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.id")).longValue();
+
+        // La clínica y su auxiliar existen: la entrega no revierte el alta.
+        Map<String, Object> assistant = storedAssistant(email);
+        assertThat(((Number) assistant.get("id_clinica")).longValue()).isEqualTo(clinicId);
+        assertThat(assistant.get("correo_verificado_en"))
+                .as("la cuenta sigue pendiente hasta que salga un enlace")
+                .isNull();
+        assertThat(transport.count()).as("el transporte rechazó todo, nada salió").isZero();
+
+        // Reintentar el alta no es el camino (el slug ya está tomado); el reenvío usa el id.
+        createClinic(slug, email)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CLINIC_SLUG_TAKEN"));
+
+        mockMvc.perform(post("/api/v1/platform/clinics/%d/assistant/verification".formatted(clinicId))
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(platformToken)))
+                .andExpect(status().isNoContent());
+
+        assertThat(transport.count()).as("ahora sí sale un enlace").isEqualTo(1);
+        String fresh = transport.latestTokenTo(email).orElseThrow();
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .header("X-Clinic-Slug", slug)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"%s\"}".formatted(fresh)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verified").value(true));
+
+        loginAttempt(slug, email).andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("R4: el reenvío responde 404 cuando la clínica todavía no tiene auxiliar")
+    void theResendAnswers404WhenTheClinicHasNoAssistant() throws Exception {
+        long clinicId = TenantTestSupport.createClinic(db,
+                "sin-auxiliar-" + UUID.randomUUID().toString().substring(0, 8),
+                "Clínica sin auxiliar", true);
+
+        mockMvc.perform(post("/api/v1/platform/clinics/%d/assistant/verification".formatted(clinicId))
+                        .header(HttpHeaders.AUTHORIZATION, TenantTestSupport.bearer(platformToken)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+
+        assertThat(transport.count()).as("sin auxiliar no hay a quién escribirle").isZero();
     }
 }

@@ -18,11 +18,18 @@ public interface SendFirstAssistantVerificationUseCase {
     void sendToFirstAssistant(Long clinicId, String email);
 
     /**
-     * Issues a new link for an assistant that has not confirmed its address yet, so a lost,
-     * expired or never delivered invitation can be recovered without recreating the clinic.
+     * Reissues the link of the clinic's pending auxiliary, so a lost, expired, never
+     * delivered or failed invitation can be recovered without recreating the clinic.
      *
-     * @param clinicId the clinic the account belongs to.
-     * @param userId the assistant to reissue the link for; it must still be pending.
+     * <p>The account is resolved from the clinic itself, because the platform panel only has
+     * the {@code id} the creation answered with — including the answer that reported the
+     * invitation as undelivered. That id is the whole credential the recovery path needs.
+     *
+     * @param clinicId the clinic whose pending auxiliary must receive a new link.
+     * @throws co.edu.unipamplona.villadent.shared.error.NotFoundException
+     *         when the clinic has no auxiliary account at all.
+     * @throws co.edu.unipamplona.villadent.modules.users.domain.error.EmailAlreadyVerifiedException
+     *         when the account it does have already confirmed its address.
      */
-    void resendToAssistant(Long clinicId, Long userId);
+    void resendToPendingAssistant(Long clinicId);
 }

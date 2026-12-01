@@ -249,6 +249,12 @@ export interface PlatformClinicDto {
   active: boolean;
   /** Null until the platform registers the domain of the clinic. */
   customDomain: string | null;
+  /**
+   * Only meaningful on the creation answer: `false` when the clinic and its pending first
+   * auxiliary were created but their confirmation link could not be issued or delivered,
+   * so the panel must resend it. Always `true` on the list and every other route.
+   */
+  invitationDelivered: boolean;
 }
 
 /**

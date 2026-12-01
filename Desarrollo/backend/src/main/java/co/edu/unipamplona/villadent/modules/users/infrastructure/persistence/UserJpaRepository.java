@@ -13,6 +13,16 @@ public interface UserJpaRepository extends JpaRepository<UserJpaEntity, Long> {
 
     Optional<UserJpaEntity> findByIdAndClinicId(Long id, Long clinicId);
 
+    /**
+     * The auxiliary of a clinic that still has to confirm its address. The platform panel's
+     * resend resolves the account from the clinic, oldest account first, so it never needs an
+     * account id from the caller.
+     */
+    Optional<UserJpaEntity> findFirstByClinicIdAndRoleIdAndEmailVerifiedAtIsNullOrderByIdAsc(
+            Long clinicId, Long roleId);
+
+    boolean existsByClinicIdAndRoleId(Long clinicId, Long roleId);
+
     List<UserJpaEntity> findAllByClinicId(Long clinicId);
 
     boolean existsByRoleIdAndActiveTrue(Long roleId);

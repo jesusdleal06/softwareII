@@ -1,8 +1,10 @@
 package co.edu.unipamplona.villadent.shared.email;
 
 import jakarta.mail.Address;
+import jakarta.mail.BodyPart;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
+import jakarta.mail.Multipart;
 import jakarta.mail.internet.MimeMessage;
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +35,13 @@ public class CapturingJavaMailSenderFactory implements JavaMailSenderFactory {
             public void send(MimeMessage mimeMessage) {
                 if (refusing.get()) {
                     throw new MailSendException("the transport refused the message");
+                }
+                // As the real transport does: materialize the headers so a multipart body
+                // reports its text/plain and text/html parts.
+                try {
+                    mimeMessage.saveChanges();
+                } catch (MessagingException exception) {
+                    throw new MailSendException("the message cannot be saved", exception);
                 }
                 sent.add(mimeMessage);
             }
@@ -78,9 +87,31 @@ public class CapturingJavaMailSenderFactory implements JavaMailSenderFactory {
         return matcher.group(1);
     }
 
+    /** The text/plain body: the plain alternative of a multipart message, or its only body. */
     public static String body(MimeMessage message) {
+        return part(message, "text/plain", true);
+    }
+
+    /** The text/html body; empty when the message carries no HTML alternative. */
+    public static String html(MimeMessage message) {
+        return part(message, "text/html", false);
+    }
+
+    private static String part(MimeMessage message, String mimeType, boolean fallbackToFirst) {
         try {
-            return String.valueOf(message.getContent());
+            Object content = message.getContent();
+            if (content instanceof Multipart multipart) {
+                for (int i = 0; i < multipart.getCount(); i++) {
+                    BodyPart part = multipart.getBodyPart(i);
+                    if (part.isMimeType(mimeType)) {
+                        return String.valueOf(part.getContent());
+                    }
+                }
+                return fallbackToFirst && multipart.getCount() > 0
+                        ? String.valueOf(multipart.getBodyPart(0).getContent())
+                        : "";
+            }
+            return String.valueOf(content);
         } catch (MessagingException | java.io.IOException exception) {
             throw new AssertionError("the message has no readable body", exception);
         }

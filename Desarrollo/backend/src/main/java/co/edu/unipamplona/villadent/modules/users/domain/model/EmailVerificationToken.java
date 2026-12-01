@@ -62,6 +62,18 @@ public final class EmailVerificationToken {
         return usedAt != null;
     }
 
+    /**
+     * The account a consumed confirmation link proves, together with the clinic that owns
+     * it. The clinic is read back from the token row so the public verify request — which
+     * arrives with no clinic in the context — can resolve the account under its own tenant.
+     */
+    public record Reference(Long userId, Long clinicId) {
+        public Reference {
+            Objects.requireNonNull(userId, "userId is required");
+            Objects.requireNonNull(clinicId, "clinicId is required");
+        }
+    }
+
     private static String requireHash(String tokenHash) {
         if (tokenHash == null || tokenHash.isBlank()) {
             throw new IllegalArgumentException("El hash del token de verificación es obligatorio.");

@@ -153,7 +153,21 @@ public interface ClinicWebMapper {
     default PlatformClinicResponse toPlatformResponse(PlatformClinicSummary summary) {
         return new PlatformClinicResponse(
                 summary.id(), summary.slug(), summary.name(), summary.shortName(),
-                summary.timeZone(), summary.countryCode(), summary.active(), summary.customDomain());
+                summary.timeZone(), summary.countryCode(), summary.active(), summary.customDomain(),
+                true);
+    }
+
+    /**
+     * The creation answer: the same clinic, plus whether its invitation actually left. The
+     * panel reads that flag to decide if it must resend the link for the clinic it just got.
+     */
+    default PlatformClinicResponse toPlatformResponse(
+            ProvisionClinicUseCase.ProvisionClinicResult result) {
+        PlatformClinicResponse created = toPlatformResponse(result.clinic());
+        return new PlatformClinicResponse(
+                created.id(), created.slug(), created.name(), created.shortName(),
+                created.timeZone(), created.countryCode(), created.active(), created.customDomain(),
+                result.invitationDelivered());
     }
 
     default ClinicWhatsAppResponse toWhatsAppResponse(

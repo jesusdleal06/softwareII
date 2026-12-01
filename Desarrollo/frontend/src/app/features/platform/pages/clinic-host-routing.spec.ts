@@ -60,6 +60,7 @@ const VILLADENT_ROW: PlatformClinicDto = {
   countryCode: '57',
   active: true,
   customDomain: null,
+  invitationDelivered: true,
 };
 
 const CLINIC_API = { platformClinics: vi.fn(async () => [VILLADENT_ROW]) };

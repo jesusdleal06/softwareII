@@ -23,6 +23,16 @@ public interface UserRepository {
      */
     Optional<User> findByClinicAndId(Long clinicId, Long id);
 
+    /**
+     * The auxiliary of a clinic that has not confirmed its address yet, the account the
+     * platform panel's invitation resend belongs to. Empty when that clinic's auxiliary is
+     * already verified or when it has none.
+     */
+    Optional<User> findPendingAssistant(Long clinicId);
+
+    /** Whether the clinic has an auxiliary account at all, pending or verified. */
+    boolean existsAssistant(Long clinicId);
+
     List<User> findAll();
 
     boolean existsActiveByRole(Role role);

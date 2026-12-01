@@ -22,6 +22,7 @@ const VILLADENT: PlatformClinicDto = {
   countryCode: '57',
   active: true,
   customDomain: null,
+  invitationDelivered: true,
 };
 
 const DEMO: PlatformClinicDto = {
@@ -33,6 +34,7 @@ const DEMO: PlatformClinicDto = {
   countryCode: '57',
   active: false,
   customDomain: 'clinica-demo.com',
+  invitationDelivered: true,
 };
 
 /** Double of `ClinicApi` for the platform endpoints (PlatformClinicController). */
@@ -50,6 +52,7 @@ class FakeClinicApi {
       countryCode: '57',
       active: true,
       customDomain: null,
+      invitationDelivered: true,
     };
     this.clinics = [...this.clinics, created];
     return created;
@@ -91,6 +94,10 @@ class FakeClinicApi {
       active: true,
     }),
   );
+
+  readonly resendAssistantVerification = vi.fn(async (id: number): Promise<void> => {
+    void id;
+  });
 
   private find(id: number): PlatformClinicDto {
     const clinic = this.clinics.find((entry) => entry.id === id);
@@ -208,6 +215,51 @@ describe('PlatformClinicsPage', () => {
 
     expect(api.setClinicActive).toHaveBeenCalledWith(7, true);
     expect(text(row(fixture, 'demo-dos'))).toContain('Activa');
+  });
+
+  it('S5: resends the invitation of a clinic and shows the notice', async () => {
+    const fixture = await open();
+    byId<HTMLButtonElement>(fixture, 'invitacion-accion-7').click();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.resendAssistantVerification).toHaveBeenCalledWith(7);
+    expect(text(el(fixture))).toContain('Reenviamos la invitación al auxiliar de Clínica Demo Dos.');
+  });
+
+  it('S5: shows the backend message when the resend fails', async () => {
+    const fixture = await open();
+    api.resendAssistantVerification.mockRejectedValueOnce(
+      new ApiError(409, 'EMAIL_ALREADY_VERIFIED', 'El correo de este usuario ya está verificado.'),
+    );
+    byId<HTMLButtonElement>(fixture, 'invitacion-accion-1').click();
+    await settle();
+    fixture.detectChanges();
+
+    expect(text(row(fixture, 'villadent'))).toContain(
+      'El correo de este usuario ya está verificado.',
+    );
+  });
+
+  it('S5: tells the owner when the invitation did not leave, so it can resend it', async () => {
+    withHost('https:', 'admin.agendapro.co');
+    const fixture = await open();
+    api.createClinic.mockResolvedValueOnce({
+      id: 9,
+      slug: 'sin-invitacion',
+      name: 'Clínica Sin Invitación',
+      shortName: 'Sin Invitación',
+      timeZone: 'America/Bogota',
+      countryCode: '57',
+      active: true,
+      customDomain: null,
+      invitationDelivered: false,
+    });
+    await createClinic(fixture, 'sin-invitacion', 'Clínica Sin Invitación');
+
+    expect(text(el(fixture))).toContain(
+      'La invitación del auxiliar no salió: reenvíala con «Reenviar invitación».',
+    );
   });
 
   it('saves the custom domain of a clinic', async () => {

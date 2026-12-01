@@ -13,6 +13,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVeri
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationTokenRepository;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,17 +73,22 @@ public class EmailVerificationService
     }
 
     @Override
-    @Transactional
     public VerifiedEmail verify(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             throw new InvalidEmailVerificationTokenException();
         }
         Instant now = clock.instant();
-        Long userId = tokens.consume(secrets.hash(rawToken), now)
+        EmailVerificationToken.Reference reference = tokens.consume(secrets.hash(rawToken), now)
                 .orElseThrow(InvalidEmailVerificationTokenException::new);
-        User user = users.findById(userId).orElseThrow(InvalidEmailVerificationTokenException::new);
-        users.save(user.markEmailVerified(now));
-        return new VerifiedEmail(user.email());
+        // The confirmation link is opened with no clinic in the request. The token names the
+        // clinic of the account, so the account is resolved and marked under that clinic; row
+        // level security would otherwise hide it from a public request scoped elsewhere.
+        return TenantContext.callWith(reference.clinicId(), () -> {
+            User user = users.findById(reference.userId())
+                    .orElseThrow(InvalidEmailVerificationTokenException::new);
+            users.save(user.markEmailVerified(now));
+            return new VerifiedEmail(user.email());
+        });
     }
 
     private void issue(User user, Long requestedBy) {
