@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { THEME_STORAGE_KEY } from '../../../shared/browser/theme';
 import { text } from '../../../shared/testing/dom';
 import { ProductLandingPage } from './product-landing-page';
 
@@ -9,6 +10,11 @@ import { ProductLandingPage } from './product-landing-page';
  * the SaaS, not for one tenant.
  */
 describe('product landing page', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.classList.remove('dark');
+  });
+
   function render(): HTMLElement {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ imports: [ProductLandingPage] });
@@ -54,6 +60,17 @@ describe('product landing page', () => {
     expect(hrefs).toEqual(['#que-es', '#para-quien', '#funciones', '#impacto']);
     const demo = el.querySelector('a[href^="mailto:hola@agendapro.co"]');
     expect(demo?.textContent).toContain('Pedir una demostración');
+  });
+
+  it('offers the light/dark switch on the product surface too', () => {
+    const el = render();
+    const button = el.querySelector('button[aria-pressed]') as HTMLButtonElement | null;
+    expect(button?.getAttribute('aria-label')).toBe('Cambiar a tema oscuro');
+
+    button?.click();
+
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
   });
 
   it('names no clinic: the page belongs to the product', () => {

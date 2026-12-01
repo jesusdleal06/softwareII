@@ -3,7 +3,7 @@ import { LucideMoon, LucideSun } from '@lucide/angular';
 import { currentTheme, Theme, toggleTheme } from '../browser/theme';
 
 /**
- * Light/dark switch (S15). Icon-only to fit both headers, so the accessible name
+ * Light/dark switch (S15). Icon-only to fit every header, so the accessible name
  * carries the action instead of the state, and `aria-pressed` exposes the state.
  * The initial value comes from the painted document, which the `index.html`
  * bootstrap has already set from storage before the first paint.
