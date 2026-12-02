@@ -8,7 +8,10 @@ import {
   ClinicWhatsAppDto,
   ClinicWhatsAppPayload,
   CreateClinicPayload,
+  EmbeddedSignupCompletionPayload,
+  EmbeddedSignupIntentDto,
   PlatformClinicDto,
+  WhatsAppStatusDto,
 } from '../../../core/api/api.types';
 import { clickButton, settle, text, typeInto } from '../../../shared/testing/dom';
 import { PAGE_HOST } from '../platform-host';
@@ -36,6 +39,20 @@ const DEMO: PlatformClinicDto = {
   active: false,
   customDomain: 'clinica-demo.com',
   invitationDelivered: true,
+};
+
+const DISCONNECTED_WHATSAPP: WhatsAppStatusDto = {
+  connected: false,
+  origin: null,
+  state: 'sin_conexion',
+  wabaId: null,
+  phoneNumberId: null,
+  businessNumber: null,
+  reminderTemplate: null,
+  confirmationTemplate: null,
+  verificationTemplate: null,
+  templateLanguage: null,
+  connectedAt: null,
 };
 
 /** Double of `ClinicApi` for the platform endpoints (PlatformClinicController). */
@@ -105,6 +122,39 @@ class FakeClinicApi {
   readonly resendAssistantVerification = vi.fn(async (id: number): Promise<void> => {
     void id;
   });
+
+  readonly platformWhatsAppStatus = vi.fn(async (id: number): Promise<WhatsAppStatusDto> => {
+    void id;
+    return DISCONNECTED_WHATSAPP;
+  });
+  readonly createPlatformWhatsAppSignupIntent = vi.fn(
+    async (id: number): Promise<EmbeddedSignupIntentDto> => ({
+      intentId: `intent-${id}`,
+      state: 'state',
+      appId: 'app',
+      configId: 'config',
+      graphVersion: 'v23.0',
+      expiresAt: '2026-12-02T00:10:00Z',
+    }),
+  );
+  readonly completePlatformWhatsAppSignup = vi.fn(
+    async (id: number, payload: EmbeddedSignupCompletionPayload): Promise<WhatsAppStatusDto> => {
+      void payload;
+      return {
+        ...DISCONNECTED_WHATSAPP,
+        connected: true,
+        origin: 'embedded',
+        state: 'conectado_sin_plantillas',
+        phoneNumberId: `phone-${id}`,
+      };
+    },
+  );
+  readonly savePlatformWhatsAppTemplates = vi.fn(
+    async (id: number): Promise<WhatsAppStatusDto> => {
+      void id;
+      return DISCONNECTED_WHATSAPP;
+    },
+  );
 
   private find(id: number): PlatformClinicDto {
     const clinic = this.clinics.find((entry) => entry.id === id);

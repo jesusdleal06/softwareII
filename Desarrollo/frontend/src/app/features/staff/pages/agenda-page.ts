@@ -2,8 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { LucidePlus } from '@lucide/angular';
 import { STATUS_ORDER, STATUS_STYLES } from '../../../core/data/status-styles';
 import { toDateKey } from '../../../core/domain';
+import { ClinicApi } from '../../../core/api/clinic-api';
+import { WhatsAppStatusDto } from '../../../core/api/api.types';
 import { AppStore } from '../../../core/services/app-store.service';
 import { BigButton } from '../../../shared/ui/big-button';
+import { WhatsAppConnectPanel } from '../../../shared/ui/whatsapp-connect-panel';
 import { cn } from '../../../shared/ui/class-names';
 import { SelectField, SelectOption } from '../../../shared/ui/field';
 import { AppointmentDetail } from '../components/appointment-detail';
@@ -14,7 +17,7 @@ import { NewAppointmentPanel } from '../components/new-appointment-panel';
 /** Full day agenda for the administrative assistant (prototype `AgendaView`, container). */
 @Component({
   selector: 'app-agenda-page',
-  imports: [BigButton, SelectField, DateNav, DayAgenda, AppointmentDetail, NewAppointmentPanel, LucidePlus],
+  imports: [BigButton, SelectField, DateNav, DayAgenda, AppointmentDetail, NewAppointmentPanel, WhatsAppConnectPanel, LucidePlus],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-6' },
   template: `
@@ -27,6 +30,11 @@ import { NewAppointmentPanel } from '../components/new-appointment-panel';
         <svg lucidePlus></svg> Nueva cita manual
       </button>
     </div>
+
+    <!-- B13: the auxiliary connects the clinic's WhatsApp from the first screen it sees. -->
+    @if (whatsAppMissing()) {
+      <app-whatsapp-connect-panel mode="clinic" (statusChange)="onWhatsAppStatus($event)" />
+    }
 
     <!-- One band of card for the day controls; the legend is its divided foot (S5). -->
     <div class="card flex flex-col gap-4">
@@ -83,6 +91,7 @@ import { NewAppointmentPanel } from '../components/new-appointment-panel';
 })
 export class AgendaPage {
   private readonly store = inject(AppStore);
+  private readonly api = inject(ClinicApi);
 
   protected readonly now = this.store.now();
   protected readonly today = toDateKey(this.now);
@@ -101,6 +110,8 @@ export class AgendaPage {
   protected readonly compactView = signal(true);
   protected readonly selectedId = signal<string | null>(null);
   protected readonly newOpen = signal(false);
+  /** True while the clinic has no usable WhatsApp, so the onboarding panel is offered. */
+  protected readonly whatsAppMissing = signal(false);
 
   protected readonly dentists = computed(() => {
     const id = this.dentistId();
@@ -118,6 +129,8 @@ export class AgendaPage {
   private readonly agendaSeq = { value: 0 };
 
   constructor() {
+    void this.checkWhatsApp();
+
     effect(() => {
       const date = this.date();
       const dentistId = this.dentistId();
@@ -127,6 +140,27 @@ export class AgendaPage {
         .then(() => (seq === this.agendaSeq.value ? this.store.loadAgenda(date, dentistId || undefined) : undefined))
         .catch(() => undefined);
     });
+  }
+
+  private async checkWhatsApp(): Promise<void> {
+    try {
+      this.whatsAppMissing.set(this.needsConnection(await this.api.clinicWhatsAppStatus()));
+    } catch {
+      // The status is an optional aid: a failure never blocks the agenda.
+    }
+  }
+
+  protected onWhatsAppStatus(status: WhatsAppStatusDto): void {
+    this.whatsAppMissing.set(this.needsConnection(status));
+  }
+
+  private needsConnection(status: WhatsAppStatusDto): boolean {
+    return (
+      status.state === 'sin_conexion' ||
+      status.state === 'desconectado' ||
+      status.state === 'requiere_reconexion' ||
+      status.state === 'restringido'
+    );
   }
 
   protected readonly countText = computed(() => {
