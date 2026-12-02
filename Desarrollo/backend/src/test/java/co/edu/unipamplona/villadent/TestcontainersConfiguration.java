@@ -6,6 +6,7 @@ import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -125,7 +126,12 @@ public class TestcontainersConfiguration {
     @Bean
     public ApplicationRunner defaultClinicWhatsAppCredentials(
             @Qualifier("platformJdbcTemplate") JdbcTemplate platform,
-            CredentialCipher cipher) {
+            CredentialCipher cipher,
+            @Value("${app.credentials-key:}") String credentialsKey) {
+        if (credentialsKey.isBlank()) {
+            return args -> {
+            };
+        }
         return args -> platform.update("""
                 INSERT INTO credenciales_whatsapp
                     (id_clinica, phone_number_id, numero_negocio, token_cifrado,

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.VerificationState;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationCodeRepository;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import com.jayway.jsonpath.JsonPath;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.DisplayName;
@@ -61,7 +62,8 @@ class E2eWhatsAppInboundIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", containsString("no-store")));
 
-        assertThat(verificationCodes.findLatestByPhone(phone).orElseThrow().state())
+        assertThat(TenantContext.callWith(TenantContext.DEFAULT_CLINIC_ID,
+                        () -> verificationCodes.findLatestByPhone(phone).orElseThrow().state()))
                 .isEqualTo(VerificationState.VERIFIED);
 
         mockMvc.perform(post(CODE_REQUESTS + "/{verificationId}/token", verificationId))

@@ -273,7 +273,7 @@ class TenantProbeIntegrationTest {
         long procA = TenantTestSupport.createProcedure(db, 1L, "Proc A " + UUID.randomUUID(), 30);
         TenantTestSupport.linkProcedure(db, 1L, procA, dentistA);
         String phone = TenantTestSupport.uniquePhone();
-        String vt = TenantTestSupport.verificationToken(mvc, B, phone);
+        String vt = TenantTestSupport.verificationToken(mvc, db, B, phone);
         int s = run("book slug B dentist A", post("/api/v1/public/appointments").header(SLUG, B)
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"patientName":"Paciente Prueba","patientPhone":"%s","dentistId":%d,"procedureId":%d,
@@ -288,7 +288,7 @@ class TenantProbeIntegrationTest {
     @DisplayName("CP-RF14-06 probe: a clinic A verification token cannot book in clinic B")
     void verificationTokenIsClinicScoped() throws Exception {
         String phone = TenantTestSupport.uniquePhone();
-        String vtA = TenantTestSupport.verificationToken(mvc, A, phone);
+        String vtA = TenantTestSupport.verificationToken(mvc, db, A, phone);
         int s = run("book slug B with token of A", post("/api/v1/public/appointments").header(SLUG, B)
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         {"patientName":"Paciente Prueba","patientPhone":"%s","dentistId":%d,"procedureId":%d,
@@ -372,9 +372,9 @@ class TenantProbeIntegrationTest {
                     .content("{\"phone\":\"" + TenantTestSupport.uniquePhone() + "\"}")).getResponse().getStatus();
             assertThat(k).isGreaterThanOrEqualTo(0);
         }
-        assertThat(st[0]).isEqualTo(202);
-        assertThat(st[1]).isEqualTo(202);
-        assertThat(st[2]).isNotEqualTo(202);
+        assertThat(st[0]).isEqualTo(201);
+        assertThat(st[1]).isEqualTo(201);
+        assertThat(st[2]).isNotEqualTo(201);
     }
 
     @Test
@@ -388,7 +388,7 @@ class TenantProbeIntegrationTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"phone\":\"" + TenantTestSupport.uniquePhone() + "\"}")).getResponse().getStatus();
         }
-        assertThat(last).isNotEqualTo(202);
+        assertThat(last).isNotEqualTo(201);
     }
 
     @Test
