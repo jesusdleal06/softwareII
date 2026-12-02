@@ -30,17 +30,31 @@ import { NewAppointmentPanel } from '../components/new-appointment-panel';
 
     <!-- One band of card for the day controls; the legend is its divided foot (S5). -->
     <div class="card flex flex-col gap-4">
-      <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <app-date-nav [date]="date()" [today]="today" (dateChange)="date.set($event)" />
-        <div class="w-full lg:w-72">
-          <app-select-field
-            fieldId="filtro-dentista"
-            label="Odontólogo"
-            placeholder="Todos los odontólogos"
-            [options]="dentistOptions()"
-            [value]="dentistId()"
-            (valueChange)="dentistId.set($event)"
-          />
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-end">
+          <div class="w-full sm:w-72">
+            <app-select-field
+              fieldId="filtro-dentista"
+              label="Odontólogo"
+              placeholder="Todos los odontólogos"
+              [options]="dentistOptions()"
+              [value]="dentistId()"
+              (valueChange)="dentistId.set($event)"
+            />
+          </div>
+          <!-- Compact by default: the hours nobody works are not rendered. -->
+          <button
+            type="button"
+            appBigButton
+            variant="outline"
+            size="md"
+            data-testid="alternar-vista"
+            [attr.aria-pressed]="compactView()"
+            (click)="compactView.set(!compactView())"
+          >
+            {{ compactView() ? 'Ver día completo' : 'Ocultar horas vacías' }}
+          </button>
         </div>
       </div>
 
@@ -59,7 +73,7 @@ import { NewAppointmentPanel } from '../components/new-appointment-panel';
       [dentists]="dentists()"
       [appointments]="dayAppointments()"
       [dateKey]="date()"
-      [now]="now"
+      [compact]="compactView()"
       (selected)="selectedId.set($event.id)"
     />
 
@@ -83,6 +97,8 @@ export class AgendaPage {
 
   protected readonly date = signal(this.today);
   protected readonly dentistId = signal('');
+  /** The agenda opens compact: only the hours somebody works. */
+  protected readonly compactView = signal(true);
   protected readonly selectedId = signal<string | null>(null);
   protected readonly newOpen = signal(false);
 

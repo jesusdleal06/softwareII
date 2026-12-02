@@ -39,7 +39,7 @@ function withShortProcedure<T>(run: () => T): T {
 }
 
 const APPOINTMENTS: Appointment[] = [
-  // 08:30 Limpieza (30 min) → top (30 × 2.4) + 16 + 2 = 90px, height 72 − 4 = 68px.
+  // 08:30 Limpieza (30 min) → top (30 × 2.4) + 2 = 74px, height 72 − 4 = 68px.
   makeAppointment({
     id: 'a1',
     dentistId: 'd1',
@@ -49,7 +49,8 @@ const APPOINTMENTS: Appointment[] = [
     time: '08:30',
     patientName: 'Gloria Mantilla',
   }),
-  // 14:00 Exodoncia (60 min) → top (360 × 2.4) + 18 = 882px, height 144 − 4 = 140px.
+  // 14:00 Exodoncia (60 min): the two hours the clinic closes only keep the 40px divider,
+  // so top (360 × 2.4) − 248 + 2 = 618px, height 144 − 4 = 140px.
   makeAppointment({
     id: 'a2',
     dentistId: 'd1',
@@ -88,18 +89,19 @@ describe('DayAgenda', () => {
   }
 
   function render(
-    now = new Date(2026, 9, 14, 9, 10),
     input: {
       dentists?: readonly Dentist[];
       appointments?: readonly Appointment[];
       dateKey?: string;
+      /** The traditional timeline is what the geometry tests pin, so they opt out. */
+      compact?: boolean;
     } = {},
   ): void {
     fixture = TestBed.createComponent(DayAgenda);
     fixture.componentRef.setInput('dentists', input.dentists ?? DENTISTS);
     fixture.componentRef.setInput('appointments', input.appointments ?? APPOINTMENTS);
     fixture.componentRef.setInput('dateKey', input.dateKey ?? DAY);
-    fixture.componentRef.setInput('now', now);
+    fixture.componentRef.setInput('compact', input.compact ?? false);
     selected = [];
     fixture.componentInstance.selected.subscribe((a) => selected.push(a));
     fixture.detectChanges();
@@ -152,20 +154,38 @@ describe('DayAgenda', () => {
     expect((el.querySelector('.grid') as HTMLElement).style.gridTemplateColumns).toBe(
       '5rem repeat(3, minmax(0, 1fr))',
     );
-    expect((cols[0] as HTMLElement).style.height).toBe('1472px');
+    // 08:00-18:00 with the closed hours reduced to the 40px divider and no outer margin:
+    // 600 min × 2.4 − 248 = 1192px.
+    expect((cols[0] as HTMLElement).style.height).toBe('1192px');
     expect(text(el)).toContain('8:00 AM');
     expect(text(el)).toContain('6:00 PM');
-    expect(text(cols[0])).toContain('Descanso');
+    expect(el.querySelector('[data-testid="descanso"]')).toBeNull();
     expect(frame().style.maxWidth).toBe('');
+  });
+
+  it('starts and ends the timeline on the first and last hour, with no outer bands', () => {
+    render();
+    const rules = Array.from(columns()[0].querySelectorAll<HTMLElement>('.border-border'));
+    // The opening hour sits on the header's edge and the closing one on the bottom edge.
+    expect(rules[0].style.top).toBe('0px');
+    expect(rules[rules.length - 1].style.top).toBe('1192px');
+
+    const labels = Array.from(el.querySelectorAll<HTMLElement>('span.right-2'));
+    // The first and last labels hang from their own line instead of being centred on it,
+    // which is what the margin used to buy.
+    expect(labels[0].style.top).toBe('0px');
+    expect(labels[0].className).not.toContain('-translate-y-1/2');
+    expect(labels[labels.length - 1].className).toContain('-translate-y-full');
+    expect(labels.find((label) => text(label) === '2:00 PM')).not.toBeUndefined();
   });
 
   it('positions and sizes each block by start time and duration', () => {
     render();
     const morning = block('Gloria Mantilla');
-    expect(morning.style.top).toBe('90px');
+    expect(morning.style.top).toBe('74px');
     expect(morning.style.height).toBe('68px');
     const afternoon = block('Rosa Jaimes');
-    expect(afternoon.style.top).toBe('882px');
+    expect(afternoon.style.top).toBe('618px');
     expect(afternoon.style.height).toBe('140px');
     expect(text(afternoon)).toContain('Exodoncia · 2:00 PM-3:00 PM');
     // Blocks of 100px or more also show the phone.
@@ -191,7 +211,7 @@ describe('DayAgenda', () => {
   });
 
   it('shows an empty state when the day has no appointments', () => {
-    render(undefined, { dentists: [DENTISTS[0]], appointments: [] });
+    render({ dentists: [DENTISTS[0]], appointments: [] });
     expect(columns()).toHaveLength(0);
     expect(Array.from(frame().querySelectorAll('p'), text)).toEqual([
       'No hay citas para este día',
@@ -239,7 +259,7 @@ describe('DayAgenda', () => {
   });
 
   it('caps the populated singleton frame at the time axis plus the existing lane cap, borders included', () => {
-    render(undefined, { dentists: [DENTISTS[0]] });
+    render({ dentists: [DENTISTS[0]] });
     expect((el.querySelector('.grid') as HTMLElement).style.gridTemplateColumns).toBe('5rem minmax(0, 30rem)');
     expect(text(frame())).toContain('8:00 AM');
     expect(text(frame())).toContain('6:00 PM');
@@ -259,7 +279,7 @@ describe('DayAgenda', () => {
         time: '09:00',
         patientName: 'Nicolás Ríos',
       });
-      render(undefined, { appointments: [short] });
+      render({ appointments: [short] });
       const compact = block('Nicolás Ríos');
       // The visual block keeps its proportional height: 15 min × 2.4 − 4 = 32px.
       expect(compact.style.height).toBe('32px');
@@ -319,30 +339,130 @@ describe('DayAgenda', () => {
     expect(cols[0].getAttribute('aria-label')).toBe('Agenda de Dra. Laura Villamizar');
   });
 
-  it('draws the current-time line only on today within working hours', () => {
+  it('draws no current-time line on the timeline', () => {
     render();
-    const line = el.querySelector('.bg-destructive.h-0\\.5')?.parentElement as HTMLElement;
-    // 09:10 → (70 × 2.4) + 16 = 184px.
-    expect(line.style.top).toBe('184px');
-    render(new Date(2026, 9, 15, 9, 10));
     expect(el.querySelector('.bg-destructive.h-0\\.5')).toBeNull();
   });
 
-  it('uses the Sunday window for the axis and draws no lunch band', () => {
-    const sunday = makeAppointment({ id: 'su1', dentistId: 'd1', time: '12:30', patientName: 'Ana Beltrán' });
-    render(undefined, { dateKey: SUNDAY, appointments: [sunday] });
+  it('draws a divider where the clinic closes, with 12:00 above it and 2:00 below', () => {
+    render();
+    const divider = el.querySelector('[data-testid="divisor"]') as HTMLElement;
+    // 12:00 is 240 min after the axis start: 240 × 2.4 = 576px, one row of 40px.
+    expect(divider.style.top).toBe('576px');
+    expect(divider.style.height).toBe('40px');
+    // No word on the band: the axis states the hours it covers.
+    expect(text(divider)).toBe('');
+
+    const labels = Array.from(el.querySelectorAll<HTMLElement>('span.right-2'));
+    const noon = labels.find((label) => text(label) === '12:00 PM') as HTMLElement;
+    const afternoon = labels.find((label) => text(label) === '2:00 PM') as HTMLElement;
+    // 12:00 hangs above the band and 2:00 PM below it, so neither is painted over.
+    expect(noon.style.top).toBe('576px');
+    expect(noon.className).toContain('-translate-y-full');
+    expect(afternoon.style.top).toBe('616px');
+    expect(afternoon.className).not.toContain('-translate-y');
+  });
+
+  it('leaves no half-hour rule inside the divider', () => {
+    render();
+    const rules = Array.from(columns()[0].querySelectorAll<HTMLElement>('.border-border\\/60'));
+    const tops = rules.map((rule) => Number.parseInt(rule.style.top, 10));
+    // 12:30 and 13:30 do not exist: those minutes are the band itself.
+    expect(tops).not.toContain(648);
+    expect(tops).not.toContain(792);
+    expect(tops).toContain(504);
+  });
+
+  describe('compact view', () => {
+    /** Hour labels and the break row, in the order they render. */
+    function rows(): string[] {
+      const table = el.querySelector('[data-testid="agenda-compacta"]') as HTMLElement;
+      return Array.from(
+        table.querySelectorAll('[data-testid="hora"], [data-testid="descanso"]'),
+      ).map((node) => (node.hasAttribute('data-testid') && node.getAttribute('data-testid') === 'descanso'
+        ? 'Descanso'
+        : text(node)));
+    }
+
+    it('renders only the hours with an appointment, in order', () => {
+      render({ compact: true });
+      // 08:30 and 14:00 in d1, 10:00 in d3: three active hours, and no break row.
+      expect(rows()).toEqual(['8:00 AM', '10:00 AM', '2:00 PM']);
+    });
+
+    it('keeps one cell per dentist in every row, empty when that dentist has nothing', () => {
+      render({ compact: true });
+      const cells = Array.from(
+        el.querySelectorAll('[role="group"][aria-label^="Citas de "]'),
+      ) as HTMLElement[];
+      // Three dentists × three active hours, empty cells included.
+      expect(cells).toHaveLength(9);
+      const empty = el.querySelector(
+        '[aria-label="Citas de Dra. Laura Villamizar a las 10:00 AM"]',
+      ) as HTMLElement;
+      expect(empty.querySelectorAll('button')).toHaveLength(0);
+      const busy = el.querySelector(
+        '[aria-label="Citas de Dra. Camila Ortiz a las 10:00 AM"]',
+      ) as HTMLElement;
+      expect(busy.querySelectorAll('button')).toHaveLength(1);
+    });
+
+    it('draws each appointment as a card in its hour, without timeline geometry', () => {
+      render({ compact: true });
+      const cards = Array.from(
+        el.querySelectorAll('[data-testid="agenda-compacta"] button[aria-label^="Rosa Jaimes,"]'),
+      ) as HTMLButtonElement[];
+      expect(cards).toHaveLength(1);
+      expect(cards[0].className).not.toContain('absolute');
+      expect(cards[0].style.top).toBe('');
+      expect(text(cards[0])).toContain('Exodoncia · 2:00 PM-3:00 PM');
+    });
+
+    it('opens compact by default, with only the hours somebody works', () => {
+      // No `compact` input: this is the component's own default.
+      fixture = TestBed.createComponent(DayAgenda);
+      fixture.componentRef.setInput('dentists', DENTISTS);
+      fixture.componentRef.setInput('appointments', APPOINTMENTS);
+      fixture.componentRef.setInput('dateKey', DAY);
+      fixture.detectChanges();
+      el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('[data-testid="agenda-compacta"]')).not.toBeNull();
+      expect(columns()).toHaveLength(0);
+    });
+
+    it('renders the traditional timeline when the page turns the compact view off', () => {
+      render({ compact: false });
+      expect(el.querySelector('[data-testid="agenda-compacta"]')).toBeNull();
+      expect(columns()).toHaveLength(3);
+    });
+
+    it('draws no divider in the compact table', () => {
+      render({ compact: true });
+      expect(el.querySelector('[data-testid="divisor"]')).toBeNull();
+      expect(rows()).toEqual(['8:00 AM', '10:00 AM', '2:00 PM']);
+    });
+
+    it('keeps the empty and closed states untouched', () => {
+      render({ compact: true, appointments: [] });
+      expect(el.querySelector('[data-testid="agenda-compacta"]')).toBeNull();
+      expect(text(frame())).toContain('No hay citas para este día');
+    });
+  });
+
+  it('uses the Sunday window for the axis and draws no lunch band', () => {    const sunday = makeAppointment({ id: 'su1', dentistId: 'd1', time: '12:30', patientName: 'Ana Beltrán' });
+    render({ dateKey: SUNDAY, appointments: [sunday] });
     // 08:00-13:00: the afternoon is not part of the day.
     expect(axisLabels()).toEqual(['8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '1:00 PM']);
     expect(text(el)).not.toContain('Descanso');
-    // 300 min × 2.4 + 2 × 16 = 752px.
-    expect((columns()[0] as HTMLElement).style.height).toBe('752px');
-    // 12:30 → (270 × 2.4) + 16 + 2 = 666px; height 30 × 2.4 − 4 = 68px.
-    expect(block('Ana Beltrán').style.top).toBe('666px');
+    // 300 min × 2.4 = 720px, no outer margin.
+    expect((columns()[0] as HTMLElement).style.height).toBe('720px');
+    // 12:30 → (270 × 2.4) + 2 = 650px; height 30 × 2.4 − 4 = 68px.
+    expect(block('Ana Beltrán').style.top).toBe('650px');
     expect(block('Ana Beltrán').style.height).toBe('68px');
   });
 
   it('shows a closed state on Saturday instead of an empty grid', () => {
-    render(undefined, { dateKey: SATURDAY, appointments: [], dentists: [DENTISTS[0]] });
+    render({ dateKey: SATURDAY, appointments: [], dentists: [DENTISTS[0]] });
     expect(columns()).toHaveLength(0);
     expect(text(frame())).toContain('La clínica no abre los sábados');
     expect(text(frame())).not.toContain('No hay citas para este día');
@@ -350,16 +470,16 @@ describe('DayAgenda', () => {
 
   it('keeps already booked Saturday appointments visible on a closed day', () => {
     const legacy = makeAppointment({ id: 'sat1', dentistId: 'd1', time: '10:00', patientName: 'Rosa Jaimes' });
-    render(undefined, { dateKey: SATURDAY, appointments: [legacy] });
+    render({ dateKey: SATURDAY, appointments: [legacy] });
     expect(block('Rosa Jaimes')).not.toBeNull();
-    expect(block('Rosa Jaimes').style.top).toBe('306px');
+    expect(block('Rosa Jaimes').style.top).toBe('290px');
     expect(text(el)).toContain('La clínica no abre los sábados');
   });
 
   // The banner named Saturday whatever day the clinic closes.
   it('names the weekday the clinic is actually closed on', () => {
     withClinic(clinicClosedOn(1)); // Monday closed.
-    render(undefined, { dateKey: MONDAY, appointments: [], dentists: [DENTISTS[0]] });
+    render({ dateKey: MONDAY, appointments: [], dentists: [DENTISTS[0]] });
     expect(text(frame())).toContain('La clínica no abre los lunes');
     expect(text(frame())).not.toContain('sábados');
     expect(text(frame())).not.toContain('No hay citas para este día');
@@ -368,7 +488,7 @@ describe('DayAgenda', () => {
   it('names Sunday on a clinic that closes on Sunday', () => {
     withClinic(clinicClosedOn(7));
     const legacy = makeAppointment({ id: 'su1', dentistId: 'd1', time: '12:30', patientName: 'Ana Beltrán' });
-    render(undefined, { dateKey: SUNDAY, appointments: [legacy] });
+    render({ dateKey: SUNDAY, appointments: [legacy] });
     expect(text(el)).toContain(
       'La clínica no abre los domingos: solo se muestran las citas ya agendadas.',
     );

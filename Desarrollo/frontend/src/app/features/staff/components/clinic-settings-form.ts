@@ -540,7 +540,12 @@ function minutesOf(time: string): number {
                     <p class="text-sm text-muted-foreground">Cerrado.</p>
                   } @else {
                     @for (shift of day.shifts; track $index) {
-                      <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_auto] sm:items-start">
+                      <!-- The two time columns keep a floor wide enough for the browser's
+                           own 07:00 AM / 12:00 PM rendering, which varies with the locale,
+                           and grow past it instead of clipping the meridiem. -->
+                      <div
+                        class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(8.5rem,auto)_minmax(8.5rem,auto)_auto] sm:items-start"
+                      >
                         <app-text-field
                           [fieldId]="shiftFieldId(day.dayOfWeek, $index, 'nombre')"
                           [label]="'Turno ' + ($index + 1)"
