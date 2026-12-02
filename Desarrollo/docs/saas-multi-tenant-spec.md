@@ -72,7 +72,7 @@ Tareas de implementación, divididas para dos desarrolladores:
 |---|---|---|---|
 | AD1 | **Esquema compartido con columna discriminadora `id_clinica`** en cada tabla que pertenece a una clínica. | Un solo historial de Flyway. Permite reportes de plataforma entre clínicas. Es lo más barato para pocas clínicas. | Esquema por clínica (N ejecuciones de Flyway, pool de conexiones más difícil); base de datos por clínica (costo). |
 | AD2 | **Dos capas de aislamiento:** `@TenantId` de Hibernate 7 en las entidades JPA (filtra y asigna la clínica automáticamente) **más** Row Level Security de PostgreSQL con `current_setting('app.clinic_id')`. | `@TenantId` cubre las consultas del ORM. RLS bloquea además las consultas nativas y los errores humanos. | Solo filtro en la aplicación: un `WHERE` olvidado filtra datos entre clínicas. |
-| AD3 | **Resolución de la clínica según el punto de entrada:** <ul><li>Personal: claim `clinicId` del JWT.</li><li>Público: host de la petición (`{slug}.<dominio-plataforma>` o un dominio propio verificado). El frontend lo envía a la API como `X-Clinic-Slug` y el servidor lo valida contra la lista de hosts permitidos.</li><li>Enlace de gestión: la clínica sale de la fila de la cita.</li><li>Webhooks: `metadata.phone_number_id`.</li></ul> | Cada punto de entrada tiene una fuente de verdad que no se puede falsificar. | Prefijo de ruta `/c/{slug}` (URLs peores; choca con la ruta existente `/cita/`). |
+| AD3 | **Resolución de la clínica según el punto de entrada:** <ul><li>Personal: claim `clinicId` del JWT.</li><li>Público: host de la petición (`{slug}.<dominio-plataforma>` o un dominio propio verificado). El frontend envía `X-Clinic-Slug` en subdominios de plataforma y `X-Clinic-Host` en dominios propios; la API solo acepta una coincidencia exacta con un dominio verificado para esta última cabecera.</li><li>Enlace de gestión: la clínica sale de la fila de la cita.</li><li>Webhooks: `metadata.phone_number_id`.</li></ul> | Cada punto de entrada tiene una fuente de verdad que no se puede falsificar. | Prefijo de ruta `/c/{slug}` (URLs peores; choca con la ruta existente `/cita/`). |
 | AD4 | **Un usuario pertenece a una sola clínica** (`usuarios.id_clinica`). El correo es único por clínica. Los administradores de plataforma tienen `id_clinica = NULL` y rol `PLATAFORMA`. | Coincide con los roles actuales. Evita por ahora una tabla de membresías. | Membresías muchos a muchos (se pospone hasta que un odontólogo trabaje en dos clínicas). |
 | AD5 | **La configuración de la clínica vive en el backend** (módulo nuevo `clinics`) y se entrega al frontend como JSON público. Sin CMS. | Ver §1. | CMS headless. |
 | AD6 | **Credenciales de WhatsApp por clínica**, cifradas (AES-GCM, llave en la variable de entorno `APP_CREDENTIALS_KEY`). La plataforma opera como Tech Provider de Meta con Embedded Signup, así cada clínica conecta su propia cuenta de WhatsApp Business (WABA) y su número. Mientras eso no exista, el administrador de plataforma ingresa las credenciales. | Los mensajes deben salir del número de la clínica. Los precios y la calidad de Meta se miden por WABA. | Un solo número compartido de la plataforma (el paciente vería un remitente que no es su clínica). |
@@ -222,8 +222,8 @@ Sigue `backend/docs/development-prompt.md`: dominio puro, casos de uso conectado
 
 - `TenantContext`: guarda el `ClinicId` de la petición (ScopedValue o ThreadLocal, limpiado en `finally`).
 - `TenantResolutionFilter`, que corre después de la autenticación JWT:
-  - Petición autenticada: `clinicId` sale del JWT. Si llega `X-Clinic-Slug` y no coincide, responde 403.
-  - Petición pública: la clínica se resuelve con `Host` / `X-Clinic-Slug` contra la lista permitida. Si es desconocida o está inactiva, responde 404 ProblemDetail con `code=clinic_not_found`.
+  - Petición autenticada: `clinicId` sale del JWT. Si la cabecera de clínica no se resuelve o identifica otra clínica, responde 403. Si llegan ambas, prevalece `X-Clinic-Slug`.
+  - Petición pública: se intenta `X-Clinic-Slug`, luego `X-Clinic-Host` y, solo si no se envía ninguna indicación explícita, `Host`. Un dominio propio debe coincidir exactamente con un dominio verificado; `www.` requiere su propia verificación. Una clínica desconocida o inactiva responde 404 ProblemDetail con `code=clinic_not_found`. Una cabecera explícita desconocida nunca usa la clínica por defecto. El inicio de sesión también admite ambas cabeceras para seleccionar la clínica.
   - Clínica inactiva: además del 404 público, se rechazan los JWT ya emitidos y el login de su personal, y el programador no envía sus recordatorios (CP-RF14-17).
   - `/api/v1/platform/**`: sin clínica; exige rol `PLATAFORMA`.
   - Webhook: sin clínica en el filtro; se resuelve dentro del manejador (§5.6).
@@ -234,7 +234,7 @@ Sigue `backend/docs/development-prompt.md`: dominio puro, casos de uso conectado
 ### 5.3 Cambios de seguridad (`SecurityConfig`, `JwtTokenGeneratorAdapter`)
 
 - **JWT:** nuevo claim `clinicId` (nulo para PLATAFORMA) y emisor `agendapro`. Los tokens emitidos antes del cambio no traen `clinicId`, así que se rechazan y el usuario vuelve a iniciar sesión. Es aceptable porque duran 8 h.
-- **Login:** como el correo es único por clínica, primero se resuelve la clínica (host o slug) y luego se busca `(id_clinica, correo)`. El administrador de plataforma inicia sesión en el host de la plataforma.
+- **Login:** como el correo es único por clínica, primero se resuelve la clínica (`X-Clinic-Slug`, `X-Clinic-Host` o `Host`) y luego se busca `(id_clinica, correo)`. El administrador de plataforma inicia sesión en el host de la plataforma.
 - **Rutas:** se agrega `/api/v1/platform/**` → `ROLE_PLATAFORMA` y las demás reglas quedan iguales. Los casos CP de 401 y 403 deben seguir pasando.
 - **CORS:** el origen único `app.cors.allowed-origin` se reemplaza por patrones (`https://*.<dominio-plataforma>`) más los dominios propios verificados de `dominios_clinica`, mediante un `CorsConfigurationSource` con caché.
 - **Administrador inicial** (`BootstrapAdminConfiguration`): crea el administrador de plataforma. El auxiliar de Villadent queda como está, en la clínica 1.
@@ -291,7 +291,7 @@ Propiedades nuevas: `app.platform.domain`, `APP_CREDENTIALS_KEY`, `spring.dataso
 
 ### 6.0 Contrato compartido (se acuerda primero; permite trabajar en paralelo)
 
-**`GET /api/v1/public/clinic`**: público. Se resuelve por host o `X-Clinic-Slug`. **Nunca** incluye credenciales.
+**`GET /api/v1/public/clinic`**: público. Se resuelve por `X-Clinic-Slug`, `X-Clinic-Host` o `Host`, en ese orden. **Nunca** incluye credenciales.
 
 ```json
 {
@@ -326,7 +326,7 @@ Propiedades nuevas: `app.platform.domain`, `APP_CREDENTIALS_KEY`, `spring.dataso
 - `PATCH /{id}` acepta `{active}` o `{customDomain}`.
 - `PUT /{id}/whatsapp` recibe `{phoneNumberId, businessNumber, token, reminderTemplate, verificationTemplate?, templateLanguage}` y responde **sin** devolver el token.
 
-**Cabecera:** el frontend envía `X-Clinic-Slug` en todas las peticiones.
+**Cabeceras de clínica:** `X-Clinic-Slug` para `{slug}.<dominio-plataforma>` o `{slug}.localhost`; `X-Clinic-Host` para un dominio propio (nombre completo, en minúsculas y sin punto final).
 
 **Errores:** RFC 9457 `ProblemDetail` con `code` estable, como en el resto de la API.
 
@@ -340,7 +340,7 @@ Propiedades nuevas: `app.platform.domain`, `APP_CREDENTIALS_KEY`, `spring.dataso
   - `whatsapp-bubble.ts`, `public-header.ts` (`PUBLIC_WHATSAPP_NUMBER` y `PUBLIC_WHATSAPP_URL` pasan a ser calculados)
   - `privacy-page.ts`, `booking-flow.ts`
   - `core/domain/availability.ts`, `day-agenda.ts`, `landing-page.ts`
-- Un interceptor HTTP agrega `X-Clinic-Slug`, derivado de `location.hostname`, a todas las llamadas de `clinic-api.ts`.
+- Un interceptor HTTP deriva la cabecera de `location.hostname` para las llamadas a la API del sitio. No agrega ninguna en el host de plataforma, en localhost sin subdominio, en direcciones IP ni para `/api/v1/public/platform`, recursos ajenos a la API o URLs de terceros.
 - La disponibilidad la sigue decidiendo la API. El horario del frontend es solo para mostrar, como ya indica el comentario de `clinic.ts`.
 
 ### 6.2 Marca
@@ -361,7 +361,7 @@ Propiedades nuevas: `app.platform.domain`, `APP_CREDENTIALS_KEY`, `spring.dataso
 ## 7. Infraestructura y despliegue
 
 - **DNS:** comodín `*.<dominio-plataforma>` → Vercel. Hay que agregar el dominio comodín al proyecto de Vercel y un dominio propio por clínica (CNAME, luego verificación en `dominios_clinica`).
-- **Proxy:** el rewrite de Vercel `/api/:path*` → backend se mantiene, y el backend recibe el `Host` original por `X-Forwarded-Host`. Se activa `server.forward-headers-strategy=framework` y se registra el proxy como confiable. **El filtro solo confía en `X-Forwarded-Host` cuando viene del proxy.**
+- **Proxy:** el rewrite de Vercel `/api/:path*` → backend se mantiene. Para un dominio propio, `X-Clinic-Host` conserva el nombre del sitio aunque el rewrite cambie `Host`. La selección de clínica no confía en `X-Forwarded-Host`.
 - **Roles de base de datos:** `agendapro_app` (con RLS) y `agendapro_platform` (BYPASSRLS). Los crea un script de operaciones, no Flyway, y quedan documentados en el README del backend.
 - **Meta:** una sola app de Meta (la de la plataforma), registrada como Tech Provider para Embedded Signup. Cada clínica tiene su propia WABA y su número.
 - **Secretos:** `APP_CREDENTIALS_KEY` solo existe en el entorno del backend. Al rotarla se vuelven a cifrar los valores de `credenciales_whatsapp.token_cifrado`.
@@ -452,7 +452,7 @@ Las fases 1 a 3 son el núcleo mínimo multi-clínica; las fases 4 y 5 lo vuelve
 | Riesgo | Mitigación |
 |---|---|
 | Un filtro olvidado filtra datos entre clínicas | Dos capas (`@TenantId` + RLS forzada), prueba de catálogo, casos de integración entre clínicas |
-| Falsificar `X-Forwarded-Host` para seleccionar otra clínica | Solo se confía en él si viene del proxy; el tráfico del personal queda atado al claim del JWT |
+| Manipular `X-Clinic-Host` para seleccionar otra clínica | La cabecera solo identifica dominios propios verificados; el tráfico del personal queda limitado al claim `clinicId` del JWT |
 | RLS no se ejercita en las pruebas porque se conecta el dueño | El `DataSource` de la aplicación usa `agendapro_app` también en Testcontainers |
 | La aprobación de plantillas de Meta por clínica retrasa el alta | La clínica queda inactiva para recordatorios hasta que se aprueben; el agendamiento funciona igual |
 | Migración grande sobre `citas` | El volumen de datos hoy es pequeño; V11 corre en una sola transacción en una ventana de mantenimiento |

@@ -4,7 +4,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { toApiError } from '../api/api-error';
 import { Clinic } from '../models';
-import { clinicSlugFromHostname } from './clinic-slug';
+import { clinicRequestTarget, clinicSlugFromHostname } from './clinic-slug';
 import { isPlatformHost } from './platform-host';
 
 /**
@@ -81,7 +81,9 @@ export class ClinicConfigService {
    * with the default clinic of the stack and paint its colour and its description on a
    * page that speaks for the SaaS. See `product-host.guard`.
    */
-  protected readonly productHost = computed(() => !this.platformHost() && this.slug() === null);
+  readonly productHost = computed(() =>
+    !this.platformHost() && clinicRequestTarget(this.document.location?.hostname ?? '') === null,
+  );
 
   /**
    * Loads the clinic once and shares the result with every caller.
