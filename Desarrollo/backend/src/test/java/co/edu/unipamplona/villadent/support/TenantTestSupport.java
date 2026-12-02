@@ -3,10 +3,12 @@ package co.edu.unipamplona.villadent.support;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.http.HttpHeaders;
@@ -37,17 +39,6 @@ public final class TenantTestSupport {
                 INSERT INTO configuracion_clinica (id_clinica) VALUES (?)
                 ON CONFLICT (id_clinica) DO NOTHING
                 """, id);
-        db.update("""
-                INSERT INTO credenciales_whatsapp
-                    (id_clinica, phone_number_id, numero_negocio, token_cifrado,
-                     plantilla_recordatorio, idioma_plantilla, activo)
-                VALUES (?, ?, ?, ?, ?, 'es', TRUE)
-                ON CONFLICT (id_clinica) DO UPDATE
-                    SET phone_number_id = EXCLUDED.phone_number_id,
-                        numero_negocio = EXCLUDED.numero_negocio,
-                        activo = TRUE
-                """, id, phoneNumberIdFor(slug), "573000000000", new byte[] {1, 2, 3},
-                "recordatorio_cita");
         db.update("DELETE FROM horarios_clinica WHERE id_clinica = ?", id);
         for (int day = 1; day <= 5; day++) {
             addShift(db, id, day, "Mañana", "08:00", "12:00");
@@ -171,10 +162,32 @@ public final class TenantTestSupport {
         return "pnid-" + digest.substring(0, 24);
     }
 
+    private static String whatsAppNumberId(JdbcTemplate db, String clinicSlug) {
+        Long clinicId = db.queryForObject(
+                "SELECT id_clinica FROM clinicas WHERE slug = ?", Long.class, clinicSlug);
+        List<String> existing = db.queryForList(
+                "SELECT phone_number_id FROM credenciales_whatsapp WHERE id_clinica = ?",
+                String.class, clinicId);
+        if (!existing.isEmpty()) {
+            return existing.get(0);
+        }
+        return db.queryForObject("""
+                INSERT INTO credenciales_whatsapp
+                    (id_clinica, phone_number_id, numero_negocio, token_cifrado,
+                     plantilla_recordatorio, idioma_plantilla, activo)
+                SELECT ?, ?, '573000000000', token_cifrado, 'recordatorio_cita', 'es', TRUE
+                  FROM credenciales_whatsapp WHERE id_clinica = ?
+                RETURNING phone_number_id
+                """, String.class, clinicId, phoneNumberIdFor(clinicSlug),
+                TenantContext.DEFAULT_CLINIC_ID);
+    }
+
     public static String verificationToken(
             MockMvc mvc,
+            JdbcTemplate db,
             String clinicSlug,
             String phone) throws Exception {
+        String phoneNumberId = whatsAppNumberId(db, clinicSlug);
         String challenge = mvc.perform(post("/api/v1/public/phone-verifications")
                         .header(CLINIC_SLUG_HEADER, clinicSlug)
                         .header(HttpHeaders.HOST, "localhost")
@@ -192,7 +205,7 @@ public final class TenantTestSupport {
                 mvc,
                 "57" + phone,
                 "Mi código de verificación Villadent es " + code,
-                phoneNumberIdFor(clinicSlug));
+                phoneNumberId);
         String body = mvc.perform(post("/api/v1/public/phone-verifications/%s/token".formatted(verificationId))
                         .header(CLINIC_SLUG_HEADER, clinicSlug))
                 .andExpect(status().isOk())
