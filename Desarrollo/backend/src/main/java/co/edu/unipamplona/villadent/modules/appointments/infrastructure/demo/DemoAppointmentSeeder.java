@@ -15,6 +15,7 @@ import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.Resolv
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.ResolvePatientUseCase.ResolvePatientCommand;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivers.ListProceduresUseCase;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivers.ProcedureResult;
+import co.edu.unipamplona.villadent.shared.demo.DemoClinicSelector;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -93,6 +94,7 @@ public class DemoAppointmentSeeder implements ApplicationRunner {
     private final Clock clock;
     private final ClinicZonePort zones;
     private final ClinicRepository clinics;
+    private final DemoClinicSelector selector;
     private final TransactionTemplate transactions;
 
     public DemoAppointmentSeeder(
@@ -103,6 +105,7 @@ public class DemoAppointmentSeeder implements ApplicationRunner {
             Clock clock,
             ClinicZonePort zones,
             ClinicRepository clinics,
+            DemoClinicSelector selector,
             TransactionTemplate transactions) {
         this.appointments = appointments;
         this.patients = patients;
@@ -111,12 +114,13 @@ public class DemoAppointmentSeeder implements ApplicationRunner {
         this.clock = clock;
         this.zones = zones;
         this.clinics = clinics;
+        this.selector = selector;
         this.transactions = transactions;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        for (Clinic clinic : clinics.findAllActive()) {
+        for (Clinic clinic : selector.select()) {
             // The clinic's own schedule, never a hardcoded week: a clinic closed on a
             // weekday must not receive appointments that day. It is read inside the
             // tenant context, like DemoDataSeeder does, because the row level security

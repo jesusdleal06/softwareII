@@ -73,6 +73,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final RegisterProcedureUseCase registerProcedure;
     private final ListProceduresUseCase listProcedures;
     private final ClinicRepository clinics;
+    private final DemoClinicSelector selector;
     private final TransactionTemplate transactions;
 
     public DemoDataSeeder(
@@ -86,6 +87,7 @@ public class DemoDataSeeder implements ApplicationRunner {
             RegisterProcedureUseCase registerProcedure,
             ListProceduresUseCase listProcedures,
             ClinicRepository clinics,
+            DemoClinicSelector selector,
             TransactionTemplate transactions) {
         this.registerUser = registerUser;
         this.listUsers = listUsers;
@@ -97,12 +99,13 @@ public class DemoDataSeeder implements ApplicationRunner {
         this.registerProcedure = registerProcedure;
         this.listProcedures = listProcedures;
         this.clinics = clinics;
+        this.selector = selector;
         this.transactions = transactions;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        for (Clinic clinic : clinics.findAllActive()) {
+        for (Clinic clinic : selector.select()) {
             TenantContext.runWith(clinic.id(), () -> transactions.executeWithoutResult(
                     status -> seed(clinics.findSchedule(clinic.id()))));
         }

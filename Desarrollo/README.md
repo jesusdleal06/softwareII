@@ -28,6 +28,7 @@ clinica y por eso no pide ninguna).
    ```bash
    cd backend
    export SPRING_PROFILES_ACTIVE=demo
+   export APP_DEMO_CLINIC_SLUGS=demo,villadent
    export BOOTSTRAP_PLATFORM_EMAIL='plataforma@agendapro.co'
    export BOOTSTRAP_PLATFORM_PASSWORD='<una contrasena fuerte>'
    ./gradlew bootRun
