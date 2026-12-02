@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -7,6 +7,7 @@ import {
   ClinicConfig,
   ClinicConfigService,
 } from './clinic-config.service';
+import { clinicSlugInterceptor } from './clinic-slug.interceptor';
 
 /** GET /api/v1/public/clinic exactly as the backend answers it (S4). */
 const CONFIG: ClinicConfig = {
@@ -36,7 +37,7 @@ function setup(hostname = 'villadent.localhost') {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      provideHttpClient(),
+      provideHttpClient(withInterceptors([clinicSlugInterceptor])),
       provideHttpClientTesting(),
       { provide: DOCUMENT, useValue: { location: { hostname } } },
     ],
@@ -48,6 +49,16 @@ function setup(hostname = 'villadent.localhost') {
 }
 
 describe('ClinicConfigService', () => {
+  it('CP-RF14-21: the custom-domain landing page loads the clinic from the API', async () => {
+    const { clinic, http } = setup('citas.villadent.com');
+    const pending = clinic.load('/');
+    const request = http.expectOne('/api/v1/public/clinic');
+    expect(request.request.headers.get('X-Clinic-Host')).toBe('citas.villadent.com');
+    request.flush(CONFIG);
+    await expect(pending).resolves.toEqual(CONFIG);
+    expect(clinic.status()).toBe('ready');
+  });
+
   it('is loading until the clinic configuration arrives', () => {
     const { clinic } = setup();
     expect(clinic.status()).toBe('loading');

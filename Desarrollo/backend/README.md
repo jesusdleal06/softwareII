@@ -105,7 +105,7 @@ Después hay que definir las variables de entorno del despliegue:
 | `APP_PLATFORM_DOMAIN` | `app.platform.domain` | Dominio de plataforma (por defecto `agendapro.co`): host del panel y sufijo de los hosts `{slug}.{dominio}` de cada clínica. También alimenta los orígenes CORS. |
 | `APP_PLATFORM_ADMIN_DOMAIN` | `app.platform.admin-domain` | Host donde entra el administrador de plataforma (por defecto `admin.{dominio}`). |
 | `APP_PLATFORM_RESERVED_HOSTS` | `app.platform.reserved-hosts` | Hosts reservados, separados por comas, que nunca pueden registrarse como dominio personalizado de una clínica ni se resuelven como dominio propio de una clínica. Si la variable queda vacía o sin definir se conserva el valor por defecto, el proxy de producción `rpi-edge-node.taile6a422.ts.net`: una variable vacía **no** desactiva los hosts reservados (CP-RF14-19). |
-| `APP_DEFAULT_CLINIC_SLUG` | `app.tenancy.default-slug` | Clínica que resuelve una petición pública sin `X-Clinic-Slug` y con un `Host` desconocido (reescritura de Vercel, `api:8080` en e2e). **Debe quedar vacío antes de que una segunda clínica entre en producción**: si no, esas peticiones seguirían cayendo en Villadent. |
+| `APP_DEFAULT_CLINIC_SLUG` | `app.tenancy.default-slug` | Clínica que resuelve una petición pública sin `X-Clinic-Slug` ni `X-Clinic-Host` y con un `Host` desconocido (reescritura de Vercel, `api:8080` en e2e). **Debe quedar vacío antes de que una segunda clínica entre en producción**: si no, esas peticiones seguirían cayendo en Villadent. |
 | `APP_EMAIL_VERIFICATION_URL` | `app.email.verification-url` | Página del frontend que confirma el correo del personal; el backend le agrega `?token=...`. Por defecto `http://localhost:4200/verificar-correo`. En producción es la dirección pública de la clínica o del frontend compartido. |
 | `APP_EMAIL_PLATFORM_HOST` | `app.email.platform.host` | Servidor SMTP de la cuenta de la plataforma (el «SaaS»). Por defecto `smtp.gmail.com`. |
 | `APP_EMAIL_PLATFORM_PORT` | `app.email.platform.port` | Puerto de envío de esa cuenta. Por defecto `587` (STARTTLS). |
@@ -162,18 +162,19 @@ En este modo la recarga en caliente necesita la segunda terminal (`./gradlew -t 
 
 En producción el frontend de Vercel reescribe hacia `*.ts.net`, el frontend de Docker llega con `host.docker.internal:8080` y el e2e con `api:8080`. Ninguno de esos `Host` es un dominio registrado en `dominios_clinica`, así que los endpoints públicos devolverían 404 si la resolución dependiera solo del `Host`.
 
-`app.tenancy.default-slug` (`APP_DEFAULT_CLINIC_SLUG`, por defecto `villadent`) resuelve esa petición pública con la clínica por defecto. Solo aplica cuando **no** llega `X-Clinic-Slug` y el `Host` no es un dominio registrado ni un `<label>.<app.platform.domain>`. Un slug explícito desconocido y un subdominio de plataforma desconocido siguen devolviendo 404 `clinic_not_found`. Un valor vacío desactiva el fallback.
+`app.tenancy.default-slug` (`APP_DEFAULT_CLINIC_SLUG`, por defecto `villadent`) resuelve esa petición pública con la clínica por defecto. Solo aplica cuando **no** llega ninguna cabecera de clínica y el `Host` no es un dominio registrado ni un `<label>.<app.platform.domain>`. Una cabecera de clínica desconocida o un subdominio de plataforma desconocido devuelve 404 `clinic_not_found`. Un valor vacío desactiva el fallback.
 
-> TODO(B1): vaciar este valor cuando el frontend siempre envíe `X-Clinic-Slug`; el fallback existe solo hasta que ese cambio se despliegue.
+> TODO(B1): vaciar este valor cuando todos los sitios de clínica envíen su cabecera de resolución; el fallback existe solo hasta que ese cambio se despliegue.
 
 ### Inicio de sesión del administrador de plataforma
 
 El personal de una clínica entra por el host de su clínica y el administrador de plataforma entra por el host de la plataforma (especificación §5.3). El backend distingue los dos casos al resolver la clínica del `POST /api/v1/auth/login`:
 
 1. Si llega `X-Clinic-Slug`, se usa esa clínica (y si no existe o está inactiva, responde 404 `clinic_not_found`).
-2. Si el `Host` es `app.platform.domain` o `app.platform.admin-domain`, la petición queda sin clínica y solo puede autenticarse una cuenta `PLATAFORMA`.
-3. Si el `Host` corresponde a una clínica registrada, se usa esa clínica.
-4. Si no hay `Host` útil (`localhost`, `127.0.0.1`, host desconocido), se toma la clínica de desarrollo (`villadent`) pero se sigue aceptando una cuenta de plataforma, para que ambos tipos de usuario puedan entrar en local.
+2. Si no llega un slug pero llega `X-Clinic-Host`, se busca el dominio propio verificado exacto. Si no coincide (incluido un `www.` no verificado por separado), responde 404 sin usar la clínica por defecto.
+3. Si el `Host` es `app.platform.domain` o `app.platform.admin-domain`, la petición queda sin clínica y solo puede autenticarse una cuenta `PLATAFORMA`.
+4. Si el `Host` corresponde a una clínica registrada, se usa esa clínica.
+5. Si no hay `Host` útil (`localhost`, `127.0.0.1`, host desconocido), se toma la clínica de desarrollo (`villadent`) pero se sigue aceptando una cuenta de plataforma, para que ambos tipos de usuario puedan entrar en local.
 
 Las consecuencias son las buscadas: una cuenta de plataforma no puede entrar en el host de una clínica y el personal de una clínica no puede entrar en el host de la plataforma.
 
@@ -271,11 +272,11 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 
 ### API de clínica y de plataforma (§6.0)
 
-El frontend debe enviar `X-Clinic-Slug` en todas las peticiones (o entrar por el host de la clínica).
+El frontend envía `X-Clinic-Slug` desde un subdominio de plataforma o `X-Clinic-Host` desde un dominio propio. Si llegan ambas, prevalece el slug. Para personal autenticado, una cabecera explícita desconocida o que selecciona una clínica distinta a la del JWT devuelve 403.
 
 | Método | Ruta | Acceso | Notas |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/public/clinic` | Público | Perfil público de la clínica resuelta por `Host` o `X-Clinic-Slug`; nunca devuelve credenciales. Clínica desconocida o inactiva: `404` con `code=clinic_not_found`. |
+| `GET` | `/api/v1/public/clinic` | Público | Perfil público de la clínica resuelta por `X-Clinic-Slug`, `X-Clinic-Host` o `Host`; nunca devuelve credenciales. Clínica desconocida o inactiva: `404` con `code=clinic_not_found`. |
 | `GET` | `/api/v1/clinic/settings` | `AUXILIAR` | Perfil público de **su propia** clínica más `reminderTimes {dayBefore, sameDay}`. |
 | `PUT` | `/api/v1/clinic/settings` | `AUXILIAR` | Actualiza perfil, `schedule`, `branding`, `privacyPolicy` y `reminderTimes`. El `slug` y el prefijo de cita no se editan aquí; cambiar el horario no borra citas. Entradas inválidas: `400` con mensaje en español. |
 | `GET` | `/api/v1/platform/clinics` | `PLATAFORMA` | Lista de clínicas (`id`, `slug`, `name`, `shortName`, `timeZone`, `countryCode`, `active`, `customDomain`). |
