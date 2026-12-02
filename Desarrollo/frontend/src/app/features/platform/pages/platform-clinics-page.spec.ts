@@ -41,6 +41,9 @@ const DEMO: PlatformClinicDto = {
 /** Double of `ClinicApi` for the platform endpoints (PlatformClinicController). */
 class FakeClinicApi {
   clinics: PlatformClinicDto[] = [VILLADENT, DEMO];
+  readonly platformStaff = vi.fn(async () => [
+    { id: 7, name: 'Test Assistant', email: 'staff@example.test', active: true, role: 'AUXILIAR' },
+  ]);
   readonly platformClinics = vi.fn(async (): Promise<PlatformClinicDto[]> => this.clinics);
   readonly createClinic = vi.fn(
     async (payload: CreateClinicPayload): Promise<PlatformClinicDto> => {
@@ -156,6 +159,18 @@ describe('PlatformClinicsPage', () => {
     byId<HTMLButtonElement>(fixture, `gestionar-${id}`).click();
     fixture.detectChanges();
   }
+
+  it('CP-RF15-09: loads the roster inside the selected clinic without replacing its existing actions', async () => {
+    const fixture = await open();
+    expect(api.platformStaff).not.toHaveBeenCalled();
+    openActions(fixture, VILLADENT.id);
+    await settle();
+    fixture.detectChanges();
+    expect(api.platformStaff).toHaveBeenCalledWith(VILLADENT.id);
+    expect(row(fixture, VILLADENT.slug).textContent).toContain('staff@example.test');
+    expect(row(fixture, DEMO.slug).textContent).not.toContain('staff@example.test');
+    expect(byId(fixture, `invitacion-accion-${VILLADENT.id}`).textContent).toContain('Reenviar invitación');
+  });
 
   /** Opens the page on the host the platform screens run on (`admin.<domain>`). */
   function withHost(protocol: string, hostname: string, port = ''): void {

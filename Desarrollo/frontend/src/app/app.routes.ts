@@ -1,3 +1,6 @@
+import { inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { FORCED_PASSWORD_CHANGE_PATH, PasswordChangeGate } from './core/api/password-change';
 import { Routes } from '@angular/router';
 import { CLINIC_NOT_FOUND_PATH, clinicAvailabilityGuard } from './core/clinic/clinic-availability.guard';
 import { MARKETING_ROUTES } from './features/marketing/marketing.routes';
@@ -10,7 +13,15 @@ export const routes: Routes = [
     // One guarded shell so that a host naming no clinic cannot render any screen
     // of the site (S1). Paths inside keep their own guards and redirects.
     path: '',
-    canActivateChild: [clinicAvailabilityGuard],
+    canActivateChild: [
+      (route, state) => {
+        const path = `/${FORCED_PASSWORD_CHANGE_PATH}`;
+        if (inject(PasswordChangeGate).required() && state.url.split(/[?#]/, 1)[0] !== path) {
+          return inject(Router).parseUrl(path);
+        }
+        return clinicAvailabilityGuard(route, state);
+      },
+    ],
     children: [
       // The product site goes first: on a host that names no clinic both it and the clinic
       // landing could match `''`, and the product page is the one that belongs there.

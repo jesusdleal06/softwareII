@@ -383,3 +383,11 @@ export interface ProblemDetailDto {
   detail?: string;
   code?: string;
 }
+
+export interface PlatformStaffDto {
+  id: number;
+  name: string;
+  email: string;
+  role: 'AUXILIAR' | 'ODONTOLOGO';
+  active: boolean;
+}

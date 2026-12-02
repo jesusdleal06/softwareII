@@ -450,6 +450,18 @@ describe('AppStore', () => {
       expect(JSON.parse(storage.getItem('agendapro-session:villadent') ?? 'null')).toMatchObject({ token: 'jwt-token' });
     });
 
+    it('CP-RF15-10: retains the dentist session through a required password change', async () => {
+      const { store, api } = setup();
+      api.staffDentists.mockRejectedValueOnce(
+        new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', 'Debes cambiar tu contraseña temporal.'),
+      );
+      await expect(store.login('laura@villadent.co', 'temporary-password')).resolves.toMatchObject({
+        userId: '3', token: 'jwt-token', dentistId: undefined,
+      });
+      await store.restoreDentistAfterPasswordChange();
+      expect(store.session()?.dentistId).toBe('1');
+    });
+
     // S8: the platform administrator has no clinic, so the session says who she is
     // without pretending to be the clinic's auxiliary.
     it('maps the platform role and skips the clinic catalog of the assistant', async () => {

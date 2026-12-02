@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { LucideEye, LucideEyeOff, LucideLockKeyhole, LucideTriangleAlert } from '@lucide/angular';
 import { landingPathFor } from '../../../core/guards/staff-access';
 import { AppStore } from '../../../core/services/app-store.service';
@@ -9,7 +9,7 @@ import { TextField } from '../../../shared/ui/field';
 /** Staff login (container): validates, logs in through the store and goes to the role screen. */
 @Component({
   selector: 'app-login-form',
-  imports: [TextField, BigButton, LucideLockKeyhole, LucideTriangleAlert, LucideEye, LucideEyeOff],
+  imports: [RouterLink, TextField, BigButton, LucideLockKeyhole, LucideTriangleAlert, LucideEye, LucideEyeOff],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'card flex flex-col gap-6' },
   template: `
@@ -80,11 +80,18 @@ import { TextField } from '../../../shared/ui/field';
         {{ loading() ? 'Ingresando…' : 'Ingresar' }}
       </button>
     </form>
+    @if (showRecovery()) {
+      <a routerLink="/olvide-mi-contrasena" class="btn-quiet min-h-11 self-center">
+        ¿Olvidaste tu contraseña?
+      </a>
+    }
   `,
 })
 export class LoginForm {
   private readonly store = inject(AppStore);
   private readonly router = inject(Router);
+
+  readonly showRecovery = input(true);
 
   protected readonly email = signal('');
   protected readonly password = signal('');

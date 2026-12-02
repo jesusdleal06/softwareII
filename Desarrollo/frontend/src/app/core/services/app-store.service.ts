@@ -1,3 +1,4 @@
+import { PASSWORD_CHANGE_REQUIRED } from '../api/password-change';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
@@ -204,7 +205,12 @@ export class AppStore {
     // Only the staff endpoint links a dentist record to its user account.
     const dentistId =
       response.user.role === 'ODONTOLOGO'
-        ? (await this.api.staffDentists()).find((d) => d.userId === response.user.id)?.id
+        ? await this.dentistIdFor(response.user.id).catch((error: unknown) => {
+            if (error instanceof ApiError && error.status === 403 && error.code === PASSWORD_CHANGE_REQUIRED) {
+              return undefined;
+            }
+            throw error;
+          })
         : undefined;
     const session: Session = {
       email: response.user.email,
@@ -219,6 +225,20 @@ export class AppStore {
     this.sessionState.set(session);
     this.writeStorage(() => this.storage?.setItem(this.sessionKey, JSON.stringify(session)));
     return session;
+  }
+
+  async restoreDentistAfterPasswordChange(): Promise<void> {
+    const session = this.sessionState();
+    if (session?.role !== 'Odontóloga' || session.dentistId) return;
+    const dentistId = await this.dentistIdFor(Number(session.userId));
+    if (dentistId === undefined || this.sessionState() !== session) return;
+    const updated = { ...session, dentistId: String(dentistId) };
+    this.sessionState.set(updated);
+    this.writeStorage(() => this.storage?.setItem(this.sessionKey, JSON.stringify(updated)));
+  }
+
+  private async dentistIdFor(userId: number): Promise<number | undefined> {
+    return (await this.api.staffDentists()).find(dentist => dentist.userId === userId)?.id;
   }
 
   logout(): void {

@@ -21,6 +21,39 @@ services:
       timeout: 3s
       retries: 20
 
+  smtp-certs:
+    image: eclipse-temurin:21-jdk
+    # A disposable certificate for Mailpit. Preserve the Java defaults so the API
+    # build can still download dependencies over HTTPS.
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ -s /smtp/cert.pem ] && [ -s /smtp/key.pem ] && [ -s /trust/cacerts ]; then exit 0; fi
+        openssl req -x509 -newkey rsa:2048 -noenc -days 30 -subj /CN=mailpit \
+          -addext subjectAltName=DNS:mailpit -keyout /smtp/key.pem -out /smtp/cert.pem
+        cp "$$JAVA_HOME/lib/security/cacerts" /trust/cacerts
+        keytool -importcert -noprompt -alias e2e-mailpit -file /smtp/cert.pem \
+          -keystore /trust/cacerts -storepass changeit
+        chmod a+r /trust/cacerts
+    volumes:
+      - smtp-certs:/smtp
+      - smtp-trust:/trust
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    depends_on:
+      smtp-certs:
+        condition: service_completed_successfully
+    environment:
+      MP_SMTP_TLS_CERT: /smtp/cert.pem
+      MP_SMTP_TLS_KEY: /smtp/key.pem
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+      MP_SMTP_AUTH: e2e-mailbox:e2e-mailbox-password
+    ports:
+      - "127.0.0.1:${E2E_MAILPIT_PORT:-8025}:8025"
+    volumes:
+      - smtp-certs:/smtp:ro
+
   api:
     build:
       context: ../backend
@@ -28,7 +61,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
+      JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/trust/cacerts -Djavax.net.ssl.trustStorePassword=changeit
+      APP_EMAIL_PLATFORM_HOST: mailpit
+      APP_EMAIL_PLATFORM_PORT: 1025
+      APP_EMAIL_PLATFORM_USER: e2e-mailbox
+      APP_EMAIL_PLATFORM_PASSWORD: e2e-mailbox-password
+      APP_EMAIL_PLATFORM_SENDER: agendapro@example.test
+      APP_EMAIL_PASSWORD_RESET_URL: http://${E2E_CLINIC_A_HOST:-villadent.localhost}:${E2E_WEB_PORT:-4291}/restablecer-contrasena
       SPRING_PROFILES_ACTIVE: demo,e2e
       # No APP_MANAGE_LINK_BASE: the manage link now resolves to the clinic of the
       # appointment, which is what production does and what CP-RF06-03 exercises.
@@ -51,6 +93,7 @@ services:
     volumes:
       # The backend dev image supplies the toolchain, not the application sources.
       - ../backend/src:/app/src:ro
+      - smtp-trust:/trust:ro
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/actuator/health"]
       interval: 5s
@@ -58,9 +101,23 @@ services:
       retries: 24
       start_period: 180s
 
+  demo-mail:
+    image: node:26-bookworm-slim
+    depends_on:
+      api:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    command: ["node", "/e2e/verify-demo-mail.mjs"]
+    volumes:
+      - ./verify-demo-mail.mjs:/e2e/verify-demo-mail.mjs:ro
+
   frontend:
     build:
       context: ../frontend
+    depends_on:
+      demo-mail:
+        condition: service_completed_successfully
     environment:
       API_TARGET: http://api:8080
     ports:
@@ -70,3 +127,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 24
+
+volumes:
+  smtp-certs:
+  smtp-trust:

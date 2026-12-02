@@ -6,6 +6,7 @@ import {
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angular/router';
+import { passwordChangeInterceptor } from './core/api/password-change.interceptor';
 import { ClinicConfigService } from './core/clinic/clinic-config.service';
 import { clinicSlugInterceptor } from './core/clinic/clinic-slug.interceptor';
 import { ClinicTitleStrategy } from './core/clinic/clinic-title-strategy';
@@ -15,7 +16,7 @@ import { routes } from './app.routes';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideHttpClient(withInterceptors([clinicSlugInterceptor])),
+    provideHttpClient(withInterceptors([clinicSlugInterceptor, passwordChangeInterceptor])),
     provideRouter(routes, withComponentInputBinding()),
     // Names the tab after the route and the clinic of the host (S7). It replaces the
     // default strategy, which put the static route title back on every navigation and

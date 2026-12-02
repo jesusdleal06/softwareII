@@ -1,8 +1,9 @@
 import { computed, Provider, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../../app.routes';
+import { PasswordChangeGate } from '../../../core/api/password-change';
 import { ClinicApi } from '../../../core/api/clinic-api';
 import { ClinicSettingsDto } from '../../../core/api/api.types';
 import {
@@ -21,6 +22,7 @@ import { ASSISTANT_SESSION, DENTIST_SESSION } from '../../../shared/testing/sess
 import '../layout/staff-shell';
 import './agenda-page';
 import './login-page';
+import './forced-password-change-page';
 import './access-denied-page';
 import './clinic-settings-page';
 
@@ -46,6 +48,7 @@ const CLINIC_SETTINGS: ClinicSettingsDto = {
 const CLINIC_API = {
   clinicSettings: async () => CLINIC_SETTINGS,
   saveClinicSettings: async () => CLINIC_SETTINGS,
+  changePassword: vi.fn().mockResolvedValue(undefined),
 };
 
 const APPOINTMENTS = [
@@ -85,6 +88,7 @@ describe('staff pages', () => {
     extraProviders: Provider[] = [],
   ): Promise<HTMLElement> {
     store = createFakeStore({ now: NOW, session: session ?? null, appointments: APPOINTMENTS.map((a) => ({ ...a })) });
+    Object.assign(store, { restoreDentistAfterPasswordChange: vi.fn().mockResolvedValue(undefined) });
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes, withComponentInputBinding()),
@@ -189,6 +193,7 @@ describe('staff pages', () => {
     expect(el.querySelector('#login-password')).not.toBeNull();
     expect(el.querySelector('header')).not.toBeNull();
     expect(el.querySelector('footer')).toBeNull();
+    expect(el.querySelector('a[href="/olvide-mi-contrasena"]')).toBeNull();
   });
 
   it('explains the denied route and links to the role screen', async () => {
@@ -217,6 +222,7 @@ describe('staff pages', () => {
     expect(el.querySelector('app-assistant-profile-page')).not.toBeNull();
     expect(el.querySelector('app-dentist-profile-page')).toBeNull();
     expect(text(el)).toContain('Nuestro equipo');
+    expect(el.querySelector('app-change-password-form')).not.toBeNull();
     expect(text(el)).toContain('Primer nombre');
     expect(text(el)).not.toContain('Título académico');
   });
@@ -226,9 +232,31 @@ describe('staff pages', () => {
     expect(getByText(el, 'nav a', 'Mi perfil').getAttribute('href')).toBe('/panel/mi-perfil');
     expect(el.querySelector('app-dentist-profile-page')).not.toBeNull();
     expect(el.querySelector('app-assistant-profile-page')).toBeNull();
+    expect(el.querySelector('app-change-password-form')).not.toBeNull();
     expect(text(el)).toContain('Primer nombre');
     const firstName = el.querySelector('#perfil-primer-nombre') as HTMLInputElement;
     expect(firstName.value).toBe('Laura');
+  });
+
+  it('CP-RF15-10: blocks other routes until password change and then opens the role home', async () => {
+    await open('/panel/mi-perfil', ASSISTANT_SESSION);
+    const gate = TestBed.inject(PasswordChangeGate);
+    const router = TestBed.inject(Router);
+    gate.require();
+    await harness.navigateByUrl('/panel/agenda');
+    expect(router.url).toBe('/cambiar-contrasena-temporal');
+    const el = harness.routeNativeElement!;
+    expect(el.querySelector('nav')).toBeNull();
+    expect(text(el)).toContain('Debes cambiar tu contraseña temporal.');
+    CLINIC_API.changePassword.mockImplementationOnce(async () => gate.clear());
+    typeInto(el.querySelector('#current-password')!, 'temporary-password');
+    typeInto(el.querySelector('#new-password')!, 'new-test-password');
+    typeInto(el.querySelector('#confirm-password')!, 'new-test-password');
+    harness.detectChanges();
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await harness.fixture.whenStable();
+    expect(CLINIC_API.changePassword).toHaveBeenCalledWith('temporary-password', 'new-test-password');
+    expect(router.url).toBe('/panel/agenda');
   });
 
   // S8: «Configuración de la clínica» is the auxiliary's own screen, at its own route.

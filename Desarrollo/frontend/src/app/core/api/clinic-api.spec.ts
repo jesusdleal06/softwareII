@@ -1,6 +1,9 @@
-import { provideHttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { provideRouter, Router } from '@angular/router';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { passwordChangeInterceptor } from './password-change.interceptor';
 import { ApiError } from './api-error';
 import { ClinicApi } from './clinic-api';
 
@@ -50,13 +53,81 @@ describe('ClinicApi', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(withInterceptors([passwordChangeInterceptor])), provideHttpClientTesting()] });
     api = TestBed.inject(ClinicApi);
     http = TestBed.inject(HttpTestingController);
     api.setToken('jwt-staff');
   });
 
   afterEach(() => http.verify());
+
+  it('CP-RF15-10: redirects to the forced change screen without dropping the bearer token', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const first = api.agenda('2026-10-26');
+    const rejected = expect(first).rejects.toMatchObject({ code: 'PASSWORD_CHANGE_REQUIRED' });
+    http.expectOne(r => r.url === '/api/v1/appointments').flush(
+      { code: 'PASSWORD_CHANGE_REQUIRED', detail: 'Debes cambiar tu contraseña temporal.' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await rejected;
+    expect(api.passwordChangeRequired()).toBe(true);
+    expect(navigate).toHaveBeenCalledWith('/cambiar-contrasena-temporal', { replaceUrl: true });
+    const change = api.changePassword('temporary-password', 'new-password');
+    const request = http.expectOne('/api/v1/auth/password');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer jwt-staff');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await change;
+    expect(api.passwordChangeRequired()).toBe(false);
+  });
+
+  it('CP-RF15-10: covers 403 from the separate staff admin client', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const client = TestBed.inject(HttpClient);
+    const result = firstValueFrom(client.get('/api/v1/staff', {
+      headers: { Authorization: 'Bearer jwt-staff' },
+    }));
+    const rejected = expect(result).rejects.toMatchObject({ status: 403 });
+    http.expectOne('/api/v1/staff').flush(
+      { code: 'PASSWORD_CHANGE_REQUIRED' }, { status: 403, statusText: 'Forbidden' },
+    );
+    await rejected;
+    expect(navigate).toHaveBeenCalledWith('/cambiar-contrasena-temporal', { replaceUrl: true });
+  });
+
+  it('CP-RF15-01 and CP-RF15-03: sends public recovery requests without the session bearer', async () => {
+    const forgot = api.forgotPassword('staff@example.test');
+    const request = http.expectOne('/api/v1/auth/password/forgot');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ email: 'staff@example.test' });
+    expect(request.request.headers.has('Authorization')).toBe(false);
+    request.flush({ message: 'Mensaje genérico' }, { status: 202, statusText: 'Accepted' });
+    await expect(forgot).resolves.toEqual({ message: 'Mensaje genérico' });
+
+    const reset = api.resetPassword('test-token', 'new-test-password');
+    const resetRequest = http.expectOne('/api/v1/auth/password/reset');
+    expect(resetRequest.request.method).toBe('POST');
+    expect(resetRequest.request.body).toEqual({ token: 'test-token', newPassword: 'new-test-password' });
+    expect(resetRequest.request.headers.has('Authorization')).toBe(false);
+    resetRequest.flush(null, { status: 204, statusText: 'No Content' });
+    await reset;
+  });
+
+  it('CP-RF15-09: sends the bearer on both clinic-scoped platform staff requests', async () => {
+    const list = api.platformStaff(3);
+    const roster = http.expectOne('/api/v1/platform/clinics/3/staff');
+    expect(roster.request.method).toBe('GET');
+    expect(roster.request.headers.get('Authorization')).toBe('Bearer jwt-staff');
+    roster.flush([]);
+    await expect(list).resolves.toEqual([]);
+
+    const reset = api.resetStaffPassword(3, 7);
+    const resetRequest = http.expectOne('/api/v1/platform/clinics/3/staff/7/password/reset');
+    expect(resetRequest.request.method).toBe('POST');
+    expect(resetRequest.request.headers.get('Authorization')).toBe('Bearer jwt-staff');
+    resetRequest.flush({ temporaryPassword: 'temporary-test-password' });
+    await expect(reset).resolves.toEqual({ temporaryPassword: 'temporary-test-password' });
+  });
 
   // Every staff endpoint answers 401 without the token (CP-RF09-04), so each call must send it.
   const staffCalls: [string, string, (a: ClinicApi) => Promise<unknown>][] = [
