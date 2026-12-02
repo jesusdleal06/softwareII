@@ -76,6 +76,16 @@ if (update) {
   const sources = ["'self'", ...origins, ...hashes.map((hash) => `'${hash}'`)];
   const directive = `script-src ${sources.join(' ')}`;
   cspHeader.value = cspHeader.value.replace(/script-src [^;]+/, directive);
+  // The Facebook SDK mounts hidden iframes from these origins (B13), so the update
+  // must never drop `frame-src` while it rewrites `script-src`.
+  if (
+    !cspHeader.value.includes(
+      "frame-src 'self' https://www.facebook.com https://staticxx.facebook.com",
+    )
+  ) {
+    console.error('check-csp-hash: refusing to drop the Facebook frame-src directive.');
+    process.exit(1);
+  }
   writeFileSync(vercelPath, `${JSON.stringify(vercel, null, 2)}\n`);
   console.log(`check-csp-hash: updated script-src in vercel.json (${hashes.length} hash(es)).`);
   process.exit(0);

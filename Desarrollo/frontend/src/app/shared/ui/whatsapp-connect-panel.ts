@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   inject,
   input,
   OnDestroy,
@@ -15,6 +16,7 @@ import type {
   EmbeddedSignupCompletionPayload,
   EmbeddedSignupIntentDto,
   WhatsAppStatusDto,
+  WhatsAppTemplatesPayload,
 } from '../../core/api/api.types';
 import { FacebookSdk, FacebookSdkLoader } from '../../core/services/facebook-sdk';
 import { AlertMessage } from './alert-message';
@@ -32,6 +34,12 @@ interface SignupFinish {
   wabaId: string;
   phoneNumberId: string;
   businessId: string | null;
+}
+
+/** The API stores absent template names as `null`, not as an empty string. */
+function blankToNull(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
 }
 
 interface EmbeddedSignupMessage {
@@ -75,7 +83,17 @@ interface EmbeddedSignupMessage {
           </p>
         }
         @case ('conectado_sin_plantillas') {
-          <p class="text-sm text-foreground">{{ copy.conectadoSinPlantillas }}</p>
+          <p class="text-sm text-foreground">
+            {{ copy.conectadoSinPlantillas }}
+            <button
+              type="button"
+              id="whatsapp-plantillas-ir"
+              class="font-medium text-primary underline underline-offset-2"
+              (click)="focusTemplates()"
+            >
+              {{ copy.templatesLink }}
+            </button>
+          </p>
         }
         @case ('desconectado') {
           <p class="text-sm text-foreground">{{ copy.desconectado }}</p>
@@ -99,6 +117,56 @@ interface EmbeddedSignupMessage {
           <p appAlertMessage>{{ errorMessage() ?? copy.error }}</p>
           <p class="text-sm text-muted-foreground">{{ copy.manualFallback }}</p>
         }
+      }
+
+      @if (showTemplateForm()) {
+        <div class="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3">
+          <div class="flex flex-col gap-1">
+            <h3 class="text-sm font-semibold text-foreground">{{ copy.templatesTitle }}</h3>
+            <p class="text-xs text-muted-foreground">{{ copy.templatesHint }}</p>
+          </div>
+          <app-text-field
+            fieldId="whatsapp-template-recordatorio"
+            [label]="copy.reminderTemplateLabel"
+            [value]="reminderTemplate()"
+            (valueChange)="reminderTemplate.set($event)"
+          />
+          <app-text-field
+            fieldId="whatsapp-template-confirmacion"
+            [label]="copy.confirmationTemplateLabel"
+            [value]="confirmationTemplate()"
+            (valueChange)="confirmationTemplate.set($event)"
+          />
+          <app-text-field
+            fieldId="whatsapp-template-verificacion"
+            [label]="copy.verificationTemplateLabel"
+            [value]="verificationTemplate()"
+            (valueChange)="verificationTemplate.set($event)"
+          />
+          <app-text-field
+            fieldId="whatsapp-template-idioma"
+            [label]="copy.templateLanguageLabel"
+            [value]="templateLanguage()"
+            (valueChange)="templateLanguage.set($event)"
+          />
+          @if (templateError()) {
+            <p appAlertMessage>{{ templateError() }}</p>
+          }
+          @if (templateSaved()) {
+            <p role="status" class="text-sm font-medium text-foreground">
+              {{ copy.templatesSuccess }}
+            </p>
+          }
+          <button
+            type="button"
+            appBigButton
+            id="whatsapp-plantillas-guardar"
+            [disabled]="busy()"
+            (click)="saveTemplates()"
+          >
+            {{ copy.templatesSubmit }}
+          </button>
+        </div>
       }
 
       @if (confirmingReplace()) {
@@ -193,6 +261,7 @@ export class WhatsAppConnectPanel implements OnInit, OnDestroy {
 
   private readonly api = inject(ClinicApi);
   private readonly loader = inject(FacebookSdkLoader);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly status = signal<WhatsAppStatusDto | null>(null);
   protected readonly phase = signal<WhatsAppPanelPhase>('sin_conexion');
@@ -201,6 +270,12 @@ export class WhatsAppConnectPanel implements OnInit, OnDestroy {
   protected readonly pinError = signal<string | undefined>(undefined);
   protected readonly busy = signal(false);
   protected readonly confirmingReplace = signal(false);
+  protected readonly reminderTemplate = signal('');
+  protected readonly confirmationTemplate = signal('');
+  protected readonly verificationTemplate = signal('');
+  protected readonly templateLanguage = signal('es');
+  protected readonly templateError = signal<string | null>(null);
+  protected readonly templateSaved = signal(false);
 
   private readonly intent = signal<EmbeddedSignupIntentDto | null>(null);
   private readonly pendingCode = signal<string | null>(null);
@@ -214,6 +289,12 @@ export class WhatsAppConnectPanel implements OnInit, OnDestroy {
   );
   protected readonly showPrivacyNotice = computed(
     () => !this.showPinForm() && !this.confirmingReplace(),
+  );
+  protected readonly showTemplateForm = computed(
+    () =>
+      (this.phase() === 'conectado' || this.phase() === 'conectado_sin_plantillas') &&
+      !this.showPinForm() &&
+      !this.confirmingReplace(),
   );
 
   protected readonly digitsOnly = (value: string): string => value.replace(/\D/g, '');
@@ -277,6 +358,42 @@ export class WhatsAppConnectPanel implements OnInit, OnDestroy {
 
     this.busy.set(true);
     void this.complete(payload);
+  }
+
+  protected focusTemplates(): void {
+    this.host.nativeElement
+      .querySelector<HTMLInputElement>('#whatsapp-template-recordatorio')
+      ?.focus();
+  }
+
+  protected async saveTemplates(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.templateError.set(null);
+    this.templateSaved.set(false);
+
+    const payload: WhatsAppTemplatesPayload = {
+      reminderTemplate: blankToNull(this.reminderTemplate()),
+      confirmationTemplate: blankToNull(this.confirmationTemplate()),
+      verificationTemplate: blankToNull(this.verificationTemplate()),
+      templateLanguage: this.templateLanguage().trim() || 'es',
+    };
+
+    try {
+      const status =
+        this.mode() === 'platform'
+          ? await this.api.savePlatformWhatsAppTemplates(this.clinicId() ?? 0, payload)
+          : await this.api.saveClinicWhatsAppTemplates(payload);
+      this.apply(status);
+      this.templateSaved.set(true);
+      this.statusChange.emit(status);
+    } catch (caught) {
+      this.templateError.set(
+        caught instanceof ApiError && caught.message ? caught.message : CONNECT_COPY.templatesError,
+      );
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   private async complete(payload: EmbeddedSignupCompletionPayload): Promise<void> {
@@ -410,6 +527,12 @@ export class WhatsAppConnectPanel implements OnInit, OnDestroy {
     this.status.set(status);
     this.phase.set(statusPhase(status));
     this.errorMessage.set(null);
+    this.reminderTemplate.set(status.reminderTemplate ?? '');
+    this.confirmationTemplate.set(status.confirmationTemplate ?? '');
+    this.verificationTemplate.set(status.verificationTemplate ?? '');
+    this.templateLanguage.set(status.templateLanguage ?? 'es');
+    this.templateError.set(null);
+    this.templateSaved.set(false);
   }
 
   private async refreshStatus(): Promise<void> {

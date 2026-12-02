@@ -42,6 +42,17 @@ export const CONNECT_COPY = {
   replaceTitle: 'Ya hay un WhatsApp conectado. Si continúas, reemplazarás la conexión actual.',
   replaceConfirm: 'Reemplazar conexión',
   cancel: 'Cancelar',
+  templatesTitle: 'Plantillas de mensajes',
+  templatesHint:
+    'Escribe los nombres exactos de las plantillas que registraste en WhatsApp Manager.',
+  templatesLink: 'Registrar plantillas',
+  reminderTemplateLabel: 'Plantilla de recordatorio',
+  confirmationTemplateLabel: 'Plantilla de confirmación',
+  verificationTemplateLabel: 'Plantilla de verificación',
+  templateLanguageLabel: 'Idioma de las plantillas',
+  templatesSubmit: 'Guardar plantillas',
+  templatesSuccess: 'Guardamos los nombres de las plantillas.',
+  templatesError: 'No pudimos guardar los nombres de las plantillas.',
 } as const;
 
 /**

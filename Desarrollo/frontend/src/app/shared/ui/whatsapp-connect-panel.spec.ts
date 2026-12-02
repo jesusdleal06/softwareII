@@ -6,6 +6,7 @@ import type {
   EmbeddedSignupCompletionPayload,
   EmbeddedSignupIntentDto,
   WhatsAppStatusDto,
+  WhatsAppTemplatesPayload,
 } from '../../core/api/api.types';
 import { FacebookSdkLoader } from '../../core/services/facebook-sdk';
 import { clickButton, settle, text, typeInto } from '../testing/dom';
@@ -39,6 +40,15 @@ const CONNECTED: WhatsAppStatusDto = {
   verificationTemplate: 'verificacion',
   templateLanguage: 'es',
   connectedAt: '2026-12-02T00:00:00Z',
+};
+
+const MISSING_TEMPLATES: WhatsAppStatusDto = {
+  ...DISCONNECTED,
+  connected: true,
+  origin: 'embedded',
+  state: 'conectado_sin_plantillas',
+  wabaId: 'waba-1',
+  phoneNumberId: 'phone-1',
 };
 
 const INTENT: EmbeddedSignupIntentDto = {
@@ -97,6 +107,23 @@ class FakeApi {
       this.completed(),
   );
   platformWhatsAppStatus = vi.fn(async (_id: number): Promise<WhatsAppStatusDto> => this.statusValue);
+  saveClinicWhatsAppTemplates = vi.fn(
+    async (payload: WhatsAppTemplatesPayload): Promise<WhatsAppStatusDto> => this.saved(payload),
+  );
+  savePlatformWhatsAppTemplates = vi.fn(
+    async (_id: number, payload: WhatsAppTemplatesPayload): Promise<WhatsAppStatusDto> =>
+      this.saved(payload),
+  );
+
+  private saved(payload: WhatsAppTemplatesPayload): WhatsAppStatusDto {
+    return {
+      ...CONNECTED,
+      reminderTemplate: payload.reminderTemplate,
+      confirmationTemplate: payload.confirmationTemplate,
+      verificationTemplate: payload.verificationTemplate,
+      templateLanguage: payload.templateLanguage,
+    };
+  }
 
   private completed(): WhatsAppStatusDto {
     return {
@@ -323,5 +350,81 @@ describe('WhatsAppConnectPanel', () => {
 
     expect(api.createPlatformWhatsAppSignupIntent).toHaveBeenCalledWith(7);
     expect(api.createWhatsAppSignupIntent).not.toHaveBeenCalled();
+  });
+
+  it('S2 §D8: stores the template names without asking for the token', async () => {
+    const fixture = await open({ initialStatus: MISSING_TEMPLATES });
+
+    expect(byId<HTMLInputElement>(fixture, 'whatsapp-template-idioma').value).toBe('es');
+    expect(el(fixture).querySelector('#whatsapp-pin')).toBeNull();
+
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-template-recordatorio'), 'recordatorio');
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-template-confirmacion'), 'confirmacion');
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-template-verificacion'), 'verificacion');
+    fixture.detectChanges();
+    byId<HTMLButtonElement>(fixture, 'whatsapp-plantillas-guardar').click();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.saveClinicWhatsAppTemplates).toHaveBeenCalledWith({
+      reminderTemplate: 'recordatorio',
+      confirmationTemplate: 'confirmacion',
+      verificationTemplate: 'verificacion',
+      templateLanguage: 'es',
+    });
+    expect(text(el(fixture))).toContain('Guardamos los nombres de las plantillas.');
+    expect(text(el(fixture))).toContain(CONNECT_COPY.conectado);
+    expect(text(el(fixture))).not.toContain(CONNECT_COPY.conectadoSinPlantillas);
+  });
+
+  it('S2 §D8: the missing-templates notice links to the template form', async () => {
+    const fixture = await open({ initialStatus: MISSING_TEMPLATES });
+
+    clickButton(el(fixture), 'Registrar plantillas');
+    fixture.detectChanges();
+
+    expect(document.activeElement).toBe(
+      byId<HTMLInputElement>(fixture, 'whatsapp-template-recordatorio'),
+    );
+  });
+
+  it('S2 §D8: saves the template names through the platform endpoint for a clinic', async () => {
+    const fixture = await open({
+      mode: 'platform',
+      clinicId: 7,
+      initialStatus: MISSING_TEMPLATES,
+    });
+
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-template-recordatorio'), 'recordatorio');
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-template-confirmacion'), 'confirmacion');
+    typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-template-verificacion'), 'verificacion');
+    fixture.detectChanges();
+    byId<HTMLButtonElement>(fixture, 'whatsapp-plantillas-guardar').click();
+    fixture.detectChanges();
+    await settle();
+
+    expect(api.savePlatformWhatsAppTemplates).toHaveBeenCalledWith(7, {
+      reminderTemplate: 'recordatorio',
+      confirmationTemplate: 'confirmacion',
+      verificationTemplate: 'verificacion',
+      templateLanguage: 'es',
+    });
+    expect(api.saveClinicWhatsAppTemplates).not.toHaveBeenCalled();
+  });
+
+  it('S2 §D8: shows the backend detail when the template names are rejected', async () => {
+    api.saveClinicWhatsAppTemplates.mockRejectedValueOnce(
+      new ApiError(400, 'WHATSAPP_TEMPLATE_INVALID', 'El idioma de la plantilla no es válido.'),
+    );
+    const fixture = await open({ initialStatus: MISSING_TEMPLATES });
+
+    byId<HTMLButtonElement>(fixture, 'whatsapp-plantillas-guardar').click();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+
+    expect(text(el(fixture))).toContain('El idioma de la plantilla no es válido.');
+    expect(byId(fixture, 'whatsapp-plantillas-guardar')).toBeTruthy();
   });
 });
