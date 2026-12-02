@@ -4,6 +4,8 @@ import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointmen
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.ChangeAppointmentStatusUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAgendaUseCase;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAvailabilityUseCase;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAvailabilityUseCase.AvailabilityQuery;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.RescheduleStaffAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistByUserIdUseCase;
@@ -31,6 +33,7 @@ public class AppointmentController {
 
     private final BookAppointmentUseCase bookAppointmentUseCase;
     private final GetAgendaUseCase getAgendaUseCase;
+    private final GetAvailabilityUseCase getAvailabilityUseCase;
     private final ChangeAppointmentStatusUseCase changeAppointmentStatusUseCase;
     private final RescheduleStaffAppointmentUseCase rescheduleStaffAppointmentUseCase;
     private final FindDentistByUserIdUseCase findDentistByUserIdUseCase;
@@ -40,6 +43,7 @@ public class AppointmentController {
     public AppointmentController(
             BookAppointmentUseCase bookAppointmentUseCase,
             GetAgendaUseCase getAgendaUseCase,
+            GetAvailabilityUseCase getAvailabilityUseCase,
             ChangeAppointmentStatusUseCase changeAppointmentStatusUseCase,
             RescheduleStaffAppointmentUseCase rescheduleStaffAppointmentUseCase,
             FindDentistByUserIdUseCase findDentistByUserIdUseCase,
@@ -47,6 +51,7 @@ public class AppointmentController {
             CurrentUser currentUser) {
         this.bookAppointmentUseCase = bookAppointmentUseCase;
         this.getAgendaUseCase = getAgendaUseCase;
+        this.getAvailabilityUseCase = getAvailabilityUseCase;
         this.changeAppointmentStatusUseCase = changeAppointmentStatusUseCase;
         this.rescheduleStaffAppointmentUseCase = rescheduleStaffAppointmentUseCase;
         this.findDentistByUserIdUseCase = findDentistByUserIdUseCase;
@@ -61,6 +66,24 @@ public class AppointmentController {
         return getAgendaUseCase.agenda(date, ownDentistId(dentistId)).stream()
                 .map(mapper::toStaffResponse)
                 .toList();
+    }
+
+    /**
+     * The same free slots the public site offers, for the staff screens: the manual booking
+     * of the agenda and the reschedule of an existing appointment.
+     *
+     * <p>It is its own authenticated read on purpose. The public endpoint carries a brake on
+     * automation counted per client IP, which both roles of a clinic share with its patients
+     * behind the same address; reading the manual panel's hours from there spent that quota
+     * and left the panel without hours, so staff reads are not counted against it.
+     */
+    @GetMapping("/availability")
+    public AvailabilityResponse availability(
+            @RequestParam Long dentistId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam Long procedureId) {
+        return AvailabilityResponse.of(getAvailabilityUseCase.get(
+                new AvailabilityQuery(ownDentistId(dentistId), date, procedureId)));
     }
 
     @PostMapping

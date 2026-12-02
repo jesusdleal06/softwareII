@@ -62,6 +62,7 @@ describe('ClinicApi', () => {
   const staffCalls: [string, string, (a: ClinicApi) => Promise<unknown>][] = [
     ['GET', '/api/v1/dentists', (a) => a.staffDentists()],
     ['GET', '/api/v1/appointments', (a) => a.agenda('2026-10-26')],
+    ['GET', '/api/v1/appointments/availability', (a) => a.staffAvailability('1', '1', '2026-10-26')],
     ['POST', '/api/v1/appointments', (a) => a.bookStaff(booking)],
     ['PATCH', '/api/v1/appointments/7/status', (a) => a.changeStatus('7', 'CONFIRMADA')],
     ['PATCH', '/api/v1/appointments/7/reschedule', (a) => a.rescheduleStaff('7', '2026-10-27', '09:00')],

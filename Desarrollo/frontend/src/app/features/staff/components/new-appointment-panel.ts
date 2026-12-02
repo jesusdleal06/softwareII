@@ -82,6 +82,7 @@ const CONFLICT_MESSAGE = 'Este horario acaba de ser ocupado, elige otro.';
             [procedures]="store.procedures()"
             [now]="now"
             [compact]="true"
+            [staff]="true"
             (valueChange)="onSelectionChange($event)"
           />
 

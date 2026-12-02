@@ -179,7 +179,7 @@ Prefix `/api/v1`. JSON in camelCase, dates as ISO 8601 (`2026-10-22`, `14:30`).
 | Access | Endpoints |
 | --- | --- |
 | Public | `GET /public/dentists`, `GET /public/procedures`, `GET /public/availability?dentistId&procedureId&date`, `POST /public/appointments`, `GET /public/appointments/manage/{token}`, `POST /public/appointments/manage/{token}/confirm`, `/cancel`, `/reschedule` |
-| Staff, both roles | `POST /auth/login`, `GET /appointments?dentistId&date` (a dentist sees only their own agenda) |
+| Staff, both roles | `POST /auth/login`, `GET /appointments?dentistId&date` (a dentist sees only their own agenda), `GET /appointments/availability?dentistId&procedureId&date` (the agenda's free slots, outside the public per-IP quota) |
 | `AUXILIAR` only | `POST /appointments` (manual), `PATCH /appointments/{id}/status`, `POST /appointments/{id}/reschedule`, `GET /reports?from&to&dentistId`, managing dentists, schedules, procedures and users, including activate and deactivate. Procedures carry `dentistIds`, set on create and replaced with `PUT /procedures/{id}/dentists`. Staff accounts (`/staff`, `/staff/{id}`) can be created, edited, activated and deactivated; adding an odontólogo also creates its dentist record. |
 
 Decided (2026-10-22): catalog management (dentists, schedules, procedures, users) belongs to the administrative role, `AUXILIAR`.

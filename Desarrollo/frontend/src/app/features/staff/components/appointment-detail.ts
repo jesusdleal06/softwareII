@@ -46,6 +46,7 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
                 [fixedDentist]="true"
                 [fixedProcedure]="true"
                 [compact]="true"
+                [staff]="true"
                 (valueChange)="onSelectionChange($event)"
               />
               <div class="card-divider flex flex-col gap-2.5">
