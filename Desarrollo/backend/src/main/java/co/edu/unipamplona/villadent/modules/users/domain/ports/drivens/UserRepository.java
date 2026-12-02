@@ -17,6 +17,15 @@ public interface UserRepository {
     Optional<User> findById(Long id);
 
     /**
+     * Resolves one account under an explicit clinic, not the clinic of the request. The
+     * reset link names its clinic; the public request may have resolved another one.
+     */
+    Optional<User> findByIdInClinic(Long clinicId, Long userId);
+
+    /** Saves one account under an explicit clinic, for the same reason as the finder. */
+    User saveInClinic(Long clinicId, User user);
+
+    /**
      * The account of one clinic, or a platform account when {@code clinicId} is null.
      * Used by the second step of the login, which knows the clinic from the signed
      * challenge instead of from the host of the request.

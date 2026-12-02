@@ -148,6 +148,16 @@ class FirstAssistantVerificationIssuerTest {
             }
 
             @Override
+            public Optional<User> findByIdInClinic(Long clinicId, Long userId) {
+                return Optional.empty();
+            }
+
+            @Override
+            public User saveInClinic(Long clinicId, User user) {
+                return user;
+            }
+
+            @Override
             public Optional<User> findByClinicAndId(Long clinicId, Long id) {
                 return Optional.empty();
             }

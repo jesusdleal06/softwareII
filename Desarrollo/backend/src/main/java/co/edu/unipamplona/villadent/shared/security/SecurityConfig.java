@@ -222,7 +222,8 @@ public class SecurityConfig {
                     // on a public path into a 401. The original request was already authorized.
                     .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     .requestMatchers("/api/v1/public/**", "/api/v1/auth/login", "/api/v1/auth/login/mfa",
-                            "/api/v1/auth/verify-email", "/actuator/health").permitAll()
+                            "/api/v1/auth/verify-email", "/api/v1/auth/password/forgot",
+                            "/api/v1/auth/password/reset", "/actuator/health").permitAll()
                     .requestMatchers("/api/v1/platform/**").hasRole("PLATAFORMA")
                     .requestMatchers("/api/v1/clinic/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/reports/**").hasRole("AUXILIAR")

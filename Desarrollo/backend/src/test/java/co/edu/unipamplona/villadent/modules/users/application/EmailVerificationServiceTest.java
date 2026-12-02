@@ -161,12 +161,13 @@ class EmailVerificationServiceTest {
         String rawToken = "raw-token-de-prueba";
         when(tokens.consume(secrets.hash(rawToken), NOW))
                 .thenReturn(Optional.of(new EmailVerificationToken.Reference(7L, 1L)));
-        when(users.findById(7L)).thenReturn(Optional.of(PENDING));
+        when(users.findByIdInClinic(1L, 7L)).thenReturn(Optional.of(PENDING));
 
         var result = service.verify(rawToken);
 
         assertThat(result.email()).isEqualTo("ana@villadent.co");
-        verify(users).save(argThat(user -> user.isEmailVerified() && NOW.equals(user.emailVerifiedAt())));
+        verify(users).saveInClinic(
+                eq(1L), argThat(user -> user.isEmailVerified() && NOW.equals(user.emailVerifiedAt())));
     }
 
     @Test
@@ -181,7 +182,7 @@ class EmailVerificationServiceTest {
         assertThat(error.getStatus()).isEqualTo(400);
         assertThat(error.getErrorCode()).isEqualTo("INVALID_EMAIL_VERIFICATION_TOKEN");
         assertThat(error).hasMessage("El enlace de verificación venció o ya se usó. Solicita uno nuevo.");
-        verify(users, never()).save(any());
+        verify(users, never()).saveInClinic(any(), any());
     }
 
     @Test
@@ -191,6 +192,6 @@ class EmailVerificationServiceTest {
                 .isInstanceOf(InvalidEmailVerificationTokenException.class);
 
         verifyNoInteractions(tokens);
-        verify(users, never()).save(any());
+        verify(users, never()).saveInClinic(any(), any());
     }
 }
