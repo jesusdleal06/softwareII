@@ -17,7 +17,7 @@ test('CP-RF09-01: shows only the signed-in role functions', async ({ page }) => 
   await expect(auxiliarNav.getByRole('link', { name: 'Agenda', exact: true })).toBeVisible();
   await expect(auxiliarNav.getByRole('link', { name: 'Reportes', exact: true })).toBeVisible();
   await expect(auxiliarNav.getByRole('link', { name: 'Mi agenda', exact: true })).toHaveCount(0);
-  await expect(auxiliarNav.getByRole('link', { name: 'Mi perfil', exact: true })).toHaveCount(0);
+  await expect(auxiliarNav.getByRole('link', { name: 'Mi perfil', exact: true })).toBeVisible();
 
   await page.evaluate(() => localStorage.clear());
   await page.goto('/ingreso');

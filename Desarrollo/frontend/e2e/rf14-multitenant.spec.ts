@@ -1,6 +1,7 @@
 import { request, type Page } from '@playwright/test';
 import { API_URL, expect, test } from './support/fixtures';
 import { bookPublic, findSlot, uniqueName, uniquePhone } from './support/api';
+import { addDaysKey, toDateKey } from './support/dates';
 import {
   CLINIC_A_HOST,
   CLINIC_A_ORIGIN,
@@ -112,8 +113,27 @@ test('CP-RF14-14: two clinics show their own brand and one agenda never leaks th
     await expectOwnBrand(page, CLINIC_B_ORIGIN, configB);
     await expect(page.getByRole('contentinfo')).not.toContainText(configA.name);
 
-    // «agendar una cita en B», through the public site of clinic B.
-    const targetB = await findSlot(apiB);
+    // «agendar una cita en B», through the public site of clinic B. Search from tomorrow
+    // and walk forward to the first day both clinics open: searching from "now" can leave
+    // clinic B with a late slot today while clinic A has none left on that same date.
+    const tomorrow = addDaysKey(toDateKey(new Date()), 1);
+    const sharedDay = await (async () => {
+      let slotB = await findSlot(apiB, { fromDate: tomorrow });
+      for (;;) {
+        try {
+          const slotA = await findSlot(api, { fromDate: slotB.date, maxDays: 1 });
+          return { slotA, slotB };
+        } catch (error) {
+          if (!(error instanceof Error) || !error.message.startsWith('No free slot found')) {
+            throw error;
+          }
+          // Clinic A is closed or full that day: walk B to its next open day and retry.
+          slotB = await findSlot(apiB, { fromDate: addDaysKey(slotB.date, 1) });
+        }
+      }
+    })();
+    const targetB = sharedDay.slotB;
+    const targetA = sharedDay.slotA;
     const patientB = { name: uniqueName('Paciente RF14 B'), phone: uniquePhone() };
     await page.goto(`${CLINIC_B_ORIGIN}/agendar`);
     await selectSlotInPicker(page, targetB);
@@ -127,7 +147,6 @@ test('CP-RF14-14: two clinics show their own brand and one agenda never leaks th
 
     // A booking of clinic A on the same date, so the agenda of A really lists that day
     // and the absence below cannot pass because nothing was rendered.
-    const targetA = await findSlot(api, { fromDate: targetB.date, maxDays: 1 });
     const patientA = { name: uniqueName('Paciente RF14 A'), phone: uniquePhone() };
     await bookPublic(api, targetA, patientA);
 
