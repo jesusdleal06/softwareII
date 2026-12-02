@@ -137,7 +137,7 @@ Trampas de la ola 2:
 | **B8** | Webhook: firma con el app secret de la plataforma, clínica por `metadata.phone_number_id`, 200 sin efecto si el id es desconocido | `modules/webhooks/**` (nuevo) | el número desconocido devuelve 200 y no toca nada | CP-RF14-11, nivel **I** (hoy no existe) |
 | **B9** | Infraestructura: dominio comodín y dominios propios en Vercel, `X-Clinic-Host` para resolver dominios propios verificados (P8) y configuración DNS documentada en `Desarrollo/docs/despliegue-dns.md` | `frontend/vercel.json`, documentación nueva | un dominio propio sirve la clínica correcta y el documento existe | CP-RF14-21, nivel **I**, para la resolución; verificación manual de DNS y Vercel |
 | **B12** | E2E de dos clínicas con nombre, logo y color propios, y citas aisladas | `Desarrollo/e2e/**` (incluye `docker-compose.yml`), `frontend/e2e/**` | el caso pasa con dos hosts distintos | CP-RF14-14, nivel **E2E** |
-| **B13** | Embedded Signup de Meta (fase 4 por D3) | `features/platform/**` | solo cuando plataforma esté en producción | — |
+| **B13** | Embedded Signup de Meta (fase 4 por D3). Especificación: `b13-embedded-signup-spec.md`; guía de alta: `meta-tech-provider-guia.md` | `features/platform/**` | solo cuando plataforma esté en producción | — |
 
 Trampas de la ola 3:
 
