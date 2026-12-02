@@ -1,5 +1,8 @@
 package co.edu.unipamplona.villadent.modules.staff.application;
 
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.AssistantResult;
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.FindAssistantByUserIdUseCase;
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.SetAssistantActiveUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistByUserIdUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.SetDentistActiveUseCase;
@@ -15,8 +18,10 @@ import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Deactivates/reactivates the account and its dentist record together. The dentist
- * goes first on deactivation so its future-appointment 409 aborts before writing.
+ * Deactivates/reactivates the account and the record of its role together: the dentist
+ * row for an odontólogo, the assistant profile for an auxiliar, so she leaves the public
+ * team with her account. The role record goes first on deactivation so its future
+ * appointment 409 aborts before writing.
  */
 public class SetStaffActiveService implements SetStaffActiveUseCase {
 
@@ -27,13 +32,19 @@ public class SetStaffActiveService implements SetStaffActiveUseCase {
     private final SetUserActiveUseCase setUserActive;
     private final FindDentistByUserIdUseCase findDentist;
     private final SetDentistActiveUseCase setDentistActive;
+    private final FindAssistantByUserIdUseCase findAssistant;
+    private final SetAssistantActiveUseCase setAssistantActive;
 
     public SetStaffActiveService(FindUserUseCase findUser, SetUserActiveUseCase setUserActive,
-                                 FindDentistByUserIdUseCase findDentist, SetDentistActiveUseCase setDentistActive) {
+                                 FindDentistByUserIdUseCase findDentist, SetDentistActiveUseCase setDentistActive,
+                                 FindAssistantByUserIdUseCase findAssistant,
+                                 SetAssistantActiveUseCase setAssistantActive) {
         this.findUser = findUser;
         this.setUserActive = setUserActive;
         this.findDentist = findDentist;
         this.setDentistActive = setDentistActive;
+        this.findAssistant = findAssistant;
+        this.setAssistantActive = setAssistantActive;
     }
 
     @Override
@@ -46,12 +57,20 @@ public class SetStaffActiveService implements SetStaffActiveUseCase {
                 .orElseThrow(() -> new NotFoundException("No se encontró el usuario."));
         Optional<DentistResult> dentist = current.role() == Role.ODONTOLOGO
                 ? findDentist.findByUserId(id) : Optional.empty();
+        Optional<AssistantResult> assistant = current.role() == Role.AUXILIAR
+                ? findAssistant.findByUserId(id) : Optional.empty();
         if (!active && dentist.isPresent()) {
             setDentistActive.setActive(dentist.get().id(), false);
+        }
+        if (!active && assistant.isPresent()) {
+            setAssistantActive.setActive(assistant.get().id(), false);
         }
         UserSummary user = setUserActive.setActive(id, active);
         if (active && dentist.isPresent()) {
             setDentistActive.setActive(dentist.get().id(), true);
+        }
+        if (active && assistant.isPresent()) {
+            setAssistantActive.setActive(assistant.get().id(), true);
         }
         return new StaffSummary(user.id(), user.name(), user.email(), user.role(), user.active(),
                 dentist.map(DentistResult::id).orElse(null),

@@ -245,6 +245,7 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 | `POST` | `/api/v1/staff/{id}/mfa/reset` | `AUXILIAR`; borra el segundo factor de un usuario de su clínica |
 | `POST` | `/api/v1/platform/clinics/{id}/staff/{userId}/mfa/reset` | `PLATAFORMA`; borra el segundo factor de un usuario de cualquier clínica |
 | `GET` | `/api/v1/public/dentists` | Público, solo activos |
+| `GET` | `/api/v1/public/assistants` | Público, solo activas; nombre, foto y descripción para «Nuestro equipo» |
 | `GET` | `/api/v1/public/procedures` | Público, solo activos |
 | `GET` | `/api/v1/public/availability?dentistId=&date=&procedureId=` | Público; devuelve solo franjas libres |
 | `POST` | `/api/v1/public/phone-verifications` | Público; inicia la verificación y devuelve el código y el enlace `wa.me` |
@@ -260,6 +261,9 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 | `POST` | `/api/v1/appointments` | `AUXILIAR`; registra una cita manual |
 | `GET/POST/PATCH` | `/api/v1/users/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |
 | `GET/POST/PATCH` | `/api/v1/dentists/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |
+| `GET` | `/api/v1/assistants/me/profile` | `AUXILIAR`; perfil propio (nombres, apellidos, foto y descripción) |
+| `PUT` | `/api/v1/assistants/me/profile` | `AUXILIAR`; guarda nombres, apellidos y descripción |
+| `PUT` | `/api/v1/assistants/me/photo` | `AUXILIAR`; sube la foto de perfil como `multipart/form-data`, parte `photo` |
 | `GET/POST/PATCH` | `/api/v1/procedures/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |
 | `GET/POST/PATCH` | `/api/v1/patients/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |
 | `GET` | `/api/v1/reports?from=&to=&dentistId=` | `AUXILIAR`; reporte consolidado por rango de fechas y odontólogo opcional |

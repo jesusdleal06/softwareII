@@ -43,8 +43,14 @@ export function validateDentistPhoto(file: File | null): string | null {
   return null;
 }
 
+/** The name parts alone, so the assistant profile shares the same rule as the dentist. */
+export type FullNameParts = Pick<
+  DentistProfileInput,
+  'firstName' | 'secondName' | 'firstSurname' | 'secondSurname'
+>;
+
 /** Full name with the present parts only, so absent surnames leave no double spaces. */
-export function composeFullName(input: DentistProfileInput): string {
+export function composeFullName(input: FullNameParts): string {
   return [input.firstName, input.secondName, input.firstSurname, input.secondSurname]
     .map((part) => (part ?? '').trim())
     .filter((part) => part.length > 0)

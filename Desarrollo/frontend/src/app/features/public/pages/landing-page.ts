@@ -201,14 +201,14 @@ function dayLabel(date: Date, todayKey: string): string {
         </div>
       </section>
 
-      @if (dentists().length > 0) {
+      @if (dentists().length > 0 || assistants().length > 0) {
         <section class="public-container pb-16 sm:pb-20 lg:pb-24" aria-labelledby="equipo">
           <div class="flex flex-col gap-2">
             <h2 id="equipo" class="text-4xl font-normal tracking-tight text-balance text-foreground">
               Nuestro equipo
             </h2>
             <p class="text-lg text-muted-foreground text-pretty">
-              Cada odontólogo tiene su propia agenda.
+              Las personas que te atienden en la clínica.
             </p>
           </div>
           <div class="card mt-8 lg:mt-12">
@@ -248,6 +248,33 @@ function dayLabel(date: Date, todayKey: string): string {
                   </button>
                 </li>
               }
+              @for (a of assistants(); track a.id) {
+                <li>
+                  <!-- S5: an assistant has no dentist sheet, so her card is not a control. -->
+                  <div class="flex items-center gap-3 p-1">
+                    @if (a.photoUrl) {
+                      <img
+                        [src]="a.photoUrl"
+                        alt=""
+                        class="size-12 shrink-0 rounded-full object-cover"
+                      />
+                    } @else {
+                      <span
+                        class="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+                        aria-hidden="true"
+                      >
+                        {{ a.initials }}
+                      </span>
+                    }
+                    <span class="flex min-w-0 flex-col">
+                      <span class="text-base font-medium leading-tight text-foreground">{{ a.name }}</span>
+                      @if (a.description) {
+                        <span class="text-sm text-muted-foreground text-pretty">{{ a.description }}</span>
+                      }
+                    </span>
+                  </div>
+                </li>
+              }
             </ul>
             <div class="card-divider mt-6 flex items-center gap-2 text-xs text-muted-foreground">
               <svg lucideShieldCheck class="size-4 shrink-0 text-primary" aria-hidden="true"></svg>
@@ -270,6 +297,7 @@ export class LandingPage implements OnInit {
 
   protected readonly howItWorks = HOW_IT_WORKS;
   protected readonly dentists = this.store.dentists;
+  protected readonly assistants = this.store.assistants;
   protected readonly whatsappUrl = computed(() => {
     const whatsapp = this.clinicConfig.clinic()?.whatsapp;
     return whatsapp ? whatsappLink(whatsapp) : '';

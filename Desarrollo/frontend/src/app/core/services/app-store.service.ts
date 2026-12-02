@@ -1,13 +1,25 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { mapDentist, mapDentistProfile, mapManagedAppointment, mapProcedure, mapPublicAppointment, mapRole, mapStaffAppointment } from '../api/adapters';
+import {
+  mapAssistant,
+  mapAssistantProfile,
+  mapDentist,
+  mapDentistProfile,
+  mapManagedAppointment,
+  mapProcedure,
+  mapPublicAppointment,
+  mapRole,
+  mapStaffAppointment,
+} from '../api/adapters';
 import { ApiError } from '../api/api-error';
 import { ClinicApi } from '../api/clinic-api';
-import { ApiRole, DentistProfilePayload } from '../api/api.types';
+import { ApiRole, AssistantProfilePayload, DentistProfilePayload } from '../api/api.types';
 import { ClinicConfigService } from '../clinic/clinic-config.service';
 import {
   Appointment,
   AppointmentStatus,
+  Assistant,
+  AssistantProfile,
   CreateAppointmentResult,
   Dentist,
   DentistProfile,
@@ -61,11 +73,15 @@ export class AppStore {
 
   private readonly appointmentsState = signal<Appointment[]>([]);
   private readonly dentistsState = signal<Dentist[]>([]);
+  private readonly assistantsState = signal<Assistant[]>([]);
   private readonly proceduresState = signal<Procedure[]>([]);
   private readonly sessionState = signal<Session | null>(this.restoreSession());
+  /** S5: the assistant list has no other load path, so an empty clinic still needs this. */
+  private assistantsLoaded = false;
 
   readonly appointments = this.appointmentsState.asReadonly();
   readonly dentists = this.dentistsState.asReadonly();
+  readonly assistants = this.assistantsState.asReadonly();
   readonly procedures = this.proceduresState.asReadonly();
   readonly session = this.sessionState.asReadonly();
   readonly isAuthenticated = computed(() => this.sessionState() !== null);
@@ -89,11 +105,56 @@ export class AppStore {
   }
 
   async ensureCatalogs(): Promise<void> {
-    if (this.dentistsState().length > 0 && this.proceduresState().length > 0) return;
-    const [dentists, procedures] = await Promise.all([this.api.dentists(), this.api.procedures()]);
+    if (this.dentistsState().length > 0 && this.proceduresState().length > 0) {
+      if (this.assistantsLoaded) return;
+      // The clinic may have no assistant, so the flag — not the empty list — marks the load.
+      const assistants = await this.api.assistants();
+      this.assistantsState.set(assistants.map(mapAssistant));
+      this.assistantsLoaded = true;
+      return;
+    }
+    const [dentists, procedures, assistants] = await Promise.all([
+      this.api.dentists(),
+      this.api.procedures(),
+      this.api.assistants(),
+    ]);
     // The public endpoints already list active records only, without an `active` flag.
     this.dentistsState.set(dentists.map(mapDentist));
     this.proceduresState.set(procedures.map(mapProcedure));
+    this.assistantsState.set(assistants.map(mapAssistant));
+    this.assistantsLoaded = true;
+  }
+
+  async assistantProfile(): Promise<AssistantProfile> {
+    return mapAssistantProfile(await this.api.assistantProfile());
+  }
+
+  async saveAssistantProfile(payload: AssistantProfilePayload): Promise<AssistantProfile> {
+    const profile = mapAssistantProfile(await this.api.saveAssistantProfile(payload));
+    this.syncAssistant(profile);
+    return profile;
+  }
+
+  async uploadAssistantPhoto(file: File): Promise<AssistantProfile> {
+    const profile = mapAssistantProfile(await this.api.uploadAssistantPhoto(file));
+    this.syncAssistant(profile);
+    return profile;
+  }
+
+  /** Keeps the public catalog in sync so «Nuestro equipo» shows the edited profile. */
+  private syncAssistant(profile: AssistantProfile): void {
+    this.assistantsState.update((list) =>
+      list.map((assistant) =>
+        assistant.id === profile.id
+          ? {
+              ...assistant,
+              name: profile.fullName,
+              description: profile.description,
+              photoUrl: profile.photoUrl,
+            }
+          : assistant,
+      ),
+    );
   }
 
   async dentistProfile(): Promise<DentistProfile> {

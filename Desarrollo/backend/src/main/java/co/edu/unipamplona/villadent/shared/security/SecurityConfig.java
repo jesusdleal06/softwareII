@@ -227,6 +227,8 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/clinic/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/reports/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/staff/**").hasRole("AUXILIAR")
+                    .requestMatchers("/api/v1/assistants/me/profile", "/api/v1/assistants/me/photo")
+                        .hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/dentists/me/profile", "/api/v1/dentists/me/photo").hasRole("ODONTOLOGO")
                     .requestMatchers(HttpMethod.GET, CATALOGS, "/api/v1/dentists/**", "/api/v1/procedures/**",
                             "/api/v1/patients/**").hasAnyRole("AUXILIAR", "ODONTOLOGO")

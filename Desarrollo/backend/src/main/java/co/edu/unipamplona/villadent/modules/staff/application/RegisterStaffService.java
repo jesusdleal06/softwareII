@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.staff.application;
 
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.RegisterAssistantUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.DentistResult;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.RegisterDentistUseCase;
 import co.edu.unipamplona.villadent.modules.staff.domain.error.InvalidStaffDataException;
@@ -11,17 +12,21 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.UserSumma
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Creates the staff account and, for an odontólogo, its dentist record in the same
- * transaction: a failure while linking the dentist rolls the user back.
+ * Creates the staff account and, in the same transaction, the record of its role: a
+ * dentist for an odontólogo and a profile for an auxiliar, who never gets a dentist
+ * record (CP-RF13-02). A failure while creating that record rolls the user back.
  */
 public class RegisterStaffService implements RegisterStaffUseCase {
 
     private final RegisterUserUseCase registerUser;
     private final RegisterDentistUseCase registerDentist;
+    private final RegisterAssistantUseCase registerAssistant;
 
-    public RegisterStaffService(RegisterUserUseCase registerUser, RegisterDentistUseCase registerDentist) {
+    public RegisterStaffService(RegisterUserUseCase registerUser, RegisterDentistUseCase registerDentist,
+                                RegisterAssistantUseCase registerAssistant) {
         this.registerUser = registerUser;
         this.registerDentist = registerDentist;
+        this.registerAssistant = registerAssistant;
     }
 
     @Override
@@ -37,6 +42,9 @@ public class RegisterStaffService implements RegisterStaffUseCase {
                     user.name(), specialty, user.id()));
             dentistId = dentist.id();
             dentistSpecialty = dentist.specialty();
+        } else if (command.role() == Role.AUXILIAR) {
+            registerAssistant.register(new RegisterAssistantUseCase.RegisterAssistantCommand(
+                    user.name(), user.id()));
         }
         return new StaffSummary(user.id(), user.name(), user.email(), user.role(), user.active(),
                 dentistId, dentistSpecialty);

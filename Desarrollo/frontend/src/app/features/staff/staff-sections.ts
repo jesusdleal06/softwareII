@@ -36,7 +36,13 @@ export const STAFF_SECTIONS: readonly StaffSection[] = [
     label: 'Configuración de la clínica',
     roles: ['Auxiliar administrativa'],
   },
-  { id: 'mi-perfil', href: '/panel/mi-perfil', label: 'Mi perfil', roles: ['Odontóloga'] },
+  // RF11: both clinic roles own a profile; the route dispatches to the one of the role.
+  {
+    id: 'mi-perfil',
+    href: '/panel/mi-perfil',
+    label: 'Mi perfil',
+    roles: ['Auxiliar administrativa', 'Odontóloga'],
+  },
 ];
 
 export function sectionRoles(id: StaffSectionId): readonly Role[] {

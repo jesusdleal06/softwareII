@@ -208,17 +208,24 @@ describe('staff pages', () => {
     expect(getByText(el, 'a', 'Ir al ingreso del personal').getAttribute('href')).toBe('/ingreso');
   });
 
-  it('CP-RF11-08: sends the assistant away from the dentist profile and hides its link', async () => {
+  // RF11: both clinic roles own a profile, and the shared route dispatches to the page of
+  // the role. The assistant never reaches the dentist profile (the API answers 403 for her
+  // there, CP-RF11-08): the UI wiring has no case of its own in the plan.
+  it('gives the assistant her own profile at «Mi perfil»', async () => {
     const el = await open('/panel/mi-perfil', ASSISTANT_SESSION);
-    expect(text(el)).toContain('Acceso denegado');
-    expect(text(el)).toContain('(/panel/mi-perfil)');
-    const links = Array.from(el.querySelectorAll('nav a')).map((a) => text(a));
-    expect(links).not.toContain('Mi perfil');
+    expect(getByText(el, 'nav a', 'Mi perfil').getAttribute('href')).toBe('/panel/mi-perfil');
+    expect(el.querySelector('app-assistant-profile-page')).not.toBeNull();
+    expect(el.querySelector('app-dentist-profile-page')).toBeNull();
+    expect(text(el)).toContain('Nuestro equipo');
+    expect(text(el)).toContain('Primer nombre');
+    expect(text(el)).not.toContain('Título académico');
   });
 
-  it('CP-RF11-08: shows «Mi perfil» to the dentist and opens the page', async () => {
+  it('CP-RF11-08: shows «Mi perfil» to the dentist and opens her page', async () => {
     const el = await open('/panel/mi-perfil', DENTIST_SESSION);
     expect(getByText(el, 'nav a', 'Mi perfil').getAttribute('href')).toBe('/panel/mi-perfil');
+    expect(el.querySelector('app-dentist-profile-page')).not.toBeNull();
+    expect(el.querySelector('app-assistant-profile-page')).toBeNull();
     expect(text(el)).toContain('Primer nombre');
     const firstName = el.querySelector('#perfil-primer-nombre') as HTMLInputElement;
     expect(firstName.value).toBe('Laura');

@@ -1,5 +1,9 @@
 package co.edu.unipamplona.villadent.modules.staff.infrastructure.config;
 
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.FindAssistantByUserIdUseCase;
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.RegisterAssistantUseCase;
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.SetAssistantActiveUseCase;
+import co.edu.unipamplona.villadent.modules.assistants.domain.ports.drivers.UpdateAssistantIdentityUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.FindDentistByUserIdUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.ListDentistsUseCase;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivers.RegisterDentistUseCase;
@@ -32,8 +36,9 @@ public class StaffConfig {
     @Bean
     public RegisterStaffUseCase registerStaffUseCase(
             RegisterUserUseCase registerUser,
-            RegisterDentistUseCase registerDentist) {
-        return new RegisterStaffService(registerUser, registerDentist);
+            RegisterDentistUseCase registerDentist,
+            RegisterAssistantUseCase registerAssistant) {
+        return new RegisterStaffService(registerUser, registerDentist, registerAssistant);
     }
 
     @Bean
@@ -41,8 +46,10 @@ public class StaffConfig {
             FindUserUseCase findUser,
             UpdateUserIdentityUseCase updateUser,
             FindDentistByUserIdUseCase findDentist,
-            UpdateDentistIdentityUseCase updateDentist) {
-        return new UpdateStaffService(findUser, updateUser, findDentist, updateDentist);
+            UpdateDentistIdentityUseCase updateDentist,
+            RegisterAssistantUseCase registerAssistant,
+            UpdateAssistantIdentityUseCase updateAssistant) {
+        return new UpdateStaffService(findUser, updateUser, findDentist, updateDentist, registerAssistant, updateAssistant);
     }
 
     @Bean
@@ -50,7 +57,10 @@ public class StaffConfig {
             FindUserUseCase findUser,
             SetUserActiveUseCase setUserActive,
             FindDentistByUserIdUseCase findDentist,
-            SetDentistActiveUseCase setDentistActive) {
-        return new SetStaffActiveService(findUser, setUserActive, findDentist, setDentistActive);
+            SetDentistActiveUseCase setDentistActive,
+            FindAssistantByUserIdUseCase findAssistant,
+            SetAssistantActiveUseCase setAssistantActive) {
+        return new SetStaffActiveService(findUser, setUserActive, findDentist, setDentistActive,
+                findAssistant, setAssistantActive);
     }
 }

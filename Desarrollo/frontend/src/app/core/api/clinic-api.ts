@@ -3,6 +3,9 @@ import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import { ApiError, toApiError } from './api-error';
 import {
+  AssistantDto,
+  AssistantProfileDto,
+  AssistantProfilePayload,
   AvailabilityDto,
   ClinicEmailDto,
   ClinicEmailPayload,
@@ -144,6 +147,37 @@ export class ClinicApi {
 
   async procedures(): Promise<ProcedureDto[]> {
     return this.request(this.http.get<ProcedureDto[]>('/api/v1/public/procedures'));
+  }
+
+  /** Active assistants of the clinic, as «Nuestro equipo» lists them (S5). */
+  async assistants(): Promise<AssistantDto[]> {
+    return this.request(this.http.get<AssistantDto[]>('/api/v1/public/assistants'));
+  }
+
+  /** Own profile of the signed-in assistant; the backend resolves it from the JWT. */
+  async assistantProfile(): Promise<AssistantProfileDto> {
+    return this.request(
+      this.http.get<AssistantProfileDto>('/api/v1/assistants/me/profile', { headers: this.auth() }),
+    );
+  }
+
+  async saveAssistantProfile(payload: AssistantProfilePayload): Promise<AssistantProfileDto> {
+    return this.request(
+      this.http.put<AssistantProfileDto>('/api/v1/assistants/me/profile', payload, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /** Uploads the profile photo as `multipart/form-data` with part `photo`. */
+  async uploadAssistantPhoto(file: File): Promise<AssistantProfileDto> {
+    const body = new FormData();
+    body.append('photo', file);
+    return this.request(
+      this.http.put<AssistantProfileDto>('/api/v1/assistants/me/photo', body, {
+        headers: this.auth(),
+      }),
+    );
   }
 
   /** Staff catalog with inactive entries and their dentists; needs a staff token. */

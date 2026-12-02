@@ -33,6 +33,17 @@ export interface DentistDto {
   description: string | null;
 }
 
+/**
+ * GET /api/v1/public/assistants: active assistants only, with the name and photo they
+ * publish in «Nuestro equipo». Never carries mail, phone, user or Cloudinary ids.
+ */
+export interface AssistantDto {
+  id: number;
+  name: string;
+  photoUrl: string | null;
+  description: string | null;
+}
+
 /** POST /api/v1/auth/verify-email: the account whose address the token proved (S5). */
 export interface EmailVerificationDto {
   email: string;
@@ -64,6 +75,30 @@ export interface DentistProfilePayload {
   firstSurname: string;
   secondSurname: string | null;
   academicTitles: string[];
+  description: string;
+}
+
+/** GET/PUT /api/v1/assistants/me/profile. Absent optional values arrive as null. */
+export interface AssistantProfileDto {
+  id: number;
+  /** Null for a single-token legacy name (e.g. "Ana") that has no first name. */
+  firstName: string | null;
+  secondName: string | null;
+  /** Null for a single-token legacy name (e.g. "Ana") that has no surname. */
+  firstSurname: string | null;
+  secondSurname: string | null;
+  fullName: string;
+  photoUrl: string | null;
+  /** Null for assistants that existed before migration V24 and never edited their profile. */
+  description: string | null;
+}
+
+/** PUT /api/v1/assistants/me/profile body. */
+export interface AssistantProfilePayload {
+  firstName: string;
+  secondName: string | null;
+  firstSurname: string;
+  secondSurname: string | null;
   description: string;
 }
 

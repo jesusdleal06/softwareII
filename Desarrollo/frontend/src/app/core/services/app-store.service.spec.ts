@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ApiError } from '../api/api-error';
 import {
+  AssistantDto,
   LoginResponseDto,
   ManagedAppointmentDto,
   PublicAppointmentDto,
@@ -103,6 +104,7 @@ function createApi() {
       }),
     ),
     dentists: vi.fn(() => Promise.resolve([dentist])),
+    assistants: vi.fn(() => Promise.resolve<AssistantDto[]>([])),
     staffDentists: vi.fn(() => Promise.resolve([staffDentist, { ...staffDentist, id: 2, name: 'Dr. Andrés Peña', userId: null }])),
     procedures: vi.fn(() => Promise.resolve([procedure])),
     availability: vi.fn(() => Promise.resolve({ dentistId: 1, procedureId: 1, date: THURSDAY, slots: ['10:00', '10:30'] })),
@@ -179,6 +181,37 @@ describe('AppStore', () => {
     await store.ensureCatalogs();
 
     expect(store.procedures()[0].dentistIds).toEqual(['4', '7']);
+  });
+
+  // S5: «Nuestro equipo» lists the assistants beside the dentists.
+  it('loads the assistants of «Nuestro equipo» with the public catalogs', async () => {
+    const { store, api } = setup();
+    api.assistants.mockResolvedValue([
+      { id: 2, name: 'Ana María Rueda', photoUrl: null, description: 'Te recibe en recepción.' },
+    ]);
+
+    await store.ensureCatalogs();
+
+    expect(store.assistants()).toEqual([
+      {
+        id: '2',
+        name: 'Ana María Rueda',
+        description: 'Te recibe en recepción.',
+        initials: 'AM',
+        photoUrl: null,
+      },
+    ]);
+  });
+
+  // A clinic may have no assistant at all: the empty list is still a finished load.
+  it('loads the assistants once even when the clinic has none', async () => {
+    const { store, api } = setup();
+
+    await store.ensureCatalogs();
+    await store.ensureCatalogs();
+
+    expect(api.assistants).toHaveBeenCalledTimes(1);
+    expect(store.assistants()).toEqual([]);
   });
 
   it('books a public appointment through the API and maps the response', async () => {

@@ -112,6 +112,7 @@ class RoleMatrixIntegrationTest {
                             + "Access table does not mention platform accounts at all: pending a "
                             + "decision on what such a token should receive here."),
             row(GET, "/api/v1/public/dentists", PUBLIC),
+            row(GET, "/api/v1/public/assistants", PUBLIC),
             row(GET, "/api/v1/public/procedures", PUBLIC),
             row(GET, "/api/v1/public/availability?dentistId=1&date=2026-01-15&procedureId=1", PUBLIC),
             row(POST, "/api/v1/public/appointments", EMPTY_BODY, PUBLIC),
@@ -157,6 +158,12 @@ class RoleMatrixIntegrationTest {
             // The dentist's own profile. SecurityConfig.java:189 answers before the
             // catalog matcher of line 190, so the narrower rule wins.
             row(GET, "/api/v1/dentists/me/profile", ODONTOLOGO_ONLY),
+
+            // The assistant's own profile (S1): same shape as the dentist one, for the
+            // other role, and answered before any catalog matcher.
+            row(GET, "/api/v1/assistants/me/profile", AUXILIAR_ONLY),
+            row(PUT, "/api/v1/assistants/me/profile", EMPTY_BODY, AUXILIAR_ONLY),
+            multipartRow(PUT, "/api/v1/assistants/me/photo", AUXILIAR_ONLY),
 
             // Documented as AUXILIAR only (docs/development-prompt.md:183); the code lets a
             // dentist change the status of their own appointment (SecurityConfig.java:198-199
