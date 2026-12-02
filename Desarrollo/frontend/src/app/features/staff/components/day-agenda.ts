@@ -8,7 +8,6 @@ import {
   formatPhone,
   formatTime,
   formatTimeFromMinutes,
-  toDateKey,
   toMinutes,
 } from '../../../core/domain';
 import { Appointment, Dentist } from '../../../core/models';
@@ -20,8 +19,13 @@ const DAY_START_FALLBACK = 8 * 60; // 8:00
 const DAY_END_FALLBACK = 18 * 60; // 18:00
 /** 30 min = 72px: enough for name + procedure without clipping. */
 const PX_PER_MINUTE = 2.4;
-/** Room so the first and last hour labels are not clipped. */
-const MARGIN = 16;
+/**
+ * Height of the divider the agenda draws where the clinic closes between turns. The two
+ * hours do not keep their proportional space, but they are not dropped either: the band
+ * carries the hour that starts it above and the hour that resumes the day below, so 11:00
+ * never jumps straight to 2:00 PM.
+ */
+const BREAK_ROW_HEIGHT = 40;
 const TIME_AXIS_REM = 5;
 const SINGLE_LANE_MAX_REM = 30;
 export const SINGLETON_FRAME_CONTENT_WIDTH = `${TIME_AXIS_REM + SINGLE_LANE_MAX_REM}rem`;
@@ -39,9 +43,36 @@ export const SINGLETON_FRAME_MAX_WIDTH = `calc(${SINGLETON_FRAME_CONTENT_WIDTH} 
 const BLOCK_BASE =
   "absolute inset-x-1.5 rounded-md border text-left leading-tight outline-none transition-colors hover:brightness-95 active:brightness-90 after:absolute after:inset-x-0 after:-top-1.5 after:-bottom-1.5 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
 const BLOCK_CONTENT = 'absolute inset-0 flex flex-col gap-0.5 overflow-hidden px-2 sm:px-2.5';
+/**
+ * The same block in the compact table: it lives in the flow of its cell instead of being
+ * positioned on a timeline, so the status hairline and fill are the only geometry it keeps.
+ */
+const CARD_BASE =
+  'w-full rounded-md border px-2 py-1.5 text-left leading-tight outline-none transition-colors hover:brightness-95 active:brightness-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card';
 
-function positionFor(minutes: number, axisStart: number): number {
-  return (minutes - axisStart) * PX_PER_MINUTE + MARGIN;
+/** The hours a break removes from the scale: the clinic is closed between them. */
+interface LunchSpan {
+  start: number;
+  end: number;
+}
+
+/**
+ * Pixels the break takes out of the scale above this minute: the hours the clinic closes
+ * keep only the divider row. Minutes before the break keep their proportional position.
+ */
+function breakShrink(minutes: number, lunch: LunchSpan | null): number {
+  if (!lunch || minutes < lunch.end) return 0;
+  return (lunch.end - lunch.start) * PX_PER_MINUTE - BREAK_ROW_HEIGHT;
+}
+
+/**
+ * The timeline starts exactly on the first hour and ends on the last one: no outer margin,
+ * so no empty band shows up above the opening hour or under the closing one. The first and
+ * last labels are anchored to their own line instead of centred on it, which is what the
+ * margin used to buy.
+ */
+function positionFor(minutes: number, axisStart: number, lunch: LunchSpan | null): number {
+  return (minutes - axisStart) * PX_PER_MINUTE - breakShrink(minutes, lunch);
 }
 
 interface Block {
@@ -57,6 +88,16 @@ interface Block {
   tall: boolean;
   className: string;
   contentClass: string;
+  /** The same block as a cell card of the compact table, with no absolute position. */
+  cardClass: string;
+}
+
+/** One row of the compact table: an hour with something in it. */
+interface AgendaRow {
+  minute: number;
+  /** Hour of the row, as the axis words it. */
+  label: string;
+  cells: ReadonlyArray<{ dentist: Dentist; blocks: readonly Block[] }>;
 }
 
 /**
@@ -140,7 +181,64 @@ interface Block {
             La clínica no abre los {{ closedDayName() }}: solo se muestran las citas ya agendadas.
           </p>
         }
-        <div class="grid" [style.grid-template-columns]="gridColumns()">
+        @if (compact()) {
+          <!-- The compact table: one row per hour with something in it, plus the break.
+               Empty cells stay so the columns keep their alignment. -->
+          <div class="grid" [style.grid-template-columns]="gridColumns()" data-testid="agenda-compacta">
+            <div class="border-b border-border bg-card" aria-hidden="true"></div>
+            @for (d of visibleDentists(); track d.id) {
+              <div
+                data-testid="odontologo"
+                class="flex min-w-0 items-center gap-2.5 border-b border-l border-border bg-card px-3 py-2.5"
+              >
+                <span
+                  class="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground"
+                  aria-hidden="true"
+                >
+                  {{ d.initials }}
+                </span>
+                <div class="flex min-w-0 flex-col leading-tight">
+                  <span class="truncate text-sm font-semibold">{{ d.name }}</span>
+                  <span class="truncate text-xs text-muted-foreground">{{ d.specialty }}</span>
+                </div>
+              </div>
+            }
+            @for (row of compactRows(); track row.minute) {
+                <div
+                  data-testid="hora"
+                  class="flex items-start justify-end border-t border-border py-2 pr-2 text-xs font-medium tabular-nums whitespace-nowrap text-muted-foreground"
+                >
+                  {{ row.label }}
+                </div>
+                @for (cell of row.cells; track cell.dentist.id) {
+                  <div
+                    class="flex min-w-0 flex-col gap-1.5 border-t border-l border-border p-1.5"
+                    role="group"
+                    [attr.aria-label]="'Citas de ' + cell.dentist.name + ' a las ' + row.label"
+                  >
+                    @for (b of cell.blocks; track b.appointment.id) {
+                      <button
+                        type="button"
+                        (click)="selected.emit(b.appointment)"
+                        [attr.aria-label]="b.label"
+                        [class]="b.cardClass"
+                      >
+                        <span class="flex items-center justify-between gap-2">
+                          <span class="truncate text-sm font-semibold">{{ b.appointment.patientName }}</span>
+                          <span
+                            class="hidden shrink-0 text-[11px] font-semibold tracking-wide uppercase opacity-80 sm:inline"
+                            >{{ b.statusLabel }}</span
+                          >
+                        </span>
+                        <span class="block truncate text-xs tabular-nums">{{ b.procedureName }} · {{ b.range }}</span>
+                      </button>
+                    }
+                  </div>
+                }
+            }
+          </div>
+        } @else {
+        <div class="relative grid" [style.grid-template-columns]="gridColumns()">
         <!-- Headers -->
         <div class="border-b border-border bg-card" aria-hidden="true"></div>
         @for (d of visibleDentists(); track d.id) {
@@ -158,13 +256,14 @@ interface Block {
           </div>
         }
 
+        <!-- Everything under the headers shares one coordinate system: the axis, the lanes
+             and the break row, so the row lands on its hour instead of on the header. -->
+        <div class="relative [grid-column:1/-1]">
+        <div class="grid" [style.grid-template-columns]="gridColumns()">
         <!-- Hour axis: the selected day's own windows. -->
         <div class="relative" [style.height.px]="axisHeight()">
-          @for (h of hours(); track h) {
-            <span
-              class="absolute right-2 -translate-y-1/2 text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap"
-              [style.top.px]="top(h)"
-            >
+          @for (h of hours(); track h; let first = $first, last = $last) {
+            <span [class]="labelClass(h, first, last)" [style.top.px]="top(h)">
               {{ formatTimeFromMinutes(h) }}
             </span>
           }
@@ -187,22 +286,6 @@ interface Block {
                 [style.top.px]="top(h + 30)"
                 aria-hidden="true"
               ></div>
-            }
-            @if (lunchBreak(); as band) {
-              <div
-                class="absolute inset-x-0 flex items-center justify-center bg-muted/60"
-                [style.top.px]="top(band.start)"
-                [style.height.px]="band.height"
-                aria-hidden="true"
-              >
-                <span class="rounded-sm bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground">Descanso</span>
-              </div>
-            }
-            @if (nowMinutes(); as minutes) {
-              <div class="absolute inset-x-0 z-10 flex items-center" [style.top.px]="top(minutes)" aria-hidden="true">
-                <span class="-ml-1.5 size-3 rounded-full bg-destructive"></span>
-                <span class="h-0.5 flex-1 bg-destructive"></span>
-              </div>
             }
             @for (b of column.blocks; track b.appointment.id) {
               <button
@@ -239,7 +322,19 @@ interface Block {
             }
           </div>
         }
+        @if (breakSpan(); as band) {
+          <div
+            data-testid="divisor"
+            class="absolute inset-x-0 z-10 border-y border-border bg-muted"
+            [style.top.px]="top(band.start)"
+            [style.height.px]="breakRowHeight"
+            aria-hidden="true"
+          ></div>
+        }
         </div>
+        </div>
+        </div>
+        }
       }
     </div>
   `,
@@ -250,9 +345,10 @@ export class DayAgenda {
   readonly appointments = input.required<readonly Appointment[]>();
   /** Day on display `yyyy-mm-dd`. */
   readonly dateKey = input.required<string>();
-  /** Current instant, for the "now" line. */
-  readonly now = input.required<Date>();
   readonly emptyHint = input('Cambia de fecha o registra una cita nueva.');
+  /** Compact table by default: only the hours somebody works, plus the break. The page
+   * that owns the screen decides with its toolbar switch, so this stays presentational. */
+  readonly compact = input(true);
   readonly selected = output<Appointment>();
 
   protected readonly cn = cn;
@@ -277,25 +373,56 @@ export class DayAgenda {
    */
   private readonly axisStart = computed(() => this.windows()[0]?.start ?? DAY_START_FALLBACK);
   private readonly axisEnd = computed(() => this.windows().at(-1)?.end ?? DAY_END_FALLBACK);
-  protected readonly axisHeight = computed(
-    () => (this.axisEnd() - this.axisStart()) * PX_PER_MINUTE + MARGIN * 2,
-  );
-  protected readonly hours = computed(() =>
-    Array.from(
+  protected readonly axisHeight = computed(() => {
+    const span = (this.axisEnd() - this.axisStart()) * PX_PER_MINUTE;
+    const band = this.breakSpan();
+    const skipped = band ? (band.end - band.start) * PX_PER_MINUTE - BREAK_ROW_HEIGHT : 0;
+    return span - skipped;
+  });
+  protected readonly hours = computed(() => {
+    const band = this.breakSpan();
+    return Array.from(
       { length: (this.axisEnd() - this.axisStart()) / 60 + 1 },
       (_, i) => this.axisStart() + i * 60,
-    ),
-  );
-  protected readonly halfHours = computed(() => this.hours().slice(0, -1));
-
-  /** The lunch band exists only between two windows; Sunday's single window has none. */
-  protected readonly lunchBreak = computed(() => {
-    const [morning, afternoon] = this.windows();
-    return afternoon ? { start: morning.end, height: (afternoon.start - morning.end) * PX_PER_MINUTE } : null;
+    ).filter((h) => !band || h <= band.start || h >= band.end);
+  });
+  /** Half-hour rules, never inside the divider: those minutes are not on the scale. */
+  protected readonly halfHours = computed(() => {
+    const band = this.breakSpan();
+    return this.hours()
+      .slice(0, -1)
+      .filter((h) => !band || !(h + 30 > band.start && h + 30 < band.end));
   });
 
+  /**
+   * The hours the clinic closes between the two windows. The agenda draws no row for
+   * them: the scale skips them, so the morning and the afternoon meet. A day with a
+   * single window (Sunday) has none.
+   */
+  protected readonly breakSpan = computed(() => {
+    const [morning, afternoon] = this.windows();
+    return afternoon ? { start: morning.end, end: afternoon.start } : null;
+  });
+
+  protected readonly breakRowHeight = BREAK_ROW_HEIGHT;
+
   protected top(minutes: number): number {
-    return positionFor(minutes, this.axisStart());
+    return positionFor(minutes, this.axisStart(), this.breakSpan());
+  }
+
+  /**
+   * Where each hour label sits against its own line. The first hour has no room above it;
+   * the last has none below. The hour that opens the divider hangs above the band and the
+   * one that closes it hangs below, so 12:00 and 2:00 PM never collide with the row.
+   */
+  protected labelClass(minutes: number, first: boolean, last: boolean): string {
+    const band = this.breakSpan();
+    const below = first || (band !== null && minutes === band.end);
+    const above = last || (band !== null && minutes === band.start);
+    return cn(
+      'absolute right-2 text-xs font-medium text-muted-foreground tabular-nums whitespace-nowrap',
+      below ? '' : above ? '-translate-y-full' : '-translate-y-1/2',
+    );
   }
 
   /** Narrow screens cannot fit several columns: one dentist at a time with tabs. */
@@ -333,26 +460,49 @@ export class DayAgenda {
       : `${TIME_AXIS_REM}rem repeat(${count}, minmax(0, 1fr))`;
   });
 
-  /** Minutes of the current time when the day on display is today and within hours. */
-  protected readonly nowMinutes = computed(() => {
-    const now = this.now();
-    const minutes = now.getHours() * 60 + now.getMinutes();
-    return this.dateKey() === toDateKey(now) && minutes >= this.axisStart() && minutes <= this.axisEnd()
-      ? minutes
-      : null;
-  });
 
-  protected readonly columns = computed(() =>
-    this.visibleDentists().map((dentist) => ({
+  protected readonly columns = computed(() => {
+    const lunch = this.breakSpan();
+    return this.visibleDentists().map((dentist) => ({
       dentist,
       blocks: this.appointments()
         .filter((a) => a.dentistId === dentist.id)
-        .map((a) => toBlock(a, this.axisStart())),
-    })),
-  );
+        .map((a) => toBlock(a, this.axisStart(), lunch)),
+    }));
+  });
+
+  /**
+   * The compact table: one row per hour that has at least one appointment, sorted by the
+   * hour. Every dentist gets a cell in every row, empty when nothing happens there, so the
+   * columns never lose their alignment.
+   *
+   * <p>An appointment belongs to the hour it starts in, also when it ends later: the row
+   * states the start, and the card carries its own range.
+   */
+  protected readonly compactRows = computed<readonly AgendaRow[]>(() => {
+    const byHour = new Map<number, Map<string, Block[]>>();
+    for (const column of this.columns()) {
+      for (const block of column.blocks) {
+        const hour = Math.floor(toMinutes(block.appointment.time) / 60) * 60;
+        const cells = byHour.get(hour) ?? new Map<string, Block[]>();
+        cells.set(column.dentist.id, [...(cells.get(column.dentist.id) ?? []), block]);
+        byHour.set(hour, cells);
+      }
+    }
+    return [...byHour.keys()].sort((a, b) => a - b).map((minute) => ({
+      minute,
+      label: formatTimeFromMinutes(minute),
+      cells: this.visibleDentists().map((dentist) => ({
+        dentist,
+        blocks: [...(byHour.get(minute)?.get(dentist.id) ?? [])].sort(
+          (a, b) => toMinutes(a.appointment.time) - toMinutes(b.appointment.time),
+        ),
+      })),
+    }));
+  });
 }
 
-function toBlock(appointment: Appointment, axisStart: number): Block {
+function toBlock(appointment: Appointment, axisStart: number, lunch: LunchSpan | null): Block {
   const start = toMinutes(appointment.time);
   const end = endOf(appointment);
   const procedureName = appointment.procedureName;
@@ -368,11 +518,12 @@ function toBlock(appointment: Appointment, axisStart: number): Block {
     statusLabel,
     range: `${formatTime(appointment.time)}-${formatTimeFromMinutes(end)}`,
     phone: formatPhone(appointment.patientPhone),
-    top: positionFor(start, axisStart),
+    top: positionFor(start, axisStart, lunch),
     height,
     compact,
     tall: height >= 100,
     className: cn(BLOCK_BASE, STATUS_STYLES[appointment.status].block),
     contentClass: cn(BLOCK_CONTENT, compact ? 'items-stretch justify-center py-0' : 'justify-start py-1.5'),
+    cardClass: cn(CARD_BASE, STATUS_STYLES[appointment.status].block),
   };
 }
