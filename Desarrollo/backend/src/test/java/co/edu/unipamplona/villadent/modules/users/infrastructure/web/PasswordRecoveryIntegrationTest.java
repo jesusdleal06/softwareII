@@ -26,6 +26,8 @@ import com.jayway.jsonpath.JsonPath;
 import jakarta.mail.internet.MimeMessage;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -353,8 +355,41 @@ class PasswordRecoveryIntegrationTest {
     @DisplayName("CP-RF15-09: contraseña temporal desde la plataforma")
     void thePlatformHandsOutATemporaryPassword() throws Exception {
         User auxiliar = auxiliar();
+        User dentist = dentist();
         User admin = platform();
         String platformToken = loginToken(admin.email(), PASSWORD);
+
+        long clinicB = TenantTestSupport.createClinic(db, "roster-b", "Clínica B", true);
+        TenantTestSupport.createUser(db, clinicB, "Auxiliar B", uniqueEmail("roster-b"),
+                passwordHasher.hash(PASSWORD), "AUXILIAR");
+        String roster = "/api/v1/platform/clinics/" + ClinicMailboxFixture.CLINIC_ID + "/staff";
+        String assistantToken = loginToken(auxiliar.email(), PASSWORD);
+        String dentistToken = loginToken(dentist.email(), PASSWORD);
+        String rosterBody = mockMvc.perform(get(roster)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + platformToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        List<Map<String, Object>> rows = JsonPath.read(rosterBody, "$");
+        assertThat(rows).allSatisfy(row -> assertThat(row.keySet())
+                .containsExactlyInAnyOrder("id", "name", "email", "role", "active"));
+        assertThat(rows).noneMatch(row -> "Auxiliar B".equals(row.get("name")));
+        for (User member : List.of(auxiliar, dentist)) {
+            assertThat(rows).anySatisfy(row -> {
+                assertThat(((Number) row.get("id")).longValue()).isEqualTo(member.id());
+                assertThat(row.get("email")).isEqualTo(member.email());
+                assertThat(row.get("name")).isEqualTo(member.name());
+                assertThat(row.get("role")).isEqualTo(member.role().name());
+                assertThat(row.get("active")).isEqualTo(member.isActive());
+            });
+        }
+        for (String token : List.of(assistantToken, dentistToken)) {
+            mockMvc.perform(get(roster).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get(roster)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/platform/clinics/" + Long.MAX_VALUE + "/staff")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + platformToken))
+                .andExpect(status().isNotFound());
 
         String body = mockMvc.perform(post("/api/v1/platform/clinics/"
                                 + ClinicMailboxFixture.CLINIC_ID + "/staff/" + auxiliar.id()
@@ -378,7 +413,7 @@ class PasswordRecoveryIntegrationTest {
         mockMvc.perform(post("/api/v1/platform/clinics/" + ClinicMailboxFixture.CLINIC_ID
                                 + "/staff/" + auxiliar.id() + "/password/reset")
                         .header(HttpHeaders.AUTHORIZATION,
-                                "Bearer " + loginToken(dentist().email(), PASSWORD)))
+                                "Bearer " + dentistToken))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/v1/platform/clinics/" + ClinicMailboxFixture.CLINIC_ID
