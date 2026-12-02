@@ -168,6 +168,27 @@ describe('DentistProfilePage', () => {
     expect(el.querySelector('img')?.getAttribute('src')).toBe('https://example.test/laura.jpg');
   });
 
+  it('CP-RF11-06: Guardar cambios sube la foto elegida antes de guardar, sin perderla', async () => {
+    store.uploadDentistPhoto.mockResolvedValue({
+      ...PROFILE,
+      photoUrl: 'https://example.test/elegida.jpg',
+    });
+    // The real API returns the stored photo in the save response, as curl proved.
+    store.saveDentistProfile.mockResolvedValue({
+      ...PROFILE,
+      photoUrl: 'https://example.test/elegida.jpg',
+    });
+    const el = await render();
+    choosePhoto(el, photo('image/jpeg', 1024));
+    submit(el);
+    await settle();
+    await settle();
+    fixture.detectChanges();
+    expect(store.uploadDentistPhoto).toHaveBeenCalledTimes(1);
+    expect(store.saveDentistProfile).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('img')?.getAttribute('src')).toBe('https://example.test/elegida.jpg');
+  });
+
   it('shows a server 400 message under its field', async () => {
     store.saveDentistProfile.mockRejectedValue(
       new ApiError(400, null, 'La descripción no puede superar 500 caracteres.'),

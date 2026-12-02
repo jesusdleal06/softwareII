@@ -555,6 +555,7 @@ export class AssistantProfilePage implements OnInit {
     }
     this.saving.set(true);
     try {
+      if (!(await this.uploadChosenPhoto())) return;
       const saved = await this.store.saveAssistantProfile(this.toPayload(form));
       this.applyProfile(saved);
       this.notice.set('Guardaste los cambios de tu perfil.');
@@ -574,6 +575,34 @@ export class AssistantProfilePage implements OnInit {
       }
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /**
+   * Publishes the photo she chose but has not uploaded yet, so pressing «Guardar cambios»
+   * never discards it. Returns false when the upload failed: the rest is not saved.
+   */
+  private async uploadChosenPhoto(): Promise<boolean> {
+    const file = this.chosenPhoto();
+    if (!file) return true;
+    this.uploading.set(true);
+    this.photoError.set(null);
+    try {
+      const profile = await this.store.uploadAssistantPhoto(file);
+      this.photoUrl.set(profile.photoUrl);
+      this.photoPreview.set(null);
+      this.chosenPhoto.set(null);
+      return true;
+    } catch (caught) {
+      this.photoPreview.set(null);
+      this.chosenPhoto.set(null);
+      this.photoError.set(
+        caught instanceof ApiError && caught.status === 502 ? PHOTO_FAILURE : (caught as Error).message,
+      );
+      this.focusFirstInvalid();
+      return false;
+    } finally {
+      this.uploading.set(false);
     }
   }
 
