@@ -30,6 +30,11 @@ const STEPS = ['Elige tu horario', 'Tus datos', 'Confirma tu cita'] as const;
 const CONFLICT_MESSAGE = 'Este horario acaba de ser ocupado. Por favor elige otro.';
 const INCOMPLETE_MESSAGE = 'Selecciona el odontólogo, el procedimiento, el día y la hora para continuar.';
 const POLL_INTERVAL_MS = 3000;
+const VERIFICATION_STORAGE_KEY = 'villadent.phone-verification';
+const VERIFICATION_TOKEN_TTL_MS = 15 * 60 * 1000;
+const VERIFICATION_EXPIRED_MESSAGE = 'Tu verificación venció. Genera un código nuevo.';
+
+type StoredVerification = { phone: string; token: string; expiresAt: number };
 const START_ERROR_MESSAGE = 'No pudimos iniciar la verificación. Intenta de nuevo en unos minutos.';
 const SAVE_ERROR_MESSAGE = 'No pudimos guardar tu cita. Revisa tu conexión e intenta de nuevo.';
 const PHONE_HINT = '10 dígitos. Lo verificaremos por WhatsApp y a este número enviaremos el recordatorio.';
@@ -232,9 +237,22 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
                       >
                     </div>
                   }
-                  <p role="status" aria-live="polite" class="text-sm text-muted-foreground">
-                    {{ verificationState() === 'verified' ? 'Número verificado' : 'Esperando tu mensaje de WhatsApp…' }}
-                  </p>
+                  @if (verificationState() === 'pending') {
+                    <p role="status" aria-live="polite" class="text-sm text-muted-foreground">
+                      Esperando tu mensaje de WhatsApp…
+                    </p>
+                  } @else {
+                    <div
+                      role="status"
+                      class="flex items-start gap-3 rounded-xl border border-success/30 bg-success/10 p-6 leading-relaxed dark:bg-success/20"
+                    >
+                      <svg lucideCircleCheck class="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true"></svg>
+                      <div class="flex flex-col gap-1">
+                        <p class="font-semibold text-foreground">Número verificado</p>
+                        <p class="text-sm text-muted-foreground">Ya puedes confirmar tu cita.</p>
+                      </div>
+                    </div>
+                  }
                   <div class="flex flex-col gap-3 sm:flex-row-reverse">
                     <button
                       type="button"
@@ -327,6 +345,7 @@ export class BookingFlow implements OnInit, OnDestroy {
   private verificationToken: string | null = null;
   private verifiedPhone: string | null = null;
   private expiresAt: number | null = null;
+  private verifiedUntil: number | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
   private verificationGeneration = 0;
@@ -392,10 +411,16 @@ export class BookingFlow implements OnInit, OnDestroy {
 
   /** Changing the phone discards any verification already in progress (S5). */
   protected onPatientChange(next: PatientData): void {
-    if (normalizePhone(next.phone) !== normalizePhone(this.patient().phone)) {
-      this.resetVerification();
-    }
+    const previous = normalizePhone(this.patient().phone);
+    const updated = normalizePhone(next.phone);
     this.patient.set(next);
+    if (previous === updated) return;
+    if (this.verificationState() !== 'idle') {
+      this.resetVerification();
+    } else {
+      // Typing the phone after a reload may find a token saved for that same number.
+      this.restoreVerification(updated);
+    }
   }
 
   protected goToStep2(): void {
@@ -415,12 +440,14 @@ export class BookingFlow implements OnInit, OnDestroy {
       return;
     }
     this.view.set(3);
+    this.restoreVerification(this.patient().phone);
+    this.resumeVerification();
     this.scrollToTop();
   }
 
   /** Moves to another step and re-anchors focus (used by every "Atrás" and "Volver"). */
   protected goTo(view: Step): void {
-    if (view < 3) this.resetVerification();
+    if (view < 3) this.pauseVerification();
     this.view.set(view);
     this.scrollToTop();
   }
@@ -491,7 +518,9 @@ export class BookingFlow implements OnInit, OnDestroy {
       if (generation !== this.verificationGeneration) return;
       this.verificationToken = verificationToken;
       this.stopTimers();
+      this.persistVerification();
       this.verificationState.set('verified');
+      this.armVerifiedExpiry();
     } catch (error) {
       if (generation !== this.verificationGeneration) return;
       if (error instanceof ApiError && error.code && CODE_ERRORS[error.code]) {
@@ -509,6 +538,103 @@ export class BookingFlow implements OnInit, OnDestroy {
     if (this.expiryTimer !== null) clearTimeout(this.expiryTimer);
     this.pollTimer = null;
     this.expiryTimer = null;
+  }
+
+  /** Stops waiting without discarding the verification: the visitor may come back. */
+  private pauseVerification(): void {
+    this.stopTimers();
+  }
+
+  /** Re-arms polling or the token expiry when the visitor returns to step 3. */
+  private resumeVerification(): void {
+    if (this.verificationState() === 'pending') {
+      if (this.expiresAt !== null && Date.now() >= this.expiresAt) {
+        this.expire(this.verificationGeneration);
+        return;
+      }
+      this.startPolling();
+    } else if (this.verificationState() === 'verified') {
+      this.armVerifiedExpiry();
+    }
+  }
+
+  /** Keeps the token across a reload, but only for the phone that earned it. */
+  private persistVerification(): void {
+    const phone = this.verifiedPhone;
+    const token = this.verificationToken;
+    if (!phone || !token) return;
+    const expiresAt = Date.now() + VERIFICATION_TOKEN_TTL_MS;
+    this.verifiedUntil = expiresAt;
+    try {
+      const stored: StoredVerification = { phone: normalizePhone(phone), token, expiresAt };
+      sessionStorage.setItem(VERIFICATION_STORAGE_KEY, JSON.stringify(stored));
+    } catch {
+      // Storage may be unavailable; the in-memory token still completes the booking.
+    }
+  }
+
+  private readStoredVerification(): StoredVerification | null {
+    try {
+      const raw = sessionStorage.getItem(VERIFICATION_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<StoredVerification>;
+      if (
+        typeof parsed.phone !== 'string' ||
+        typeof parsed.token !== 'string' ||
+        typeof parsed.expiresAt !== 'number'
+      ) {
+        return null;
+      }
+      return { phone: parsed.phone, token: parsed.token, expiresAt: parsed.expiresAt };
+    } catch {
+      return null;
+    }
+  }
+
+  private clearStoredVerification(): void {
+    try {
+      sessionStorage.removeItem(VERIFICATION_STORAGE_KEY);
+    } catch {
+      // Nothing to remove when storage is unavailable.
+    }
+  }
+
+  private restoreVerification(phone: string): void {
+    if (this.verificationState() !== 'idle') return;
+    const normalized = normalizePhone(phone);
+    if (!normalized) return;
+    const stored = this.readStoredVerification();
+    if (!stored || stored.phone !== normalized) return;
+    if (Date.now() >= stored.expiresAt) {
+      this.clearStoredVerification();
+      return;
+    }
+    this.verificationToken = stored.token;
+    this.verifiedPhone = normalized;
+    this.verifiedUntil = stored.expiresAt;
+    this.verificationState.set('verified');
+    this.armVerifiedExpiry();
+  }
+
+  private armVerifiedExpiry(): void {
+    if (this.expiryTimer !== null) clearTimeout(this.expiryTimer);
+    const remaining = this.verifiedUntil === null ? 0 : this.verifiedUntil - Date.now();
+    if (remaining <= 0) {
+      this.expireVerified();
+      return;
+    }
+    this.expiryTimer = setTimeout(() => this.expireVerified(), remaining);
+  }
+
+  private expireVerified(): void {
+    if (this.verificationState() !== 'verified') return;
+    this.stopTimers();
+    this.verificationToken = null;
+    this.verifiedPhone = null;
+    this.verifiedUntil = null;
+    this.clearStoredVerification();
+    this.verificationError.set(VERIFICATION_EXPIRED_MESSAGE);
+    this.verificationState.set('retry');
   }
 
   protected async confirm(): Promise<void> {
@@ -536,6 +662,9 @@ export class BookingFlow implements OnInit, OnDestroy {
       });
       if (result.ok) {
         this.created.set(result.appointment);
+        this.stopTimers();
+        this.verifiedUntil = null;
+        this.clearStoredVerification();
         this.view.set('success');
       } else if (result.reason === 'cita-activa') {
         this.view.set('blocked');
@@ -568,6 +697,8 @@ export class BookingFlow implements OnInit, OnDestroy {
   private handleBookingError(error: unknown): void {
     if (error instanceof ApiError && error.code === 'PHONE_NOT_VERIFIED') {
       this.verificationToken = null;
+      this.verifiedUntil = null;
+      this.clearStoredVerification();
       this.verificationError.set(PHONE_NOT_VERIFIED_MESSAGE);
       this.verificationState.set('retry');
       return;
@@ -599,6 +730,8 @@ export class BookingFlow implements OnInit, OnDestroy {
     this.verificationToken = null;
     this.verifiedPhone = null;
     this.expiresAt = null;
+    this.verifiedUntil = null;
+    this.clearStoredVerification();
   }
 
   private scrollToTop(): void {

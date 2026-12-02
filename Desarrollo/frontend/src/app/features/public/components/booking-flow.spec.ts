@@ -46,6 +46,7 @@ describe('BookingFlow', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    sessionStorage.clear();
   });
 
   function create(): void {
@@ -595,7 +596,22 @@ describe('BookingFlow', () => {
     expect(text(el)).not.toContain('Tu código:');
   });
 
-  it('discards the verification when the patient goes back to change the phone', async () => {
+  it('shows a visible success notice when the number is verified', async () => {
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+    await verifyPhone();
+
+    const notices = Array.from(el.querySelectorAll('[role="status"]')).map((node) => text(node as HTMLElement));
+    expect(notices.some((notice) => notice.includes('Número verificado') && notice.includes('Ya puedes confirmar tu cita.'))).toBe(
+      true,
+    );
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Confirmar cita').disabled).toBe(false);
+  });
+
+  it('keeps the verification when the patient goes back without changing the phone', async () => {
     create();
     await pickSlot();
     clickButton(el, 'Continuar');
@@ -610,7 +626,93 @@ describe('BookingFlow', () => {
 
     clickButton(el, 'Continuar');
     await refresh();
+    expect(text(el)).toContain('Número verificado');
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Confirmar cita').disabled).toBe(false);
+  });
+
+  it('discards the verification when the patient changes the phone', async () => {
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+    await verifyPhone();
+    expect(text(el)).toContain('Número verificado');
+
+    clickButton(el, 'Atrás');
+    await refresh();
+    typeInto(el.querySelector('#pac-telefono') as HTMLInputElement, '301 111 2233');
+    fixture.detectChanges();
+    clickButton(el, 'Continuar');
+    await refresh();
+
     expect(text(el)).not.toContain('Número verificado');
     expect(getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp')).toBeTruthy();
+  });
+
+  it('restores the verification after a reload within 15 minutes', async () => {
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+    await verifyPhone();
+    expect(text(el)).toContain('Número verificado');
+    fixture.destroy();
+
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+
+    expect(text(el)).toContain('Número verificado');
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Confirmar cita').disabled).toBe(false);
+    expect(api.startPhoneVerification).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not restore the verification for a different phone', async () => {
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+    await verifyPhone();
+    fixture.destroy();
+
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '301 111 2233');
+
+    expect(text(el)).not.toContain('Número verificado');
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp')).toBeTruthy();
+  });
+
+  it('expires the verified state after 15 minutes', async () => {
+    api.exchangeVerificationToken.mockRejectedValue(
+      new ApiError(409, 'VERIFICATION_PENDING', 'Aún no recibimos tu mensaje de WhatsApp.'),
+    );
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Ana Pérez', '300 999 8877');
+
+    vi.useFakeTimers();
+    getByText<HTMLButtonElement>(el, 'button', 'Verificar por WhatsApp').click();
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+
+    api.exchangeVerificationToken.mockResolvedValue({ verificationToken: 'vt-1' });
+    await vi.advanceTimersByTimeAsync(3_000);
+    fixture.detectChanges();
+    expect(text(el)).toContain('Número verificado');
+
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1_000);
+    fixture.detectChanges();
+    expect(text(el)).toContain('Tu verificación venció. Genera un código nuevo.');
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Generar un código nuevo')).toBeTruthy();
   });
 });
