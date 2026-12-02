@@ -75,7 +75,7 @@ Tareas de implementación, divididas para dos desarrolladores:
 | AD3 | **Resolución de la clínica según el punto de entrada:** <ul><li>Personal: claim `clinicId` del JWT.</li><li>Público: host de la petición (`{slug}.<dominio-plataforma>` o un dominio propio verificado). El frontend envía `X-Clinic-Slug` en subdominios de plataforma y `X-Clinic-Host` en dominios propios; la API solo acepta una coincidencia exacta con un dominio verificado para esta última cabecera.</li><li>Enlace de gestión: la clínica sale de la fila de la cita.</li><li>Webhooks: `metadata.phone_number_id`.</li></ul> | Cada punto de entrada tiene una fuente de verdad que no se puede falsificar. | Prefijo de ruta `/c/{slug}` (URLs peores; choca con la ruta existente `/cita/`). |
 | AD4 | **Un usuario pertenece a una sola clínica** (`usuarios.id_clinica`). El correo es único por clínica. Los administradores de plataforma tienen `id_clinica = NULL` y rol `PLATAFORMA`. | Coincide con los roles actuales. Evita por ahora una tabla de membresías. | Membresías muchos a muchos (se pospone hasta que un odontólogo trabaje en dos clínicas). |
 | AD5 | **La configuración de la clínica vive en el backend** (módulo nuevo `clinics`) y se entrega al frontend como JSON público. Sin CMS. | Ver §1. | CMS headless. |
-| AD6 | **Credenciales de WhatsApp por clínica**, cifradas (AES-GCM, llave en la variable de entorno `APP_CREDENTIALS_KEY`). La plataforma opera como Tech Provider de Meta con Embedded Signup, así cada clínica conecta su propia cuenta de WhatsApp Business (WABA) y su número. Mientras eso no exista, el administrador de plataforma ingresa las credenciales. | Los mensajes deben salir del número de la clínica. Los precios y la calidad de Meta se miden por WABA. | Un solo número compartido de la plataforma (el paciente vería un remitente que no es su clínica). |
+| AD6 | **Credenciales de WhatsApp por clínica**, cifradas (AES-GCM, llave en la variable de entorno `APP_CREDENTIALS_KEY`). La plataforma opera como Tech Provider de Meta con Embedded Signup, así cada clínica conecta su propia cuenta de WhatsApp Business (WABA) y su número. Mientras eso no exista, el administrador de plataforma ingresa las credenciales. Ver `b13-embedded-signup-spec.md` para el flujo de Embedded Signup y `meta-tech-provider-guia.md` para el alta en Meta. | Los mensajes deben salir del número de la clínica. Los precios y la calidad de Meta se miden por WABA. | Un solo número compartido de la plataforma (el paciente vería un remitente que no es su clínica). |
 
 ---
 
@@ -269,7 +269,7 @@ Si fallan las credenciales de una clínica, solo se marcan como fallidos sus rec
   - La clínica se resuelve con `entry[].changes[].value.metadata.phone_number_id`, buscándolo en `credenciales_whatsapp.phone_number_id`.
   - Un id desconocido se registra en el log y se responde 200 (para que Meta no reintente) sin hacer nada más.
   - El manejador local de hoy solo lee `from` y el texto, así que debe empezar a leer `metadata`.
-- **Embedded Signup (fase 4):** la pantalla del administrador de plataforma abre el Embedded Signup de Meta y guarda la WABA, el phone-number-id y el token de usuario de sistema que devuelve.
+- **Embedded Signup (fase 4):** la pantalla del administrador de plataforma abre el Embedded Signup de Meta y guarda la WABA, el phone-number-id y el token de usuario de sistema que devuelve. Ver `b13-embedded-signup-spec.md`.
 
 ### 5.7 Reportes
 
