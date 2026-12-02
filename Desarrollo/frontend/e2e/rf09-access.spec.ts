@@ -35,7 +35,7 @@ test('CP-RF09-01: shows only the signed-in role functions', async ({ page }) => 
   await expect(dentistNav.getByRole('link', { name: 'Reportes', exact: true })).toHaveCount(0);
 
   // The dentist still reaches her own profile, from the account menu.
-  await page.getByRole('button', { name: /^Abrir el menú de la cuenta de/ }).click();
+  await page.getByRole('button', { name: /cuenta de Laura Villamizar/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Mi perfil', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Configuración de la clínica' })).toHaveCount(0);
 });

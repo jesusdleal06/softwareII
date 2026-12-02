@@ -117,7 +117,11 @@ describe('StaffUserMenu', () => {
     expect(tooltip).not.toBeNull();
     expect(text(tooltip)).toContain('Ana María Rueda');
     expect(text(tooltip)).toContain('Auxiliar administrativa');
-    expect(trigger(el).getAttribute('aria-describedby')).toBe(tooltip.id);
+    // WCAG 2.5.3: the initials painted in the circle travel inside the accessible name.
+    const label = trigger(el).getAttribute('aria-label') ?? '';
+    expect(label).toContain('AM');
+    expect(label).toContain('Ana María Rueda');
+    expect(label).toContain('Auxiliar administrativa');
   });
 
   it('opens the four actions of the auxiliary from the avatar and moves the focus inside', async () => {

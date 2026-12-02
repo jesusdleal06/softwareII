@@ -54,8 +54,7 @@ const MENU_ITEM_DANGER = `${MENU_ITEM_BASE} text-destructive hover:bg-destructiv
         type="button"
         aria-haspopup="menu"
         [attr.aria-expanded]="open()"
-        [attr.aria-label]="'Abrir el menú de la cuenta de ' + user.name"
-        [attr.aria-describedby]="open() ? null : tooltipId"
+        [attr.aria-label]="triggerLabel()"
         (click)="toggle()"
         (keydown.arrowdown)="openWithFocus($event)"
         class="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-secondary text-sm font-semibold text-secondary-foreground outline-none transition-colors hover:bg-secondary/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
@@ -71,7 +70,6 @@ const MENU_ITEM_DANGER = `${MENU_ITEM_BASE} text-destructive hover:bg-destructiv
       @if (!open()) {
         <span
           role="tooltip"
-          [id]="tooltipId"
           class="pointer-events-none absolute right-0 top-full z-30 hidden w-max max-w-60 flex-col rounded-md border border-border bg-popover px-3 py-2 text-left group-hover:flex group-focus-within:flex"
         >
           <span class="text-sm font-semibold text-foreground">{{ user.name }}</span>
@@ -128,7 +126,6 @@ export class StaffUserMenu {
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  protected readonly tooltipId = 'cuenta-globo';
   protected readonly menuItem = MENU_ITEM;
   protected readonly dangerItem = MENU_ITEM_DANGER;
   protected readonly session = this.store.session;
@@ -137,6 +134,17 @@ export class StaffUserMenu {
   private readonly theme = signal<Theme>(currentTheme());
 
   protected readonly menuSections = computed(() => sectionsFor(this.session()?.role, 'menu'));
+  /**
+   * The initials are painted inside the button, so WCAG 2.5.3 wants them inside its
+   * accessible name as well (`label-content-name-mismatch`); the role keeps the
+   * information the old static block carried.
+   */
+  protected readonly triggerLabel = computed(() => {
+    const session = this.session();
+    if (!session) return 'Cuenta';
+    const initials = this.initials();
+    return `${initials ? `${initials}, ` : ''}cuenta de ${session.name}, ${session.role}`;
+  });
   protected readonly isDark = computed(() => this.theme() === 'dark');
   /** The action, not the state: the menu row names what the click does. */
   protected readonly themeLabel = computed(() =>
