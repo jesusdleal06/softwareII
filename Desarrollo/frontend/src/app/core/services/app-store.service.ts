@@ -185,9 +185,21 @@ export class AppStore {
     this.appointmentsState.set(appointments.map(mapStaffAppointment));
   }
 
-  async availability(dentistId: string, procedureId: string, date: string): Promise<string[]> {
+  /**
+   * Free slots of a dentist, procedure and day. `staff` picks the authenticated read the
+   * agenda screens use: the public one is throttled per client IP, which a clinic shares
+   * between its staff and its patients, so the manual panel would lose its hours there.
+   */
+  async availability(
+    dentistId: string,
+    procedureId: string,
+    date: string,
+    staff = false,
+  ): Promise<string[]> {
     if (!dentistId || !procedureId || !date) return [];
-    const response = await this.api.availability(dentistId, procedureId, date);
+    const response = staff
+      ? await this.api.staffAvailability(dentistId, procedureId, date)
+      : await this.api.availability(dentistId, procedureId, date);
     return response.slots;
   }
 

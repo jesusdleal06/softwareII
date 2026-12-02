@@ -162,7 +162,15 @@ describe('SlotPicker', () => {
     store.availability.mockResolvedValue(['08:00', '08:30', '09:00', '12:00', '12:30']);
     const el = await render({ dentistId: 'd1', procedureId: 'p1', date: SUNDAY, time: '' });
     expect(hours(el)).toEqual(['8:00 AM', '8:30 AM', '9:00 AM', '12:00 PM', '12:30 PM']);
-    expect(store.availability).toHaveBeenCalledWith('d1', 'p1', SUNDAY);
+    expect(store.availability).toHaveBeenCalledWith('d1', 'p1', SUNDAY, false);
+  });
+
+  // The staff screens read the authenticated availability: the public one is throttled per
+  // client IP, which the clinic shares with its patients, and the manual panel lost its hours.
+  it('asks for the staff availability read when the panel is staff', async () => {
+    store.availability.mockResolvedValue(['08:00']);
+    await render({ dentistId: 'd1', procedureId: 'p1', date: SUNDAY, time: '' }, { staff: true });
+    expect(store.availability).toHaveBeenCalledWith('d1', 'p1', SUNDAY, true);
   });
 
   it('offers no slot buttons on a closed Saturday', async () => {
