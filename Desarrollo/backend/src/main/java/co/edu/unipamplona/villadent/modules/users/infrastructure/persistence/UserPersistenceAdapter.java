@@ -55,6 +55,23 @@ public class UserPersistenceAdapter implements UserRepository {
     }
 
     /**
+     * The clinic is an argument, not the clinic of the request: a reset link names the
+     * clinic of its account. The context is switched around the query so the pool tags the
+     * connection with that clinic and row level security can see the row.
+     */
+    @Override
+    public Optional<User> findByIdInClinic(Long clinicId, Long userId) {
+        return TenantContext.callWith(clinicId,
+                () -> users.findByIdAndClinicId(userId, clinicId).map(this::toDomain));
+    }
+
+    /** Same rule as the explicit finder: the save runs under the clinic of the account. */
+    @Override
+    public User saveInClinic(Long clinicId, User user) {
+        return TenantContext.callWith(clinicId, () -> save(user));
+    }
+
+    /**
      * The clinic comes as an argument instead of from the request because the second
      * step of the login knows it from the signed challenge. A null clinic is a platform
      * account, which the clinic pool cannot see.

@@ -206,8 +206,14 @@ export function agendaAppointment(
   dentistName: string,
   patientName: string,
 ): Locator {
+  // The agenda opens in the compact table, where a dentist's blocks live in
+  // `Citas de <dentist> a las <hour>` groups; the full-day view uses one column per
+  // dentist (`Agenda de <dentist>`). Match the group of whichever view is on screen.
+  const dentist = escapeRegExp(dentistName);
   return page
-    .getByRole('group', { name: `Agenda de ${dentistName}` })
+    .getByRole('group', {
+      name: new RegExp(`(?:Agenda de ${dentist}$|Citas de ${dentist} a las )`),
+    })
     .getByRole('button', { name: new RegExp(escapeRegExp(patientName)) });
 }
 
