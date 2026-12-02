@@ -93,6 +93,8 @@ export function createFakeStore(options: { now?: Date; session?: Session | null;
   const assistantsState = signal<Assistant[]>([...ASSISTANTS]);
   const proceduresState = signal<Procedure[]>([...PROCEDURES]);
   const sessionState = signal<Session | null>(options.session === undefined ? ASSISTANT_SESSION : options.session);
+  // The header avatar keeps the initials in the double: no test depends on a photo there.
+  const staffPhotoState = signal<string | null>(null);
 
   let profile: DentistProfile = {
     id: 'd1',
@@ -124,16 +126,19 @@ export function createFakeStore(options: { now?: Date; session?: Session | null;
     assistantsState,
     proceduresState,
     sessionState,
+    staffPhotoState,
     appointments: appointmentsState.asReadonly(),
     dentists: dentistsState.asReadonly(),
     assistants: assistantsState.asReadonly(),
     procedures: proceduresState.asReadonly(),
     session: sessionState.asReadonly(),
+    staffPhoto: staffPhotoState.asReadonly(),
     isAuthenticated: computed(() => sessionState() !== null),
     now: () => new Date(now),
     dentistById: (id: string) => dentistsState().find((d) => d.id === id),
     procedureById: (id: string) => proceduresState().find((p) => p.id === id),
     ensureCatalogs: vi.fn(async () => undefined),
+    loadStaffPhoto: vi.fn(async () => undefined),
     dentistProfile: vi.fn(async (): Promise<DentistProfile> => profile),
     saveDentistProfile: vi.fn(async (payload: DentistProfilePayload): Promise<DentistProfile> => {
       profile = {

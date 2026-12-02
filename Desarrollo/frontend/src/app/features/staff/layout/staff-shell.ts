@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { LucideChartColumn, LucideCalendarDays, LucideClipboardList, LucideLogOut, LucideSettings, LucideStethoscope, LucideUserRound, LucideUsers } from '@lucide/angular';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { LucideChartColumn, LucideCalendarDays, LucideClipboardList, LucideStethoscope, LucideUsers } from '@lucide/angular';
 import { AppStore } from '../../../core/services/app-store.service';
 import { cn } from '../../../shared/ui/class-names';
 import { Logo } from '../../../shared/ui/logo';
-import { ThemeToggle } from '../../../shared/ui/theme-toggle';
-import { STAFF_SECTIONS } from '../staff-sections';
+import { sectionsFor } from '../staff-sections';
+import { StaffUserMenu } from './staff-user-menu';
 
 /**
  * The section switcher is taste's software tab: the current section is the ink pill
@@ -25,7 +25,10 @@ const MOBILE_ACTIVE = 'bg-primary text-primary-foreground';
 const MOBILE_LINK =
   'flex min-h-12 grow basis-auto items-center justify-center gap-2 rounded-md px-2 text-sm font-medium outline-none transition-colors select-none active:translate-y-px focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card';
 
-/** Staff panel layout (container): header with role-based navigation, user and logout. */
+/**
+ * Staff panel layout (container): header with the role-based working sections and the
+ * account menu (profile, clinic settings, theme, logout) on the right.
+ */
 @Component({
   selector: 'app-staff-shell',
   imports: [
@@ -33,14 +36,11 @@ const MOBILE_LINK =
     RouterLink,
     RouterLinkActive,
     Logo,
-    ThemeToggle,
+    StaffUserMenu,
     LucideCalendarDays,
     LucideClipboardList,
     LucideChartColumn,
-    LucideLogOut,
-    LucideSettings,
     LucideStethoscope,
-    LucideUserRound,
     LucideUsers,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -77,12 +77,6 @@ const MOBILE_LINK =
                     @case ('reportes') {
                       <svg lucideChartColumn class="size-5" aria-hidden="true"></svg>
                     }
-                    @case ('configuracion') {
-                      <svg lucideSettings class="size-5" aria-hidden="true"></svg>
-                    }
-                    @case ('mi-perfil') {
-                      <svg lucideUserRound class="size-5" aria-hidden="true"></svg>
-                    }
                     @case ('procedimientos') {
                       <svg lucideStethoscope class="size-5" aria-hidden="true"></svg>
                     }
@@ -96,26 +90,7 @@ const MOBILE_LINK =
             </nav>
           </div>
           <div class="flex shrink-0 items-center gap-2 sm:gap-3">
-            <app-theme-toggle />
-            <div class="hidden flex-col items-end leading-tight sm:flex">
-              <span class="text-sm font-semibold">{{ user.name }}</span>
-              <span class="text-xs font-medium text-muted-foreground">{{ user.role }}</span>
-            </div>
-            <span
-              class="flex size-11 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground sm:hidden"
-              aria-hidden="true"
-            >
-              {{ initials() }}
-            </span>
-            <button
-              type="button"
-              (click)="logout()"
-              class="btn-quiet min-h-11 px-3 sm:px-4"
-            >
-              <svg lucideLogOut class="size-4" aria-hidden="true"></svg>
-              <span class="hidden sm:inline">Cerrar sesión</span>
-              <span class="sr-only sm:hidden">Cerrar sesión</span>
-            </button>
+            <app-staff-user-menu />
           </div>
         </div>
         <nav aria-label="Secciones del panel (móvil)" class="flex flex-wrap gap-1 border-t border-border p-1 lg:hidden">
@@ -137,12 +112,6 @@ const MOBILE_LINK =
                 @case ('reportes') {
                   <svg lucideChartColumn class="size-5" aria-hidden="true"></svg>
                 }
-                @case ('configuracion') {
-                  <svg lucideSettings class="size-5" aria-hidden="true"></svg>
-                }
-                @case ('mi-perfil') {
-                  <svg lucideUserRound class="size-5" aria-hidden="true"></svg>
-                }
                 @case ('procedimientos') {
                   <svg lucideStethoscope class="size-5" aria-hidden="true"></svg>
                 }
@@ -163,7 +132,6 @@ const MOBILE_LINK =
 })
 export class StaffShell {
   private readonly store = inject(AppStore);
-  private readonly router = inject(Router);
 
   protected readonly cn = cn;
   protected readonly desktopLink = DESKTOP_LINK;
@@ -173,24 +141,6 @@ export class StaffShell {
   protected readonly mobileActive = MOBILE_ACTIVE;
   protected readonly session = this.store.session;
 
-  /** Sections the current role may open. */
-  protected readonly sections = computed(() => {
-    const role = this.session()?.role;
-    return STAFF_SECTIONS.filter((s) => !!role && s.roles.includes(role));
-  });
-
-  /** Mobile avatar: first letters of the first two names, without the `Dr./Dra.` title. */
-  protected readonly initials = computed(() =>
-    (this.session()?.name ?? '')
-      .replace(/^Dra?\.\s*/, '')
-      .split(' ')
-      .slice(0, 2)
-      .map((p) => p[0])
-      .join(''),
-  );
-
-  protected logout(): void {
-    this.store.logout();
-    void this.router.navigateByUrl('/ingreso');
-  }
+  /** Working sections the current role may open; account actions live in the avatar menu. */
+  protected readonly sections = computed(() => sectionsFor(this.session()?.role, 'nav'));
 }
