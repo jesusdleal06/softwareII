@@ -19,13 +19,18 @@ const BRANDED: ClinicConfig = {
 
 describe('Logo', () => {
   /** `null` is a host whose clinic never answered: the neutral brand of the app must hold. */
-  function render(clinic: ClinicConfig | null = null, compact = false): HTMLElement {
+  function render(
+    clinic: ClinicConfig | null = null,
+    compact = false,
+    neutral = false,
+  ): HTMLElement {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideFakeClinicConfig(clinic)],
     });
     const fixture = TestBed.createComponent(Logo);
     fixture.componentRef.setInput('href', '/panel');
     fixture.componentRef.setInput('compact', compact);
+    fixture.componentRef.setInput('neutral', neutral);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -54,8 +59,20 @@ describe('Logo', () => {
     expect(link.getAttribute('aria-label')).toContain('AgendaPro');
   });
 
+  it('keeps the product brand on a host that resolves a clinic', () => {
+    const el = render(BRANDED, false, true);
+    const [light, dark] = Array.from(el.querySelectorAll('a img'));
+    const link = el.querySelector('a') as HTMLAnchorElement;
+
+    expect(light.getAttribute('src')).toBe('brand/agendapro-logo.svg');
+    expect(dark.getAttribute('src')).toBe('brand/agendapro-logo-dark.svg');
+    expect(link.getAttribute('aria-label')).toBe('AgendaPro, ir al inicio');
+  });
+
   it('hides the product name on phones so the header controls fit', () => {
-    const name = Array.from(render().querySelectorAll('a span')).find((span) => text(span) === 'AgendaPro') as HTMLElement;
+    const name = Array.from(render().querySelectorAll('a span')).find(
+      (span) => text(span) === 'AgendaPro',
+    ) as HTMLElement;
     expect(name.className).toContain('hidden');
     expect(name.className).toContain('sm:block');
   });
@@ -90,7 +107,9 @@ describe('Logo', () => {
   it('renders the logos the clinic uploaded instead of the packaged ones', () => {
     const [light, dark] = Array.from(render(BRANDED).querySelectorAll('a img'));
     expect(light.getAttribute('src')).toBe('https://res.cloudinary.com/agendapro/villadent.png');
-    expect(dark.getAttribute('src')).toBe('https://res.cloudinary.com/agendapro/villadent-oscuro.png');
+    expect(dark.getAttribute('src')).toBe(
+      'https://res.cloudinary.com/agendapro/villadent-oscuro.png',
+    );
     // A Cloudinary upload has no known box, so the image keeps its own.
     expect(light.getAttribute('width')).toBeNull();
     expect(dark.getAttribute('height')).toBeNull();

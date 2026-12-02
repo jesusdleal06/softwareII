@@ -3,6 +3,7 @@ import { CreateClinicPayload } from '../../../core/api/api.types';
 import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
 import { TextField } from '../../../shared/ui/field';
+import { focusFirstInvalid } from '../../../shared/ui/focus-first-invalid';
 
 /**
  * Everything «Nueva clínica» asks for, which is exactly what
@@ -147,7 +148,12 @@ export function toCreateClinicPayload(form: ClinicCreateFormValue): CreateClinic
         <p appAlertMessage>{{ message }}</p>
       }
 
-      <form class="flex flex-col gap-4" novalidate (submit)="submit($event)">
+      <form
+        class="flex flex-col gap-4"
+        novalidate
+        [attr.aria-busy]="saving() ? 'true' : null"
+        (submit)="submit($event)"
+      >
         <div class="grid gap-4 sm:grid-cols-2">
           <app-text-field
             fieldId="nueva-slug"
@@ -295,7 +301,10 @@ export class ClinicCreateForm {
     if (this.saving()) return;
     const errors = validateClinicCreate(this.value());
     this.errors.set(errors);
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) {
+      focusFirstInvalid(event.currentTarget as HTMLElement);
+      return;
+    }
     this.submitForm.emit(toCreateClinicPayload(this.value()));
   }
 }

@@ -91,6 +91,7 @@ describe('ClinicNotFoundPage', () => {
     expect(platform?.title).toBe('Plataforma · AgendaPro');
     expect(platform?.canActivate).toHaveLength(2);
     expect(platform?.data?.[ROUTE_ROLES_KEY]).toEqual(['Plataforma']);
-    expect(platform?.children).toBeUndefined();
+    expect(platform?.children).toHaveLength(1);
+    expect(platform?.children?.[0]?.path).toBe('');
   });
 });

@@ -143,4 +143,37 @@ describe('ClinicWhatsAppForm', () => {
     expect(field(fixture, 'whatsapp-token').value).toBe('');
     expect(field(fixture, 'whatsapp-numero-id').value).toBe('');
   });
+
+  it('is a panel inside the clinic row, not a card inside a card', async () => {
+    const fixture = await open();
+
+    expect(el(fixture).querySelector('section.card')).toBeNull();
+    expect(el(fixture).querySelector('.border-t')).not.toBeNull();
+  });
+
+  it('moves focus to the first invalid field instead of leaving it on the button', async () => {
+    const fixture = await open();
+    clickButton(el(fixture), 'Guardar credenciales');
+    fixture.detectChanges();
+    await settle();
+
+    expect(document.activeElement?.id).toBe('whatsapp-numero-id');
+  });
+
+  it('marks the form busy while saving and offers a way to cancel', async () => {
+    const fixture = await open({ saving: true });
+    let cancelled = 0;
+    fixture.componentInstance.cancelForm.subscribe(() => (cancelled += 1));
+
+    expect(el(fixture).querySelector('form')?.getAttribute('aria-busy')).toBe('true');
+    const cancel = Array.from(el(fixture).querySelectorAll('button')).find((button) =>
+      text(button).includes('Cancelar'),
+    ) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+
+    fixture.componentRef.setInput('saving', false);
+    fixture.detectChanges();
+    cancel.click();
+    expect(cancelled).toBe(1);
+  });
 });
