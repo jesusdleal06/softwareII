@@ -3,6 +3,7 @@ import { ClinicEmailPayload } from '../../../core/api/api.types';
 import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
 import { TextField } from '../../../shared/ui/field';
+import { focusFirstInvalid } from '../../../shared/ui/focus-first-invalid';
 
 /** Text the form always shows so nobody waits for a secret the screen will never show again. */
 export const PASSWORD_NEVER_SHOWN_NOTICE =
@@ -120,7 +121,7 @@ function isSmtpPort(value: string): boolean {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    <section class="card flex flex-col gap-4">
+    <section class="flex flex-col gap-4 border-t border-border pt-4">
       <div class="flex flex-col gap-1">
         <h2 class="text-lg font-semibold text-foreground">Correo de identidad</h2>
         <p class="text-sm text-muted-foreground text-pretty">
@@ -133,7 +134,12 @@ function isSmtpPort(value: string): boolean {
         <p appAlertMessage>{{ message }}</p>
       }
 
-      <form class="flex flex-col gap-4" novalidate (submit)="submit($event)">
+      <form
+        class="flex flex-col gap-4"
+        novalidate
+        [attr.aria-busy]="saving() ? 'true' : null"
+        (submit)="submit($event)"
+      >
         <div class="grid gap-4 sm:grid-cols-2">
           <app-text-field
             fieldId="correo-servidor"
@@ -202,11 +208,19 @@ function isSmtpPort(value: string): boolean {
           />
         </div>
 
-        <p class="text-sm text-muted-foreground text-pretty">{{ PASSWORD_NEVER_SHOWN_NOTICE }}</p>
-
-        <div>
+        <div class="flex flex-wrap items-center gap-3">
           <button type="submit" appBigButton size="md" [disabled]="saving()">
             {{ saving() ? 'Guardando…' : 'Guardar credenciales' }}
+          </button>
+          <button
+            type="button"
+            appBigButton
+            variant="secondary"
+            size="md"
+            [disabled]="saving()"
+            (click)="cancel()"
+          >
+            Cancelar
           </button>
         </div>
       </form>
@@ -218,6 +232,8 @@ export class ClinicEmailForm {
   readonly saving = input(false);
   readonly submitError = input<string | null>(null);
   readonly submitForm = output<ClinicEmailPayload>();
+  /** The administrator no longer wants to edit these credentials. */
+  readonly cancelForm = output<void>();
 
   protected readonly PASSWORD_NEVER_SHOWN_NOTICE = PASSWORD_NEVER_SHOWN_NOTICE;
   protected readonly MAX_EMAIL_HOST_LENGTH = MAX_EMAIL_HOST_LENGTH;
@@ -239,12 +255,20 @@ export class ClinicEmailForm {
     }
   }
 
+  protected cancel(): void {
+    if (this.saving()) return;
+    this.cancelForm.emit();
+  }
+
   protected submit(event: Event): void {
     event.preventDefault();
     if (this.saving()) return;
     const errors = validateClinicEmail(this.value());
     this.errors.set(errors);
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) {
+      focusFirstInvalid(event.currentTarget as HTMLElement);
+      return;
+    }
     this.submitForm.emit(toClinicEmailPayload(this.value()));
   }
 }

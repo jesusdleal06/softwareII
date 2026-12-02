@@ -44,7 +44,13 @@ function logoImage(logoUrl: string | null | undefined, fallback: LogoImage): Log
   template: `
     <a [routerLink]="href()" [class]="linkClass()" [attr.aria-label]="ariaLabel()">
       @if (compact()) {
-        <img src="brand/agendapro-icon-192.png" alt="" width="192" height="192" class="size-10 shrink-0 rounded-full" />
+        <img
+          src="brand/agendapro-icon-192.png"
+          alt=""
+          width="192"
+          height="192"
+          class="size-10 shrink-0 rounded-full"
+        />
       } @else {
         <!-- Two assets, one per theme: the header swaps to the logo drawn for the dark
              ground instead of putting a white plate behind the light one. -->
@@ -63,7 +69,10 @@ function logoImage(logoUrl: string | null | undefined, fallback: LogoImage): Log
           class="hidden h-10 w-auto shrink-0 dark:block"
         />
         <!-- Hidden on phones: the logo already identifies the site and the controls need the room. -->
-        <span class="hidden min-w-0 truncate border-l border-border pl-2 text-xs font-medium text-muted-foreground sm:block">{{ productName }}</span>
+        <span
+          class="hidden min-w-0 truncate border-l border-border pl-2 text-xs font-medium text-muted-foreground sm:block"
+          >{{ productName }}</span
+        >
       }
     </a>
   `,
@@ -71,6 +80,11 @@ function logoImage(logoUrl: string | null | undefined, fallback: LogoImage): Log
 export class Logo {
   readonly href = input('/');
   readonly compact = input(false);
+  /**
+   * Keep the product's own mark even when the host resolves a clinic: the platform panel
+   * administers every clinic and must not wear the brand of whichever one the host names.
+   */
+  readonly neutral = input(false);
   /** Extra classes for the link (prototype `className`). */
   readonly extraClass = input('');
 
@@ -78,8 +92,11 @@ export class Logo {
   private readonly clinic = inject(ClinicConfigService).clinic;
 
   protected readonly productName = PRODUCT_NAME;
-  protected readonly light = computed(() => logoImage(this.clinic()?.branding.logoUrl, NEUTRAL_LOGO));
+  protected readonly light = computed(() =>
+    this.neutral() ? NEUTRAL_LOGO : logoImage(this.clinic()?.branding.logoUrl, NEUTRAL_LOGO),
+  );
   protected readonly dark = computed(() => {
+    if (this.neutral()) return NEUTRAL_LOGO_DARK;
     const branding = this.clinic()?.branding;
     // The dark theme inherits the light logo when the clinic uploaded no dark one; only a
     // clinic with no logo at all falls back to the packaged dark mark.
@@ -91,8 +108,10 @@ export class Logo {
    * label-content-name-mismatch).
    */
   protected readonly ariaLabel = computed(() => {
-    const clinicName = this.clinic()?.shortName;
-    return clinicName ? `${clinicName} ${PRODUCT_NAME}, ir al inicio` : `${PRODUCT_NAME}, ir al inicio`;
+    const clinicName = this.neutral() ? null : this.clinic()?.shortName;
+    return clinicName
+      ? `${clinicName} ${PRODUCT_NAME}, ir al inicio`
+      : `${PRODUCT_NAME}, ir al inicio`;
   });
 
   protected linkClass(): string {

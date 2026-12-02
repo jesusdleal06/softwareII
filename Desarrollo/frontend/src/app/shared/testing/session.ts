@@ -23,6 +23,15 @@ export const DENTIST_SESSION: Session = {
   token: 'test-token-dentist',
 };
 
+/** Platform administrator (S8). */
+export const PLATFORM_SESSION: Session = {
+  email: 'plataforma@agendapro.co',
+  name: 'Plataforma',
+  role: 'Plataforma',
+  userId: '9',
+  token: 'test-token-platform',
+};
+
 /** In-memory `sessionStorage` replacement, optionally holding a saved staff session. */
 export function memoryStorage(session?: Session): SessionStorageLike & { data: Map<string, string> } {
   const data = new Map<string, string>();

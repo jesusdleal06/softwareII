@@ -1,12 +1,13 @@
-import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  InjectionToken,
+  ElementRef,
   OnInit,
+  computed,
   inject,
   signal,
 } from '@angular/core';
+import { LucideExternalLink } from '@lucide/angular';
 import { ApiError } from '../../../core/api/api-error';
 import { ClinicApi } from '../../../core/api/clinic-api';
 import {
@@ -17,42 +18,16 @@ import {
   CreateClinicPayload,
   PlatformClinicDto,
 } from '../../../core/api/api.types';
-import { clinicSlugFromHostname } from '../../../core/clinic/clinic-slug';
 import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
 import { TextField } from '../../../shared/ui/field';
 import { ClinicCreateForm } from '../components/clinic-create-form';
 import { ClinicEmailForm } from '../components/clinic-email-form';
 import { ClinicWhatsAppForm } from '../components/clinic-whatsapp-form';
+import { PAGE_HOST, clinicSiteUrl } from '../platform-host';
 
 const LOAD_ERROR = 'No pudimos cargar las clínicas. Intenta de nuevo.';
 const DOMAIN_SAVED = 'Guardamos el dominio propio de la clínica.';
-
-/**
- * Where the page is open. A token of its own, defaulting to the real location, so a spec
- * can place the panel on any host and check the address it prints for a new clinic (S8).
- */
-export const PAGE_HOST = new InjectionToken<Pick<Location, 'protocol' | 'hostname' | 'port'>>(
-  'PAGE_HOST',
-  { providedIn: 'root', factory: () => inject(DOCUMENT).location },
-);
-
-/**
- * Public address of a clinic site: the platform panel runs on `admin.<domain>` and each
- * clinic on `<slug>.<domain>`, so the slug replaces the platform host's first label while
- * the protocol and port stay. A host without that shape — a bare `localhost`, an IPv4 or
- * IPv6 address — yields `null`: the caller names the slug instead of inventing an address.
- */
-function publicSiteUrl(
-  host: Pick<Location, 'protocol' | 'hostname' | 'port'>,
-  slug: string,
-): string | null {
-  const hostname = (host.hostname ?? '').replace(/\.$/, '');
-  // `clinicSlugFromHostname` already owns what a host with a replaceable label is.
-  if (!host.protocol || !clinicSlugFromHostname(hostname)) return null;
-  const domain = hostname.split('.').slice(1).join('.');
-  return `${host.protocol}//${slug}.${domain}${host.port ? `:${host.port}` : ''}`;
-}
 
 /**
  * Platform administration of the clinics (S8): the list, the creation of a clinic with
@@ -65,23 +40,53 @@ function publicSiteUrl(
  */
 @Component({
   selector: 'app-platform-clinics-page',
-  imports: [ClinicCreateForm, ClinicWhatsAppForm, ClinicEmailForm, TextField, BigButton, AlertMessage],
+  imports: [
+    ClinicCreateForm,
+    ClinicWhatsAppForm,
+    ClinicEmailForm,
+    TextField,
+    BigButton,
+    AlertMessage,
+    LucideExternalLink,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  // Horizontal padding of its own: the platform screens live outside the staff shell, so
-  // nothing else separates them from the edge of the window (S8).
-  host: { class: 'flex flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8' },
+  host: { class: 'flex flex-col gap-6' },
   template: `
-    <div class="page-header flex flex-col gap-2">
-      <h1 class="page-title">Clínicas de la plataforma</h1>
-      <p class="page-subtitle text-pretty">
-        Cada clínica tiene su propio sitio, su horario y su cuenta de WhatsApp.
-      </p>
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div class="flex min-w-0 flex-col gap-2">
+        <h1 class="page-title">Clínicas de la plataforma</h1>
+        <p class="page-subtitle text-pretty">
+          Cada clínica tiene su propio sitio, su horario y su cuenta de WhatsApp.
+        </p>
+        @if (!loading() && !loadError() && clinics().length > 0) {
+          <p class="text-sm text-muted-foreground" role="status">{{ summary() }}</p>
+        }
+      </div>
+      @if (!loading() && !loadError() && !creating() && clinics().length > 0) {
+        <button
+          type="button"
+          appBigButton
+          size="md"
+          id="nueva-clinica"
+          [disabled]="busy()"
+          (click)="toggleCreate()"
+        >
+          Nueva clínica
+        </button>
+      }
     </div>
 
     @if (loading()) {
-      <p role="status" aria-live="polite" class="text-sm text-muted-foreground">
-        Cargando las clínicas…
-      </p>
+      <div class="flex flex-col gap-4" role="status" aria-live="polite">
+        <span class="sr-only">Cargando las clínicas…</span>
+        @for (row of [1, 2, 3]; track row) {
+          <div class="card flex flex-col gap-3" aria-hidden="true">
+            <div class="h-5 w-48 animate-pulse rounded bg-muted"></div>
+            <div class="h-4 w-72 max-w-full animate-pulse rounded bg-muted"></div>
+            <div class="h-10 w-56 max-w-full animate-pulse rounded bg-muted"></div>
+          </div>
+        }
+      </div>
     } @else if (loadError(); as message) {
       <div class="card flex flex-col gap-4">
         <p appAlertMessage>{{ message }}</p>
@@ -91,16 +96,13 @@ function publicSiteUrl(
       </div>
     } @else {
       @if (notice(); as message) {
-        <p role="status" class="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-foreground">
+        <p
+          role="status"
+          class="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-foreground"
+        >
           {{ message }}
         </p>
       }
-
-      <div class="flex flex-wrap items-center gap-3">
-        <button type="button" appBigButton size="md" id="nueva-clinica" (click)="toggleCreate()">
-          Nueva clínica
-        </button>
-      </div>
 
       @if (creating()) {
         <app-clinic-create-form
@@ -111,133 +113,223 @@ function publicSiteUrl(
         />
       }
 
-      <ul class="flex flex-col gap-4">
-        @for (clinic of clinics(); track clinic.id) {
-          <li class="card flex flex-col gap-4" [attr.data-clinica]="clinic.slug">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div class="flex flex-col gap-1">
-                <p class="text-base font-semibold text-foreground">{{ clinic.name }}</p>
-                <p class="text-sm text-muted-foreground">
-                  {{ clinic.slug }} · {{ clinic.active ? 'Activa' : 'Inactiva' }} ·
-                  {{ clinic.customDomain ?? 'Sin dominio propio' }}
-                </p>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  appBigButton
-                  size="md"
-                  [id]="'activacion-' + clinic.id"
-                  (click)="setActive(clinic)"
-                >
-                  {{ clinic.active ? 'Desactivar' : 'Activar' }}
-                </button>
-                <button
-                  type="button"
-                  appBigButton
-                  size="md"
-                  variant="secondary"
-                  [id]="'dominio-accion-' + clinic.id"
-                  (click)="openDomain(clinic)"
-                >
-                  Dominio propio
-                </button>
-                <button
-                  type="button"
-                  appBigButton
-                  size="md"
-                  variant="secondary"
-                  [id]="'whatsapp-accion-' + clinic.id"
-                  (click)="openWhatsApp(clinic)"
-                >
-                  Credenciales de WhatsApp
-                </button>
-                <button
-                  type="button"
-                  appBigButton
-                  size="md"
-                  variant="secondary"
-                  [id]="'correo-accion-' + clinic.id"
-                  (click)="openEmail(clinic)"
-                >
-                  Credenciales de correo
-                </button>
-                <button
-                  type="button"
-                  appBigButton
-                  size="md"
-                  variant="secondary"
-                  [id]="'invitacion-accion-' + clinic.id"
-                  (click)="resendInvitation(clinic)"
-                >
-                  Reenviar invitación
-                </button>
-              </div>
-            </div>
+      @if (clinics().length === 0 && !creating()) {
+        <div class="card flex flex-col items-start gap-3">
+          <h2 class="card-title">Aún no hay clínicas</h2>
+          <p class="text-sm text-muted-foreground text-pretty">
+            Crea la primera clínica para que tenga su sitio, su horario y su cuenta de WhatsApp.
+          </p>
+          <button
+            type="button"
+            appBigButton
+            size="md"
+            id="nueva-clinica-vacia"
+            [disabled]="busy()"
+            (click)="toggleCreate()"
+          >
+            Nueva clínica
+          </button>
+        </div>
+      }
 
-            @if (actionError(); as message) {
-              <p appAlertMessage>{{ message }}</p>
-            }
-
-            @if (domainFor() === clinic.id) {
-              <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <app-text-field
-                  [fieldId]="'dominio-' + clinic.id"
-                  label="Dominio propio"
-                  placeholder="www.miclinica.com"
-                  hint="Solo el nombre del dominio, sin https ni rutas."
-                  autocomplete="off"
-                  inputClass="sm:w-80"
-                  [value]="domainDraft()"
-                  (valueChange)="domainDraft.set($event)"
-                />
-                <div class="flex flex-wrap gap-2">
-                  <button type="button" appBigButton size="md" (click)="saveDomain(clinic)">
-                    Guardar dominio
+      @if (clinics().length > 0) {
+        <ul class="flex flex-col gap-4" aria-label="Clínicas de la plataforma">
+          @for (clinic of clinics(); track clinic.id) {
+            <li
+              class="card flex flex-col gap-4"
+              [attr.data-clinica]="clinic.slug"
+              [attr.aria-busy]="busyClinic() === clinic.id ? 'true' : null"
+            >
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="flex min-w-0 flex-1 flex-col gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="card-title min-w-0 break-words">{{ clinic.name }}</h2>
+                    <span [class]="statusClass(clinic)">
+                      {{ clinic.active ? 'Activa' : 'Inactiva' }}
+                    </span>
+                  </div>
+                  <div
+                    class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"
+                  >
+                    <span class="whitespace-nowrap">{{ clinic.slug }}</span>
+                    <span aria-hidden="true">·</span>
+                    <span class="whitespace-nowrap">{{
+                      clinic.customDomain ?? 'Sin dominio propio'
+                    }}</span>
+                  </div>
+                </div>
+                <div class="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
+                  @if (siteUrl(clinic); as href) {
+                    <a
+                      [href]="href"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn-quiet min-h-11 px-3"
+                      [id]="'visitar-' + clinic.id"
+                      [attr.aria-label]="
+                        'Visitar sitio de ' + clinic.name + ' (se abre en una pestaña nueva)'
+                      "
+                    >
+                      <svg lucideExternalLink class="size-4" aria-hidden="true"></svg>
+                      Visitar sitio
+                    </a>
+                  }
+                  <button
+                    type="button"
+                    class="btn-quiet min-h-11 px-3"
+                    [id]="'activacion-' + clinic.id"
+                    [disabled]="busy()"
+                    (click)="setActive(clinic)"
+                  >
+                    {{ clinic.active ? 'Desactivar' : 'Activar' }}
                   </button>
                   <button
                     type="button"
-                    appBigButton
-                    size="md"
-                    variant="ghost"
-                    (click)="closeDomain()"
+                    class="btn-quiet min-h-11 px-3"
+                    [id]="'gestionar-' + clinic.id"
+                    [attr.aria-expanded]="isManaging(clinic.id)"
+                    [attr.aria-controls]="'acciones-' + clinic.id"
+                    [disabled]="busy()"
+                    (click)="toggleManaging(clinic.id)"
                   >
-                    Cancelar
+                    Gestionar
                   </button>
                 </div>
               </div>
-            }
 
-            @if (whatsAppFor() === clinic.id) {
-              <app-clinic-whatsapp-form
-                [clinicName]="clinic.name"
-                [saving]="saving()"
-                [submitError]="whatsAppError()"
-                (submitForm)="saveWhatsApp(clinic, $event)"
-              />
-            } @else if (credentialsOf(clinic.id); as saved) {
-              <p class="text-sm text-muted-foreground text-pretty">{{ credentialsLine(saved) }}</p>
-            }
+              @if (actionErrorFor(clinic.id); as message) {
+                <p appAlertMessage>{{ message }}</p>
+              }
 
-            @if (emailFor() === clinic.id) {
-              <app-clinic-email-form
-                [clinicName]="clinic.name"
-                [saving]="saving()"
-                [submitError]="emailError()"
-                (submitForm)="saveEmail(clinic, $event)"
-              />
-            } @else if (emailOf(clinic.id); as savedEmail) {
-              <p class="text-sm text-muted-foreground text-pretty">{{ emailLine(savedEmail) }}</p>
-            }
-          </li>
-        }
-      </ul>
+              @if (isManaging(clinic.id)) {
+                <div
+                  [id]="'acciones-' + clinic.id"
+                  class="flex flex-wrap gap-2 border-t border-border pt-4"
+                >
+                  <button
+                    type="button"
+                    class="btn-quiet min-h-11 px-3"
+                    [id]="'dominio-accion-' + clinic.id"
+                    [attr.aria-expanded]="domainFor() === clinic.id"
+                    [attr.aria-controls]="'dominio-panel-' + clinic.id"
+                    [disabled]="busy()"
+                    (click)="openDomain(clinic)"
+                  >
+                    Dominio propio
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-quiet min-h-11 px-3"
+                    [id]="'whatsapp-accion-' + clinic.id"
+                    [attr.aria-expanded]="whatsAppFor() === clinic.id"
+                    [attr.aria-controls]="'whatsapp-form-' + clinic.id"
+                    [disabled]="busy()"
+                    (click)="openWhatsApp(clinic)"
+                  >
+                    Credenciales de WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-quiet min-h-11 px-3"
+                    [id]="'correo-accion-' + clinic.id"
+                    [attr.aria-expanded]="emailFor() === clinic.id"
+                    [attr.aria-controls]="'correo-form-' + clinic.id"
+                    [disabled]="busy()"
+                    (click)="openEmail(clinic)"
+                  >
+                    Credenciales de correo
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-quiet min-h-11 px-3"
+                    [id]="'invitacion-accion-' + clinic.id"
+                    [disabled]="busy()"
+                    (click)="resendInvitation(clinic)"
+                  >
+                    Reenviar invitación
+                  </button>
+                </div>
+              }
+
+              @if (domainFor() === clinic.id) {
+                <div
+                  [id]="'dominio-panel-' + clinic.id"
+                  class="flex flex-col gap-3 sm:flex-row sm:items-end"
+                >
+                  <app-text-field
+                    [fieldId]="'dominio-' + clinic.id"
+                    label="Dominio propio"
+                    placeholder="www.miclinica.com"
+                    hint="Solo el nombre del dominio, sin https ni rutas."
+                    autocomplete="off"
+                    inputClass="sm:w-80"
+                    [value]="domainDraft()"
+                    (valueChange)="domainDraft.set($event)"
+                  />
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      appBigButton
+                      size="md"
+                      [disabled]="busy()"
+                      (click)="saveDomain(clinic)"
+                    >
+                      Guardar dominio
+                    </button>
+                    <button
+                      type="button"
+                      appBigButton
+                      size="md"
+                      variant="ghost"
+                      [disabled]="busy()"
+                      (click)="closeDomain(clinic)"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              }
+
+              @if (whatsAppFor() === clinic.id) {
+                <div [id]="'whatsapp-form-' + clinic.id">
+                  <app-clinic-whatsapp-form
+                    [clinicName]="clinic.name"
+                    [saving]="busyClinic() === clinic.id"
+                    [submitError]="whatsAppError()"
+                    (submitForm)="saveWhatsApp(clinic, $event)"
+                    (cancelForm)="cancelWhatsApp(clinic)"
+                  />
+                </div>
+              } @else if (credentialsOf(clinic.id); as saved) {
+                <p class="text-sm text-muted-foreground text-pretty">
+                  {{ credentialsLine(saved) }}
+                </p>
+              }
+
+              @if (emailFor() === clinic.id) {
+                <div [id]="'correo-form-' + clinic.id">
+                  <app-clinic-email-form
+                    [clinicName]="clinic.name"
+                    [saving]="busyClinic() === clinic.id"
+                    [submitError]="emailError()"
+                    (submitForm)="saveEmail(clinic, $event)"
+                    (cancelForm)="cancelEmail(clinic)"
+                  />
+                </div>
+              } @else if (emailOf(clinic.id); as savedEmail) {
+                <p class="text-sm text-muted-foreground text-pretty">{{ emailLine(savedEmail) }}</p>
+              }
+            </li>
+          }
+        </ul>
+      }
     }
   `,
 })
 export class PlatformClinicsPage implements OnInit {
   private readonly api = inject(ClinicApi);
   private readonly host = inject(PAGE_HOST);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly clinics = signal<PlatformClinicDto[]>([]);
   protected readonly loading = signal(true);
@@ -246,8 +338,13 @@ export class PlatformClinicsPage implements OnInit {
   protected readonly creating = signal(false);
   protected readonly saving = signal(false);
   protected readonly createError = signal<string | null>(null);
-  protected readonly actionError = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);
+  /** Clinic whose row is waiting for the backend; the other rows stay usable. */
+  protected readonly busyClinic = signal<number | null>(null);
+  /** One error per clinic, so a failure never paints every row. */
+  private readonly actionErrors = signal<ReadonlyMap<number, string>>(new Map());
+  /** Clinics whose secondary actions are disclosed. */
+  private readonly managing = signal<ReadonlySet<number>>(new Set());
   /** Clinic whose custom-domain input is open, and what is typed in it. */
   protected readonly domainFor = signal<number | null>(null);
   protected readonly domainDraft = signal('');
@@ -261,6 +358,17 @@ export class PlatformClinicsPage implements OnInit {
   protected readonly emailError = signal<string | null>(null);
   /** Mailbox as the backend answered it: the application password is not part of it. */
   private readonly mailboxes = signal<ReadonlyMap<number, ClinicEmailDto>>(new Map());
+
+  protected readonly summary = computed(() => {
+    const clinics = this.clinics();
+    const active = clinics.filter((clinic) => clinic.active).length;
+    return (
+      `${clinics.length} ${clinics.length === 1 ? 'clínica' : 'clínicas'} · ` +
+      `${active} ${active === 1 ? 'activa' : 'activas'}`
+    );
+  });
+
+  protected readonly busy = computed(() => this.saving() || this.busyClinic() !== null);
 
   async ngOnInit(): Promise<void> {
     await this.load();
@@ -279,9 +387,15 @@ export class PlatformClinicsPage implements OnInit {
   }
 
   protected toggleCreate(): void {
+    if (this.saving()) return;
     this.createError.set(null);
     this.notice.set(null);
-    this.creating.update((open) => !open);
+    if (this.creating()) {
+      this.cancelCreate();
+      return;
+    }
+    this.creating.set(true);
+    this.focusLater('#nueva-slug');
   }
 
   /**
@@ -293,10 +407,11 @@ export class PlatformClinicsPage implements OnInit {
     if (this.saving()) return;
     this.createError.set(null);
     this.creating.set(false);
+    this.focusLater('#nueva-clinica, #nueva-clinica-vacia');
   }
 
   protected async create(payload: CreateClinicPayload): Promise<void> {
-    if (this.saving()) return;
+    if (this.busy()) return;
     this.saving.set(true);
     this.createError.set(null);
     this.notice.set(null);
@@ -305,6 +420,7 @@ export class PlatformClinicsPage implements OnInit {
       this.clinics.update((clinics) => [...clinics, created]);
       this.creating.set(false);
       this.notice.set(this.createdMessage(created));
+      this.focusLater('#nueva-clinica, #nueva-clinica-vacia');
     } catch (caught) {
       this.createError.set(this.messageOf(caught));
     } finally {
@@ -322,70 +438,70 @@ export class PlatformClinicsPage implements OnInit {
    * needs a signed-in auxiliary, and a new clinic only has the pending one.
    */
   protected async resendInvitation(clinic: PlatformClinicDto): Promise<void> {
-    if (this.saving()) return;
-    this.saving.set(true);
-    this.actionError.set(null);
-    this.notice.set(null);
-    try {
-      await this.api.resendAssistantVerification(clinic.id);
-      this.notice.set(`Reenviamos la invitación al auxiliar de ${clinic.name}.`);
-    } catch (caught) {
-      this.actionError.set(this.messageOf(caught));
-    } finally {
-      this.saving.set(false);
-    }
+    await this.runForClinic(
+      clinic,
+      () => this.api.resendAssistantVerification(clinic.id),
+      () => this.notice.set(`Reenviamos la invitación al auxiliar de ${clinic.name}.`),
+    );
   }
 
   protected openDomain(clinic: PlatformClinicDto): void {
-    this.actionError.set(null);
+    this.openManagement(clinic.id);
+    this.closeOtherForms(clinic.id);
     this.notice.set(null);
     this.domainFor.set(clinic.id);
     this.domainDraft.set(clinic.customDomain ?? '');
+    this.focusLater(`#dominio-${clinic.id}`);
   }
 
-  protected closeDomain(): void {
+  protected closeDomain(clinic: PlatformClinicDto): void {
     this.domainFor.set(null);
     this.domainDraft.set('');
+    this.focusLater(`#dominio-accion-${clinic.id}`);
   }
 
   protected async saveDomain(clinic: PlatformClinicDto): Promise<void> {
-    if (this.saving()) return;
     const domain = this.domainDraft().trim();
     const changed = await this.change(clinic, () => this.api.setClinicDomain(clinic.id, domain));
     if (changed) {
-      this.closeDomain();
+      this.closeDomain(clinic);
       this.notice.set(DOMAIN_SAVED);
     }
   }
 
   protected openWhatsApp(clinic: PlatformClinicDto): void {
-    this.actionError.set(null);
+    this.openManagement(clinic.id);
+    this.closeOtherForms(clinic.id);
     this.notice.set(null);
     this.whatsAppError.set(null);
     this.whatsAppFor.set(clinic.id);
+    this.focusLater('#whatsapp-numero-id');
+  }
+
+  protected cancelWhatsApp(clinic: PlatformClinicDto): void {
+    this.whatsAppFor.set(null);
+    this.whatsAppError.set(null);
+    this.focusLater(`#whatsapp-accion-${clinic.id}`);
   }
 
   protected async saveWhatsApp(
     clinic: PlatformClinicDto,
     payload: ClinicWhatsAppPayload,
   ): Promise<void> {
-    if (this.saving()) return;
-    this.saving.set(true);
-    this.whatsAppError.set(null);
-    this.notice.set(null);
-    try {
-      const saved = await this.api.saveClinicWhatsApp(clinic.id, payload);
-      this.credentials.update((credentials) => new Map(credentials).set(clinic.id, saved));
-      // The form is unmounted with the credentials it held, including the typed token.
-      this.whatsAppFor.set(null);
-      this.notice.set(
-        `Guardamos las credenciales de WhatsApp de ${clinic.name}. El token no se vuelve a mostrar.`,
-      );
-    } catch (caught) {
-      this.whatsAppError.set(this.messageOf(caught));
-    } finally {
-      this.saving.set(false);
-    }
+    await this.runForClinic(
+      clinic,
+      () => this.api.saveClinicWhatsApp(clinic.id, payload),
+      (saved) => {
+        this.credentials.update((credentials) => new Map(credentials).set(clinic.id, saved));
+        // The form is unmounted with the credentials it held, including the typed token.
+        this.whatsAppFor.set(null);
+        this.notice.set(
+          `Guardamos las credenciales de WhatsApp de ${clinic.name}. El token no se vuelve a mostrar.`,
+        );
+        this.focusLater(`#whatsapp-accion-${clinic.id}`);
+      },
+      (message) => this.whatsAppError.set(message),
+    );
   }
 
   protected credentialsOf(id: number): ClinicWhatsAppDto | null {
@@ -405,33 +521,35 @@ export class PlatformClinicsPage implements OnInit {
   }
 
   protected openEmail(clinic: PlatformClinicDto): void {
-    this.actionError.set(null);
+    this.openManagement(clinic.id);
+    this.closeOtherForms(clinic.id);
     this.notice.set(null);
     this.emailError.set(null);
     this.emailFor.set(clinic.id);
+    this.focusLater('#correo-servidor');
   }
 
-  protected async saveEmail(
-    clinic: PlatformClinicDto,
-    payload: ClinicEmailPayload,
-  ): Promise<void> {
-    if (this.saving()) return;
-    this.saving.set(true);
+  protected cancelEmail(clinic: PlatformClinicDto): void {
+    this.emailFor.set(null);
     this.emailError.set(null);
-    this.notice.set(null);
-    try {
-      const saved = await this.api.saveClinicEmail(clinic.id, payload);
-      this.mailboxes.update((mailboxes) => new Map(mailboxes).set(clinic.id, saved));
-      // The form is unmounted with the credentials it held, including the typed secret.
-      this.emailFor.set(null);
-      this.notice.set(
-        `Guardamos las credenciales de correo de ${clinic.name}. El secreto no se vuelve a mostrar.`,
-      );
-    } catch (caught) {
-      this.emailError.set(this.messageOf(caught));
-    } finally {
-      this.saving.set(false);
-    }
+    this.focusLater(`#correo-accion-${clinic.id}`);
+  }
+
+  protected async saveEmail(clinic: PlatformClinicDto, payload: ClinicEmailPayload): Promise<void> {
+    await this.runForClinic(
+      clinic,
+      () => this.api.saveClinicEmail(clinic.id, payload),
+      (saved) => {
+        this.mailboxes.update((mailboxes) => new Map(mailboxes).set(clinic.id, saved));
+        // The form is unmounted with the credentials it held, including the typed secret.
+        this.emailFor.set(null);
+        this.notice.set(
+          `Guardamos las credenciales de correo de ${clinic.name}. El secreto no se vuelve a mostrar.`,
+        );
+        this.focusLater(`#correo-accion-${clinic.id}`);
+      },
+      (message) => this.emailError.set(message),
+    );
   }
 
   protected emailOf(id: number): ClinicEmailDto | null {
@@ -440,19 +558,46 @@ export class PlatformClinicsPage implements OnInit {
 
   /** What the platform may read back: never the secret, only the mailbox it configured. */
   protected emailLine(saved: ClinicEmailDto): string {
-    const sender = saved.senderName
-      ? `${saved.senderName} <${saved.sender}>`
-      : saved.sender;
-    return (
-      `Correo: ${sender} · ${saved.host}:${saved.port}. ` +
-      'El secreto no se vuelve a mostrar.'
-    );
+    const sender = saved.senderName ? `${saved.senderName} <${saved.sender}>` : saved.sender;
+    return `Correo: ${sender} · ${saved.host}:${saved.port}. El secreto no se vuelve a mostrar.`;
+  }
+
+  protected isManaging(id: number): boolean {
+    return this.managing().has(id);
+  }
+
+  protected actionErrorFor(id: number): string | null {
+    return this.actionErrors().get(id) ?? null;
+  }
+
+  protected siteUrl(clinic: PlatformClinicDto): string | null {
+    return clinicSiteUrl(this.host, clinic);
+  }
+
+  protected statusClass(clinic: PlatformClinicDto): string {
+    return clinic.active
+      ? 'badge whitespace-nowrap border border-success/30 bg-success/15 normal-case tracking-normal text-success'
+      : 'badge whitespace-nowrap border border-border bg-secondary normal-case tracking-normal text-muted-foreground';
+  }
+
+  protected toggleManaging(id: number): void {
+    const open = new Set(this.managing());
+    if (open.has(id)) {
+      open.delete(id);
+      this.managing.set(open);
+      this.closeFormsFor(id);
+      this.focusLater(`#gestionar-${id}`);
+      return;
+    }
+    open.add(id);
+    this.managing.set(open);
+    this.focusLater(`#dominio-accion-${id}`);
   }
 
   /** The owner learns the clinic exists and where its site lives, at every host. */
   private createdMessage(clinic: PlatformClinicDto): string {
     const created = `Creamos la clínica ${clinic.name}.`;
-    const site = publicSiteUrl(this.host, clinic.slug);
+    const site = clinicSiteUrl(this.host, clinic);
     const address = site
       ? `${created} Su sitio público es ${site}.`
       : `${created} Su sitio público se publica con el identificador ${clinic.slug}.`;
@@ -466,20 +611,93 @@ export class PlatformClinicsPage implements OnInit {
     clinic: PlatformClinicDto,
     call: () => Promise<PlatformClinicDto>,
   ): Promise<boolean> {
-    if (this.saving()) return false;
-    this.saving.set(true);
-    this.actionError.set(null);
+    return this.runForClinic(clinic, call, (updated) => {
+      this.clinics.update((clinics) =>
+        clinics.map((entry) => (entry.id === updated.id ? updated : entry)),
+      );
+    });
+  }
+
+  /**
+   * One request at a time on the clinic that asked for it: the row shows its busy state,
+   * its previous error disappears and the failure lands on that row, not on every card.
+   */
+  private async runForClinic<T>(
+    clinic: PlatformClinicDto,
+    call: () => Promise<T>,
+    onSuccess: (value: T) => void,
+    onError: (message: string) => void = (message) => this.setActionError(clinic.id, message),
+  ): Promise<boolean> {
+    if (this.busy()) return false;
+    this.busyClinic.set(clinic.id);
+    this.clearActionError(clinic.id);
     this.notice.set(null);
     try {
-      const updated = await call();
-      this.clinics.update((clinics) => clinics.map((entry) => (entry.id === updated.id ? updated : entry)));
+      onSuccess(await call());
       return true;
     } catch (caught) {
-      this.actionError.set(this.messageOf(caught));
+      onError(this.messageOf(caught));
       return false;
     } finally {
-      this.saving.set(false);
+      this.busyClinic.set(null);
     }
+  }
+
+  private openManagement(id: number): void {
+    const open = new Set(this.managing());
+    open.add(id);
+    this.managing.set(open);
+  }
+
+  /** Only one inline panel stays open, so the card never stacks two forms. */
+  private closeOtherForms(id: number): void {
+    if (this.domainFor() !== id) {
+      this.domainFor.set(null);
+      this.domainDraft.set('');
+    }
+    if (this.whatsAppFor() !== id) {
+      this.whatsAppFor.set(null);
+      this.whatsAppError.set(null);
+    }
+    if (this.emailFor() !== id) {
+      this.emailFor.set(null);
+      this.emailError.set(null);
+    }
+  }
+
+  private closeFormsFor(id: number): void {
+    if (this.domainFor() === id) {
+      this.domainFor.set(null);
+      this.domainDraft.set('');
+    }
+    if (this.whatsAppFor() === id) {
+      this.whatsAppFor.set(null);
+      this.whatsAppError.set(null);
+    }
+    if (this.emailFor() === id) {
+      this.emailFor.set(null);
+      this.emailError.set(null);
+    }
+  }
+
+  private setActionError(id: number, message: string): void {
+    this.actionErrors.update((errors) => new Map(errors).set(id, message));
+  }
+
+  private clearActionError(id: number): void {
+    this.actionErrors.update((errors) => {
+      if (!errors.has(id)) return errors;
+      const next = new Map(errors);
+      next.delete(id);
+      return next;
+    });
+  }
+
+  /** Focus after the panel the action opened has been painted. */
+  private focusLater(selector: string): void {
+    setTimeout(() => {
+      this.element.nativeElement.querySelector<HTMLElement>(selector)?.focus();
+    });
   }
 
   /** The backend words every rejection; a failure without one gets a plain sentence. */

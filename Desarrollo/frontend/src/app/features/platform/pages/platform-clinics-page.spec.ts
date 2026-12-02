@@ -11,7 +11,8 @@ import {
   PlatformClinicDto,
 } from '../../../core/api/api.types';
 import { clickButton, settle, text, typeInto } from '../../../shared/testing/dom';
-import { PAGE_HOST, PlatformClinicsPage } from './platform-clinics-page';
+import { PAGE_HOST } from '../platform-host';
+import { PlatformClinicsPage } from './platform-clinics-page';
 
 const VILLADENT: PlatformClinicDto = {
   id: 1,
@@ -41,22 +42,24 @@ const DEMO: PlatformClinicDto = {
 class FakeClinicApi {
   clinics: PlatformClinicDto[] = [VILLADENT, DEMO];
   readonly platformClinics = vi.fn(async (): Promise<PlatformClinicDto[]> => this.clinics);
-  readonly createClinic = vi.fn(async (payload: CreateClinicPayload): Promise<PlatformClinicDto> => {
-    const created: PlatformClinicDto = {
-      id: 9,
-      slug: payload.slug,
-      name: payload.name,
-      shortName: payload.shortName,
-      // S1: el alta ya no envía estos dos valores; el backend los fija en Colombia.
-      timeZone: 'America/Bogota',
-      countryCode: '57',
-      active: true,
-      customDomain: null,
-      invitationDelivered: true,
-    };
-    this.clinics = [...this.clinics, created];
-    return created;
-  });
+  readonly createClinic = vi.fn(
+    async (payload: CreateClinicPayload): Promise<PlatformClinicDto> => {
+      const created: PlatformClinicDto = {
+        id: 9,
+        slug: payload.slug,
+        name: payload.name,
+        shortName: payload.shortName,
+        // S1: el alta ya no envía estos dos valores; el backend los fija en Colombia.
+        timeZone: 'America/Bogota',
+        countryCode: '57',
+        active: true,
+        customDomain: null,
+        invitationDelivered: true,
+      };
+      this.clinics = [...this.clinics, created];
+      return created;
+    },
+  );
   readonly setClinicActive = vi.fn(
     async (id: number, active: boolean): Promise<PlatformClinicDto> => {
       const updated = { ...this.find(id), active };
@@ -132,7 +135,10 @@ describe('PlatformClinicsPage', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  function byId<T extends HTMLElement>(fixture: ComponentFixture<PlatformClinicsPage>, id: string): T {
+  function byId<T extends HTMLElement>(
+    fixture: ComponentFixture<PlatformClinicsPage>,
+    id: string,
+  ): T {
     const element = el(fixture).querySelector<T>(`#${id}`);
     if (!element) throw new Error(`No element #${id}`);
     return element;
@@ -143,6 +149,12 @@ describe('PlatformClinicsPage', () => {
     const item = items.find((entry) => entry.getAttribute('data-clinica') === slug);
     if (!item) throw new Error(`No row for ${slug}`);
     return item;
+  }
+
+  /** Secondary actions live behind «Gestionar», so a test opens the same disclosure a person does. */
+  function openActions(fixture: ComponentFixture<PlatformClinicsPage>, id: number): void {
+    byId<HTMLButtonElement>(fixture, `gestionar-${id}`).click();
+    fixture.detectChanges();
   }
 
   /** Opens the page on the host the platform screens run on (`admin.<domain>`). */
@@ -173,7 +185,8 @@ describe('PlatformClinicsPage', () => {
       'nueva-auxiliar-correo': 'auxiliar@prueba.co',
       'nueva-auxiliar-clave': 'clave-segura',
     };
-    for (const [id, value] of Object.entries(values)) typeInto(byId<HTMLInputElement>(fixture, id), value);
+    for (const [id, value] of Object.entries(values))
+      typeInto(byId<HTMLInputElement>(fixture, id), value);
     fixture.detectChanges();
     clickButton(el(fixture), 'Crear clínica');
     await settle();
@@ -198,6 +211,34 @@ describe('PlatformClinicsPage', () => {
     expect(text(row(fixture, 'villadent'))).toContain('Sin dominio propio');
   });
 
+  it('links a clinic to its custom domain', async () => {
+    const fixture = await open();
+    const visit = byId<HTMLAnchorElement>(fixture, 'visitar-7');
+
+    expect(visit.getAttribute('href')).toBe('https://clinica-demo.com');
+    expect(visit.getAttribute('target')).toBe('_blank');
+    expect(visit.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(visit.getAttribute('aria-label')).toContain('Clínica Demo Dos');
+    expect(visit.getAttribute('aria-label')).toContain('se abre en una pestaña nueva');
+    expect(text(visit)).toContain('Visitar sitio');
+  });
+
+  it('links a clinic without a custom domain to its slug under the platform domain', async () => {
+    withHost('https:', 'admin.agendapro.co');
+    const fixture = await open();
+
+    expect(byId<HTMLAnchorElement>(fixture, 'visitar-1').getAttribute('href')).toBe(
+      'https://villadent.agendapro.co',
+    );
+  });
+
+  it('omits the visit link when the platform host has no domain to build it from', async () => {
+    withHost('http:', 'localhost', '4200');
+    const fixture = await open();
+
+    expect(el(fixture).querySelector('#visitar-1')).toBeNull();
+  });
+
   it('deactivates a clinic and shows its new state', async () => {
     const fixture = await open();
     byId<HTMLButtonElement>(fixture, 'activacion-1').click();
@@ -220,12 +261,15 @@ describe('PlatformClinicsPage', () => {
 
   it('S5: resends the invitation of a clinic and shows the notice', async () => {
     const fixture = await open();
+    openActions(fixture, 7);
     byId<HTMLButtonElement>(fixture, 'invitacion-accion-7').click();
     await settle();
     fixture.detectChanges();
 
     expect(api.resendAssistantVerification).toHaveBeenCalledWith(7);
-    expect(text(el(fixture))).toContain('Reenviamos la invitación al auxiliar de Clínica Demo Dos.');
+    expect(text(el(fixture))).toContain(
+      'Reenviamos la invitación al auxiliar de Clínica Demo Dos.',
+    );
   });
 
   it('S5: shows the backend message when the resend fails', async () => {
@@ -233,6 +277,7 @@ describe('PlatformClinicsPage', () => {
     api.resendAssistantVerification.mockRejectedValueOnce(
       new ApiError(409, 'EMAIL_ALREADY_VERIFIED', 'El correo de este usuario ya está verificado.'),
     );
+    openActions(fixture, 1);
     byId<HTMLButtonElement>(fixture, 'invitacion-accion-1').click();
     await settle();
     fixture.detectChanges();
@@ -265,6 +310,7 @@ describe('PlatformClinicsPage', () => {
 
   it('saves the custom domain of a clinic', async () => {
     const fixture = await open();
+    openActions(fixture, 1);
     byId<HTMLButtonElement>(fixture, 'dominio-accion-1').click();
     fixture.detectChanges();
     typeInto(byId<HTMLInputElement>(fixture, 'dominio-1'), '  www.villadent.co  ');
@@ -282,6 +328,7 @@ describe('PlatformClinicsPage', () => {
     api.setClinicDomain.mockRejectedValueOnce(
       new ApiError(409, 'CLINIC_DOMAIN_TAKEN', 'Ese dominio ya está registrado por otra clínica.'),
     );
+    openActions(fixture, 7);
     byId<HTMLButtonElement>(fixture, 'dominio-accion-7').click();
     fixture.detectChanges();
     typeInto(byId<HTMLInputElement>(fixture, 'dominio-7'), 'www.villadent.co');
@@ -308,7 +355,8 @@ describe('PlatformClinicsPage', () => {
       'nueva-auxiliar-correo': 'auxiliar@demo-tres.co',
       'nueva-auxiliar-clave': 'clave-segura',
     };
-    for (const [id, value] of Object.entries(values)) typeInto(byId<HTMLInputElement>(fixture, id), value);
+    for (const [id, value] of Object.entries(values))
+      typeInto(byId<HTMLInputElement>(fixture, id), value);
     fixture.detectChanges();
     clickButton(el(fixture), 'Crear clínica');
     await settle();
@@ -386,7 +434,8 @@ describe('PlatformClinicsPage', () => {
       'nueva-auxiliar-correo': 'auxiliar@otra.co',
       'nueva-auxiliar-clave': 'clave-segura',
     };
-    for (const [id, value] of Object.entries(values)) typeInto(byId<HTMLInputElement>(fixture, id), value);
+    for (const [id, value] of Object.entries(values))
+      typeInto(byId<HTMLInputElement>(fixture, id), value);
     fixture.detectChanges();
     clickButton(el(fixture), 'Crear clínica');
     await settle();
@@ -399,6 +448,7 @@ describe('PlatformClinicsPage', () => {
   // S8: the token never comes back from the API and the screen never renders it again.
   it('saves the WhatsApp credentials without ever rendering the token again', async () => {
     const fixture = await open();
+    openActions(fixture, 7);
     byId<HTMLButtonElement>(fixture, 'whatsapp-accion-7').click();
     fixture.detectChanges();
 
@@ -434,6 +484,7 @@ describe('PlatformClinicsPage', () => {
 
   it('reopens the WhatsApp form empty, asking for the token again', async () => {
     const fixture = await open();
+    openActions(fixture, 7);
     byId<HTMLButtonElement>(fixture, 'whatsapp-accion-7').click();
     fixture.detectChanges();
     typeInto(byId<HTMLInputElement>(fixture, 'whatsapp-numero-id'), '1234567890');
@@ -461,6 +512,7 @@ describe('PlatformClinicsPage', () => {
   // S4: the application password never comes back from the API and the screen never renders it again.
   it('saves the SMTP credentials without ever rendering the application password again', async () => {
     const fixture = await open();
+    openActions(fixture, 7);
     byId<HTMLButtonElement>(fixture, 'correo-accion-7').click();
     fixture.detectChanges();
 
@@ -492,6 +544,7 @@ describe('PlatformClinicsPage', () => {
 
   it('reopens the SMTP form empty, asking for the application password again', async () => {
     const fixture = await open();
+    openActions(fixture, 7);
     byId<HTMLButtonElement>(fixture, 'correo-accion-7').click();
     fixture.detectChanges();
     typeInto(byId<HTMLInputElement>(fixture, 'correo-servidor'), 'smtp.gmail.com');
@@ -524,12 +577,79 @@ describe('PlatformClinicsPage', () => {
 
     expect(text(row(fixture, 'villadent'))).toContain('Centro Odontológico Villadent');
   });
-  it('S8: keeps the screen away from the edge of the window', async () => {
+  it('S8: leaves the canvas padding to the platform shell', async () => {
     const fixture = await open();
 
     const host = el(fixture);
-    expect(host.className).toContain('px-4');
-    expect(host.className).toContain('lg:px-8');
+    expect(host.className).toContain('flex');
+    expect(host.className).toContain('gap-6');
+    expect(host.className).not.toContain('px-4');
+  });
+
+  it('summarizes how many clinics there are and how many are active', async () => {
+    const fixture = await open();
+
+    expect(text(el(fixture))).toContain('2 clínicas · 1 activa');
+  });
+
+  it('discloses the secondary actions on demand and announces the state', async () => {
+    const fixture = await open();
+    const trigger = byId<HTMLButtonElement>(fixture, 'gestionar-1');
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(el(fixture).querySelector('#acciones-1')).toBeNull();
+
+    openActions(fixture, 1);
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(el(fixture).querySelector('#acciones-1')).not.toBeNull();
+  });
+
+  it('keeps a failure on the row that asked for it', async () => {
+    const fixture = await open();
+    api.resendAssistantVerification.mockRejectedValueOnce(
+      new ApiError(409, 'EMAIL_ALREADY_VERIFIED', 'El correo de este usuario ya está verificado.'),
+    );
+    openActions(fixture, 7);
+    byId<HTMLButtonElement>(fixture, 'invitacion-accion-7').click();
+    await settle();
+    fixture.detectChanges();
+
+    expect(text(row(fixture, 'demo-dos'))).toContain(
+      'El correo de este usuario ya está verificado.',
+    );
+    expect(text(row(fixture, 'villadent'))).not.toContain(
+      'El correo de este usuario ya está verificado.',
+    );
+  });
+
+  it('offers a way to create the first clinic when there are none', async () => {
+    api.clinics = [];
+    const fixture = await open();
+
+    expect(text(el(fixture))).toContain('Aún no hay clínicas');
+    expect(el(fixture).querySelector('#nueva-clinica')).toBeNull();
+
+    byId<HTMLButtonElement>(fixture, 'nueva-clinica-vacia').click();
+    fixture.detectChanges();
+
+    expect(el(fixture).querySelector('app-clinic-create-form')).not.toBeNull();
+  });
+
+  it('moves focus into an opened form and back to its trigger on cancel', async () => {
+    const fixture = await open();
+    openActions(fixture, 7);
+    byId<HTMLButtonElement>(fixture, 'whatsapp-accion-7').click();
+    fixture.detectChanges();
+    await settle();
+
+    expect(document.activeElement?.id).toBe('whatsapp-numero-id');
+
+    clickButton(row(fixture, 'demo-dos'), 'Cancelar');
+    fixture.detectChanges();
+    await settle();
+
+    expect(document.activeElement?.id).toBe('whatsapp-accion-7');
   });
 
   it('closes the new clinic form on «Cancelar», creating nothing and discarding what was typed', async () => {

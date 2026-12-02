@@ -164,4 +164,23 @@ describe('ClinicCreateForm', () => {
     expect(cancelled).toBe(1);
     expect(payloads).toEqual([]);
   });
+
+  it('moves focus to the first invalid field instead of leaving it on the button', async () => {
+    const fixture = await open();
+    clickButton(el(fixture), 'Crear clínica');
+    fixture.detectChanges();
+    await settle();
+
+    expect(document.activeElement?.id).toBe('nueva-slug');
+  });
+
+  it('marks the form busy while saving and blocks the quiet action too', async () => {
+    const fixture = await open({ saving: true });
+
+    expect(el(fixture).querySelector('form')?.getAttribute('aria-busy')).toBe('true');
+    const cancel = Array.from(el(fixture).querySelectorAll('button')).find((button) =>
+      text(button).includes('Cancelar'),
+    ) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+  });
 });
