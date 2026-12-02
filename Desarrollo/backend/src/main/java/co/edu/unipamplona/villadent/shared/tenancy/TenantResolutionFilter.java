@@ -22,11 +22,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Resolves and scopes the clinic of every request before it reaches a
  * transaction. Staff requests take the clinic from their JWT; public requests
- * from X-Clinic-Slug or the Host header. The context is always cleared.
+ * from X-Clinic-Slug, X-Clinic-Host or the Host header. The context is always cleared.
  */
 public class TenantResolutionFilter extends OncePerRequestFilter {
 
     public static final String CLINIC_SLUG_HEADER = "X-Clinic-Slug";
+    public static final String CLINIC_HOST_HEADER = "X-Clinic-Host";
     private static final String PLATFORM_PREFIX = "/api/v1/platform/";
     private static final String MANAGE_LINK_PREFIX = "/api/v1/public/appointments/manage/";
     private static final String LOGIN_PATH = "/api/v1/auth/login";
@@ -36,12 +37,11 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     private final String platformAdminDomain;
     /**
      * Fallback clinic for a public request whose Host is not a registered domain
-     * and that does not send {@code X-Clinic-Slug} (Vercel rewrites, the Docker
+     * and that sends neither clinic header (Vercel rewrites, the Docker
      * dev frontend and the e2e proxy all reach the API with an internal Host).
      * Empty disables the fallback (spec 9).
      *
-     * <p>TODO(B1): empty this default once the frontend always sends
-     * {@code X-Clinic-Slug}; the fallback exists only until that deploy lands.
+     * <p>TODO(B1): empty this default once clinic sites consistently send a routing header; the fallback exists only until that deploy lands.
      */
     private final String defaultClinicSlug;
     /** Already normalized reserved hosts; {@link ReservedHosts#resolve(String)} supplies the default. */
@@ -114,9 +114,8 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
                 return true;
             }
             Long jwtClinicId = clinicClaim(jwt.get());
-            String slug = request.getHeader(CLINIC_SLUG_HEADER);
-            if (slug != null && !slug.isBlank()) {
-                Optional<Clinic> headerClinic = clinicFromSlugHeader(request);
+            if (hasClinicHeader(request)) {
+                Optional<Clinic> headerClinic = clinicFromHeaders(request);
                 if (headerClinic.isEmpty() || jwtClinicId == null
                         || !jwtClinicId.equals(headerClinic.get().id())) {
                     return forbidden(response);
@@ -174,9 +173,8 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
      * fallback, which still accepts the platform admin.
      */
     private boolean resolveLogin(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String slug = request.getHeader(CLINIC_SLUG_HEADER);
-        if (slug != null && !slug.isBlank()) {
-            return selectLoginClinic(clinicFromSlugHeader(request), response);
+        if (hasClinicHeader(request)) {
+            return selectLoginClinic(clinicFromHeaders(request), response);
         }
         if (isPlatformHost(request)) {
             TenantContext.set(null);
@@ -220,11 +218,12 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
 
     private boolean isPlatformHost(HttpServletRequest request) {
         String host = normalizedHost(request.getHeader(HttpHeaders.HOST));
-        if (host == null) {
-            return false;
-        }
-        return host.equals(normalizedConfiguredHost(platformDomain))
-                || host.equals(normalizedConfiguredHost(platformAdminDomain));
+        return isPlatformHost(host);
+    }
+
+    private boolean isPlatformHost(String host) {
+        return host != null && (host.equals(normalizedConfiguredHost(platformDomain))
+                || host.equals(normalizedConfiguredHost(platformAdminDomain)));
     }
 
     private String normalizedConfiguredHost(String configuredHost) {
@@ -240,10 +239,9 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
     }
 
     private Optional<Clinic> resolvePublicClinic(HttpServletRequest request) {
-        String headerSlug = request.getHeader(CLINIC_SLUG_HEADER);
-        if (headerSlug != null && !headerSlug.isBlank()) {
-            // An explicit, unknown slug is a 404; it never falls back to the default clinic.
-            return clinicFromSlugHeader(request);
+        if (hasClinicHeader(request)) {
+            // An explicit, unknown clinic hint never falls back to the default.
+            return clinicFromHeaders(request);
         }
         if (isPlatformHost(request)) {
             // The platform host is not a clinic site.
@@ -259,7 +257,7 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
             return findByDefaultSlug();
         }
         try {
-            Optional<Clinic> byDomain = findClinicBySlug.findByDomain(host);
+            Optional<Clinic> byDomain = clinicFromVerifiedDomain(host);
             if (byDomain.isPresent()) {
                 return byDomain;
             }
@@ -311,13 +309,18 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
      * {@code {slug}.{platform-domain}}). An unknown host yields empty.
      */
     private Optional<Clinic> clinicFromHost(HttpServletRequest request) {
-        String host = normalizedHost(request.getHeader(HttpHeaders.HOST));
-        if (host == null) {
+        return clinicFromHost(request.getHeader(HttpHeaders.HOST), false);
+    }
+
+    private Optional<Clinic> clinicFromHost(String rawHost, boolean customDomainOnly) {
+        String host = normalizedHost(rawHost);
+        if (host == null || (customDomainOnly && (isReservedHost(host) || isPlatformHost(host)
+                || isPlatformSubdomain(host) || host.endsWith(".localhost")))) {
             return Optional.empty();
         }
         try {
-            Optional<Clinic> byDomain = findClinicBySlug.findByDomain(host);
-            if (byDomain.isPresent()) {
+            Optional<Clinic> byDomain = clinicFromVerifiedDomain(host);
+            if (customDomainOnly || byDomain.isPresent()) {
                 return byDomain;
             }
             String label = firstLabel(host);
@@ -325,6 +328,24 @@ public class TenantResolutionFilter extends OncePerRequestFilter {
         } catch (RuntimeException invalidHost) {
             return Optional.empty();
         }
+    }
+
+    private Optional<Clinic> clinicFromVerifiedDomain(String host) {
+        return findClinicBySlug.findByDomain(host);
+    }
+
+    private boolean hasClinicHeader(HttpServletRequest request) {
+        return hasSlugHeader(request) || request.getHeader(CLINIC_HOST_HEADER) != null;
+    }
+
+    private boolean hasSlugHeader(HttpServletRequest request) {
+        String slug = request.getHeader(CLINIC_SLUG_HEADER);
+        return slug != null && !slug.isBlank();
+    }
+
+    private Optional<Clinic> clinicFromHeaders(HttpServletRequest request) {
+        return hasSlugHeader(request) ? clinicFromSlugHeader(request)
+                : clinicFromHost(request.getHeader(CLINIC_HOST_HEADER), true);
     }
 
     private String firstLabel(String host) {

@@ -29,7 +29,7 @@ export const clinicAvailabilityGuard: CanActivateChildFn = (child: ActivatedRout
   if (router.navigated) {
     const path = target.url.split(/[?#]/, 1)[0];
     const previous = router.url.split(/[?#]/, 1)[0];
-    if ((path === '/') !== (previous === '/') && clinic.slug() === null && clinic.status() !== 'platform') {
+    if ((path === '/') !== (previous === '/') && clinic.productHost()) {
       return clinic.load(path).then(check);
     }
   }

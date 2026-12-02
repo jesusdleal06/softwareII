@@ -17,6 +17,15 @@ function setup(hostname = 'villadent.localhost') {
 }
 
 describe('clinicSlugInterceptor', () => {
+  it('CP-RF14-21: sends X-Clinic-Host and no X-Clinic-Slug on a custom domain', () => {
+    const { client, backend } = setup('Citas.Villadent.com.');
+    client.get('/api/v1/public/clinic', { headers: { 'X-Clinic-Slug': 'citas' } }).subscribe();
+    const request = backend.expectOne('/api/v1/public/clinic');
+    expect(request.request.headers.get('X-Clinic-Host')).toBe('citas.villadent.com');
+    expect(request.request.headers.has('X-Clinic-Slug')).toBe(false);
+    request.flush({});
+  });
+
   it('adds X-Clinic-Slug, derived from the hostname, to /api/v1 calls', () => {
     const { client, backend } = setup('villadent.localhost');
     client.get('/api/v1/public/clinic').subscribe();
@@ -35,6 +44,7 @@ describe('clinicSlugInterceptor', () => {
     ];
     for (const request of backend.match((r) => r.url.startsWith('/api/v1/'))) {
       expect(request.request.headers.get('X-Clinic-Slug')).toBe('odontologia-sonrisas');
+      expect(request.request.headers.has('X-Clinic-Host')).toBe(false);
       request.flush({});
     }
     expect(pending).toHaveLength(3);
@@ -54,6 +64,7 @@ describe('clinicSlugInterceptor', () => {
     client.get('/assets/logo.svg', { responseType: 'text' }).subscribe();
     const request = backend.expectOne('/assets/logo.svg');
     expect(request.request.headers.has('X-Clinic-Slug')).toBe(false);
+    expect(request.request.headers.has('X-Clinic-Host')).toBe(false);
     request.flush('');
   });
 
@@ -62,11 +73,13 @@ describe('clinicSlugInterceptor', () => {
     client.get('https://fonts.googleapis.com/css2?family=Inter').subscribe();
     const fonts = backend.expectOne('https://fonts.googleapis.com/css2?family=Inter');
     expect(fonts.request.headers.has('X-Clinic-Slug')).toBe(false);
+    expect(fonts.request.headers.has('X-Clinic-Host')).toBe(false);
     fonts.flush('');
 
     client.get('https://otra-clinica.example/api/v1/public/clinic').subscribe();
     const other = backend.expectOne('https://otra-clinica.example/api/v1/public/clinic');
     expect(other.request.headers.has('X-Clinic-Slug')).toBe(false);
+    expect(other.request.headers.has('X-Clinic-Host')).toBe(false);
     other.flush({});
   });
 
@@ -80,10 +93,12 @@ describe('clinicSlugInterceptor', () => {
 
     const clinic = backend.expectOne('/api/v1/public/clinic');
     expect(clinic.request.headers.has('X-Clinic-Slug')).toBe(false);
+    expect(clinic.request.headers.has('X-Clinic-Host')).toBe(false);
     clinic.flush({});
 
     const login = backend.expectOne('/api/v1/auth/login');
     expect(login.request.headers.has('X-Clinic-Slug')).toBe(false);
+    expect(login.request.headers.has('X-Clinic-Host')).toBe(false);
     login.flush({});
     backend.verify();
   });
@@ -97,15 +112,17 @@ describe('clinicSlugInterceptor', () => {
     client.get('/api/v1/public/platform').subscribe();
     const request = backend.expectOne('/api/v1/public/platform');
     expect(request.request.headers.has('X-Clinic-Slug')).toBe(false);
+    expect(request.request.headers.has('X-Clinic-Host')).toBe(false);
     request.flush({ domain: 'clinica.example.com', adminDomain: 'admin.clinica.example.com' });
     backend.verify();
   });
 
-  it('sends no header when the host does not name a clinic', () => {
-    const { client, backend } = setup('localhost');
+  it.each(['localhost', '127.0.0.1', '[::1]', 'agendapro.co'])('sends neither header on %s', (host) => {
+    const { client, backend } = setup(host);
     client.get('/api/v1/public/clinic').subscribe();
     const request = backend.expectOne('/api/v1/public/clinic');
     expect(request.request.headers.has('X-Clinic-Slug')).toBe(false);
+    expect(request.request.headers.has('X-Clinic-Host')).toBe(false);
     request.flush({});
   });
 });

@@ -73,6 +73,14 @@ export function isPlatformHost(hostname: string): boolean {
   return host === domain || host === adminDomain || host === `${PLATFORM_ADMIN_LABEL}.${LOCAL_DOMAIN}`;
 }
 
+/** A single clinic label under the current platform domain or the local stack. */
+export function isPlatformClinicSubdomain(hostname: string): boolean {
+  return [published?.domain ?? FALLBACK_DOMAIN, LOCAL_DOMAIN].some((base) => {
+    const suffix = `.${base}`;
+    return hostname.endsWith(suffix) && !hostname.slice(0, -suffix.length).includes('.');
+  });
+}
+
 /** Same normalization as `ReservedHosts#normalize`: trim, lower case, no port, no blanks. */
 function normalizeHost(hostname: string): string | null {
   if (!hostname) return null;

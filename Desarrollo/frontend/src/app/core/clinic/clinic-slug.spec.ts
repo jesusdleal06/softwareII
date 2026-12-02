@@ -1,4 +1,5 @@
-import { clinicSlugFromHostname } from './clinic-slug';
+import { setPlatformHosts } from './platform-host';
+import { clinicRequestTarget, clinicSlugFromHostname } from './clinic-slug';
 
 describe('clinicSlugFromHostname', () => {
   it('takes the first label of a clinic subdomain', () => {
@@ -28,5 +29,23 @@ describe('clinicSlugFromHostname', () => {
 
   it('skips a label that is not a valid slug', () => {
     expect(clinicSlugFromHostname('_dmarc.villadent.co')).toBeNull();
+  });
+});
+
+describe('clinicRequestTarget', () => {
+  it('CP-RF14-21: uses an exact custom hostname rather than its first label', () => {
+    expect(clinicRequestTarget('Villadent.Otro.com.')).toEqual({ host: 'villadent.otro.com' });
+  });
+
+  it('uses slugs on the published platform domain and localhost, but not on admin', () => {
+    setPlatformHosts({ domain: 'agenda.example', adminDomain: 'ops.example' });
+    try {
+      expect(clinicRequestTarget('villadent.agenda.example')).toEqual({ slug: 'villadent' });
+      expect(clinicRequestTarget('villadent.localhost')).toEqual({ slug: 'villadent' });
+      expect(clinicRequestTarget('ops.example')).toBeNull();
+      expect(clinicRequestTarget('agenda.example.')).toBeNull();
+    } finally {
+      setPlatformHosts(null);
+    }
   });
 });

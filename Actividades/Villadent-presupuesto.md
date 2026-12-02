@@ -1,38 +1,76 @@
-# Villadent — presupuesto operativo mensual (COP)
+# Villadent — presupuesto actualizado (COP)
 
-**Escenario de referencia:** tres integrantes, tres facturas domésticas completas en Cúcuta (estrato 3), un despliegue compartido y tres licencias individuales de OpenCode Go. Precios consultados el 30/11/2026. Son estimaciones de planificación, no facturas ni una cotización con impuestos incluidos.
+**Previsión hasta el 21/12/2026: 26.092.937 COP**, incluidos honorarios y operación. Corte de evidencia: 02/12/2026. No son facturas, horas medidas ni una cotización.
 
-| Rubro | Base de cálculo mensual | Equipo (COP) |
-|---|---|---:|
-| Energía | 200 kWh por hogar como supuesto: 173 × 903,282 + 27 × 1.062,6847 = 184.960 COP por hogar (redondeado). Tarifa CENS de noviembre; no incluye alumbrado público, aseo ni otros conceptos municipales no conocidos. | 554.880 |
-| Agua y alcantarillado | 85.000 por hogar. Estimación aportada, no tarifa verificada: reemplazar por el total de la factura. | 255.000 |
-| Internet fijo | 100.000 por hogar. Estimación aportada: la consulta pública no confirmó precio final por dirección. | 300.000 |
-| Datos móviles de respaldo | 23.000 por línea; plan Virgin Mobile de un mes, sin descontar promociones de suscripción. Confirmar cobertura en los tres domicilios. | 69.000 |
-| Infraestructura compartida | Vercel Pro (1 puesto de despliegue, USD 20) + Render (1 instancia de 512 MB, USD 7) + Neon Free (USD 0 dentro de cuota): USD 27, no tres despliegues. | 94.458 |
-| Depreciación y mantenimiento | Reserva estimada, no factura: 100.000 por equipo; equivale, por ejemplo, a reservar el valor de un equipo de 3.600.000 durante 36 meses. No sumar otra depreciación por el mismo activo. | 300.000 |
-| IA de desarrollo: OpenCode Go | 3 suscripciones individuales × USD 10. Tokens dentro de los límites del plan, sin recargas ni API adicional. | 104.954 |
-| **Subtotal** | | **1.678.292** |
-| Contingencia | 10 % del subtotal, redondeado al peso. Es reserva, no gasto ya causado. | 167.829 |
-| **Total mensual** | **615.374 COP por integrante en promedio** (no multiplicar el promedio redondeado). | **1.846.121** |
+## Cobertura de especificaciones
 
-**Comparación:** 348.379 COP/mes menos que los 2.194.500 originales, aun incluyendo IA. **7.384.484 COP** es el escenario en que **todos** los rubros se mantienen durante cuatro mensualidades completas, no el costo confirmado del cronograma. La decisión de cubrir tres facturas domésticas completas no fija la fecha de alta de la nube ni de las licencias. Para el cronograma ajustado con cierre máximo el 15/12/2026, OpenCode Go se presupuesta desde el inicio del desarrollo y cada servicio de nube desde su aprovisionamiento. Una activación a mitad de mes no genera automáticamente dos cargos por cruzar al mes siguiente: se contarán los ciclos desde el alta y se distinguirán de la facturación por uso. Para el cierre, contar los ciclos de cada proveedor desde su activación, sustituir las estimaciones domésticas por los totales facturados (incluidos los cargos adicionales) y recalcular la reserva sobre la nueva base. No sumar esta provisión a los importes facturados. No incluye honorarios ni margen de ganancia.
+| Especificación | Aplicación |
+| --- | --- |
+| S1–S2 | Se conserva la línea base y se compara con la previsión del POD reabierto, incluida la infraestructura identificada en el repositorio. |
+| S3 | Se mantienen las tres personas, la tarifa de 80.000 COP/h, la base doméstica de Cúcuta (estrato 3) y la separación de honorarios y operación. |
 
-### Presupuesto incorporado al Gantt revisado
+## Método
 
-| Mes | Criterio | COP, con contingencia |
-|---|---|---:|
-| Septiembre | Base doméstica y equipos | 1.626.768 |
-| Octubre | Base y primer ciclo de IA desde 02/10; Neon Free desde 02/10 | 1.742.217 |
-| Noviembre | Base, segundo ciclo de IA y provisión de un ciclo de Vercel/Render desde CI/CD (09/11) | 1.846.121 |
-| **Operación hasta entrega** | **Cierre previsto 16/11; sin operación posterior ni factura de diciembre** | **5.215.106** |
+Se aplica el criterio **Esfuerzo equivalente** (Log L5). Las analogías y las horas de base del trabajo ejecutado representan **esfuerzo equivalente estimado (sin IA)**, registrado en las notas de las tareas, sin carga ni costo. Solo se valoran las horas humanas históricas estimadas dentro de cada ventana real y las horas humanas del plan restante, a **80.000 COP/h**. La diferencia representa, para este modelo, productividad atribuida al uso de IA; no mide un ahorro causal, horas efectivamente trabajadas ni la contribución de cada herramienta. Los ciclos de suscripción se cargan completos en el mes del alta o la renovación estimada; no se prorratean y no se cargan dos veces por atravesar un fin de mes. Las fechas de facturación no se pudieron comprobar.
 
-Honorarios previstos: **46.720.000 COP** por 584 horas. Total de planificación, sin margen comercial: **51.935.106 COP**. Las filas son provisiones, no facturas. Si se mantiene el financiamiento doméstico en diciembre, reservar fuera del cronograma otros 1.626.768 COP con contingencia. La atención de producción después del cierre requiere su propio presupuesto.
+## Honorarios
 
-### Fuentes y límites
+| Integrante | Base h | Equivalente sin IA h | Humanas históricas h | Diferencia h | Humanas restantes h | Total humano h | Honorarios COP |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Diego Becerra | 176 | 240 | 36,75 | 203,25 | 40 | 76,75 | 6.140.000 |
+| Josue Rangel | 208 | 680 | 78 | 602 | 48 | 126 | 10.080.000 |
+| Jesus Leal | 200 | 48 | 24 | 24 | 8 | 32 | 2.560.000 |
+| **Total** | 584 | 968 | 138,75 | 829,25 | 96 | 234,75 | 18.780.000 |
 
-- [CENS, tarifas por mes](https://www.cens.com.co/clientes-y-usuarios/tarifas-de-energia), [boletín de noviembre de 2026](https://www.cens.com.co/Portals/cens/clientes-y-usuarios/Tarifas-de-energia/T2026/Tarifas_CENS_202611_.pdf): estrato 3, umbral de 173 kWh para municipios por debajo de 1.000 m. El consumo supuesto no es una media estadística. Para conciliar facturas completas hay que sustituir la estimación por el importe real con sus cargos adicionales.
-- [Aguas Kpital Cúcuta](https://www.akc.com.co/): el sitio impidió la consulta automatizada (403). [Claro Colombia, internet hogar](https://www.claro.com.co/personas/servicios/servicios-hogar/internet/): planes publicados, sin importe verificable para los domicilios. No presentar estos dos rubros como precios de mercado comprobados.
-- [Virgin Mobile Colombia](https://www.virginmobile.co/): precio base publicado de 23.000 COP por un mes.
-- [Vercel](https://vercel.com/pricing), [Render](https://render.com/pricing), [Neon](https://neon.com/pricing): escenario mínimo, no dimensionamiento de producción. Neon Free incluye 100 CU-h por proyecto y mes; revisar almacenamiento, transferencia, disponibilidad y copias antes de producción. Añadir puestos Vercel solo si más personas requieren acceso de pago. No incluye dominio propio ni tráfico facturable de WhatsApp: cotizar al conocer dominio y volumen de mensajes.
-- [OpenCode Go](https://opencode.ai/go), [límites de consumo](https://opencode.ai/docs/go/): el consumo incluido depende del modelo; no equivale a un número fijo de tokens. Evitar excedentes facturables o registrarlos por separado si se autorizan.
-- [TRM oficial en Datos Abiertos Colombia](https://www.datos.gov.co/resource/32sa-8pi3.json?%24where=vigenciadesde%3D%272026-11-28T00%3A00%3A00.000%27): 3.498,46 COP/USD, vigente del 28 al 30/11/2026. Redondeo por rubro de equipo al peso. Revisar TRM, impuestos aplicables, comisión de tarjeta y consumo al recibir las facturas.
+## Operación mensual
+
+| Rubro (COP, equipo) | Sep. 2026 | Oct. 2026 | Nov. 2026 | Dic. 2026 |
+| --- | ---: | ---: | ---: | ---: |
+| Energía doméstica | 554.880 | 554.880 | 554.880 | 554.880 |
+| Agua y alcantarillado | 255.000 | 255.000 | 255.000 | 255.000 |
+| Internet fijo | 300.000 | 300.000 | 300.000 | 300.000 |
+| Datos móviles | 69.000 | 69.000 | 69.000 | 69.000 |
+| Depreciación y mantenimiento | 300.000 | 300.000 | 300.000 | 300.000 |
+| OpenCode Go | 0 | 34.906 | 34.906 | 34.906 |
+| Codex (ChatGPT Plus) | 0 | 69.812 | 69.812 | 69.812 |
+| Claude Code (Claude Pro) | 0 | 69.812 | 69.812 | 69.812 |
+| Vercel Pro | 0 | 0 | 69.812 | 0 |
+| Raspberry Pi (energía incremental) | 0 | 0 | 1.160 | 3.481 |
+| Tailscale Funnel / Standard | 0 | 0 | 0 | 27.925 |
+| Cloudinary Free | 0 | 0 | 0 | 0 |
+| SMTP preexistente | 0 | 0 | 0 | 0 |
+| WhatsApp Cloud API | 0 | 0 | 279 | 1.675 |
+| Reserva anual .co | 0 | 0 | 104.683 | 0 |
+| Subtotal | 1.478.880 | 1.653.410 | 1.829.344 | 1.686.491 |
+| Contingencia (10 %) | 147.888 | 165.341 | 182.934 | 168.649 |
+| **Total actualizado** | 1.626.768 | 1.818.751 | 2.012.278 | 1.855.140 |
+| Línea base (anterior) | 1.626.768 | 1.742.217 | 1.846.121 | 0 |
+
+- **Base doméstica:** se conservan tres facturas completas, también en diciembre, porque no se dispone de facturas desagregadas ni se prevé cancelar los servicios al entregar. Energía: 200 kWh por hogar, 173 × 903,282 + 27 × 1.062,6847, redondeado por hogar. Agua e internet: 85.000 y 100.000 por hogar, estimaciones sin factura; móvil: 23.000 por línea; equipos: reserva de 100.000 por persona al mes. Se aplica 10 % al subtotal mensual redondeado al peso.
+- **IA:** se presupuesta una cuenta de cada plan por ciclo (USD 10 / 20 / 20). Reparto sin comprobar: Diego, OpenCode Go; Josue, Codex con ChatGPT Plus; Jesus, Claude Code con Claude Pro. Se supone alta el 14/10 (primeros commits del frontend) y renovaciones el 14/11 y 14/12. No se presuponen recargas, consumo de API ni un número fijo de tokens.
+- **Vercel:** Hobby solo para uso personal no comercial. Para el SaaS en producción clínica, se provisiona Pro con un puesto (USD 20 por ciclo, supuesto alta 24/11, primera configuración versionada del proxy). La siguiente renovación, 24/12, queda después del cierre previsto; no es confirmación del plan activo ni de la fecha de pago.
+- **Raspberry Pi y Tailscale:** equipo existente; no se vuelve a comprar. Potencia de planificación 5–8 W, punto medio 6,5 W: 0,0065 kW × 24 h × días (7 en noviembre desde el 24 y 21 en diciembre por el cierre previsto) × tarifa marginal CENS de 1.062,6847 COP/kWh. El Funnel no tiene cargo separado. Personal (USD 0) se supone para la etapa académica; se reserva Standard (USD 8 por un usuario operador) desde diciembre para producción. Confirmar plan y número de usuarios de la red.
+- **Cloudinary y SMTP:** Cloudinary Free, USD 0 si se respetan sus 25 créditos mensuales; verificar el consumo conjunto de imágenes, PDF y transferencia. El SMTP de la plataforma apunta por defecto a Gmail; se asume reutilizar la cuenta SaaS existente sin costo incremental. No se confirmó plan, cuota ni facturación.
+- **WhatsApp Cloud API:** tarifa de lista para Colombia, USD 0,0008 por mensaje entregado, tanto utilidad como autenticación. Provisión de 100 plantillas equivalentes en noviembre y 600 en diciembre (300 citas × una confirmación y un recordatorio). La verificación actual la inicia el paciente; no se presupone un OTP saliente ni se cuentan mensajes recibidos como plantillas. Si se vuelve a usar una plantilla de autenticación, cada envío entregado se añade a esa tarifa. No se descuentan ventanas gratuitas ni se imputan cargos de un intermediario. La cifra de noviembre es reserva de pruebas, no consumo certificado.
+- **Dominio:** la documentación y la configuración indican `agendapro.co`, `admin.agendapro.co` y comodín. Se reserva un solo registro anual .co, USD 29,99, en noviembre como supuesto; referencia de renovación USD 24,80, no sumada. No se verificó registrador, fecha de compra ni titularidad. No incluye dominios comprados por las clínicas.
+- **Al 15/12:** no se reduce diciembre a media mensualidad. Solo para compararlo con el límite, manteniendo los demás supuestos y el volumen reservado, 15 en vez de 21 días de Raspberry Pi reduce diciembre en **1.093 COP** con contingencia. La tabla financia el cierre previsto, no una operación posterior.
+
+## Conciliación y verificación
+
+| Concepto | Línea base (COP) | Histórico estimado + previsión (COP) |
+| --- | ---: | ---: |
+| Honorarios | 46.720.000 | 18.780.000 |
+| Operación | 5.215.106 | 7.312.937 |
+| **Total** | **51.935.106** | **26.092.937** |
+
+- **POD reabierto:** 138,75 h humanas históricas estimadas + 96 h humanas restantes = 234,75 h; cuatro costos fijos mensuales ascienden a 7.312.937 COP, sin asignaciones ni trabajo. Las antiguas filas conservan los costos de línea base, no se duplican en la previsión.
+- **Segundo ciclo guardar/reabrir:** los valores de línea base, notas, fechas, carga diaria, asignaciones, trabajo y costos no cambiaron. El máximo reabierto fue de 8 h por persona y día, tanto en el histórico como en lo restante.
+
+## Fuentes y límites
+
+Consulta: **02/12/2026**. Conversión al peso con la [TRM del Banco de la República](https://totoro.banrep.gov.co/estadisticas-economicas/faces/pages/Buscador.xhtml), **3.490,60 COP/USD** para ese día. No se imputan IVA, comisiones, exceso de cuota ni diferencia cambiaria; sustituir las provisiones al disponer de facturas.
+
+- Base heredada de [la versión del 01/12](https://github.com/jesusdleal06/softwareII/blob/d8d79c6/Actividades/Villadent-presupuesto.md): [CENS, boletín de noviembre](https://www.cens.com.co/Portals/cens/clientes-y-usuarios/Tarifas-de-energia/T2026/Tarifas_CENS_202611_.pdf), [Aguas Kpital](https://www.akc.com.co/), [Claro Hogar](https://www.claro.com.co/personas/servicios/servicios-hogar/internet/), [Virgin Mobile](https://www.virginmobile.co/). Se reutiliza la tarifa de noviembre como aproximación, no como tarifa observada en todos los meses.
+- IA: [OpenCode Go](https://opencode.ai/go), [precio ChatGPT Plus](https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus), [acceso a Codex](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan), [Claude Pro y Claude Code](https://support.claude.com/en/articles/8325606-what-is-the-pro-plan).
+- Infraestructura: [Vercel](https://vercel.com/pricing), [reglas de Hobby](https://vercel.com/docs/plans/hobby), [dominios](https://vercel.com/domains/pricing), [Tailscale](https://tailscale.com/pricing), [disponibilidad de Funnel](https://tailscale.com/docs/features/tailscale-funnel), [Cloudinary](https://cloudinary.com/pricing), [Gmail](https://support.google.com/mail/answer/185833), [precios de Meta](https://business.whatsapp.com/products/platform-pricing) y [tarifario Meta en USD de octubre, copia PDF](https://www.gupshup.ai/resources/wp-content/uploads/2026/11/USD_Oct2026.pdf).
+- Evidencia local: [configuración de Vercel](../Desarrollo/frontend/vercel.json), [propiedades del backend](../Desarrollo/backend/src/main/resources/application.properties), [guía DNS](../Desarrollo/docs/despliegue-dns.md), [PR #61](https://github.com/jesusdleal06/softwareII/pull/61) y [PR #62](https://github.com/jesusdleal06/softwareII/pull/62).
