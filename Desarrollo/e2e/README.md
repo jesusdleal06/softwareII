@@ -46,6 +46,8 @@ clinics.
 The stack starts with the `demo,e2e` Spring profiles. The `e2e` profile
 replaces WhatsApp delivery with an in-memory sender and enables unauthenticated
 `POST /api/v1/e2e/appointments/{id}/manage-link` for active, future appointments.
+`application-e2e.properties` sets `app.demo.clinic-slugs=villadent,demo`, so the
+demo seeders fill both clinic sites this stack uses.
 **Never enable the `e2e` profile in production or against a real database.**
 
 ## Password recovery (CP-RF15-12)

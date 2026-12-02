@@ -28,7 +28,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {"app.bootstrap-admin.enabled=false", "app.reminders.scheduler.enabled=false"})
+@SpringBootTest(properties = {
+        "app.bootstrap-admin.enabled=false",
+        "app.reminders.scheduler.enabled=false",
+        "app.demo.clinic-slugs=demo"
+})
 @ActiveProfiles("demo")
 class DemoAppointmentSeederTest {
 
@@ -56,14 +60,23 @@ class DemoAppointmentSeederTest {
     @Autowired
     private Clock clock;
 
+    private long demoClinicId;
+
     @BeforeEach
     void selectClinic() {
-        TenantContext.set(TenantContext.DEFAULT_CLINIC_ID);
+        demoClinicId = clinicId("demo");
+        TenantContext.set(demoClinicId);
     }
 
     @AfterEach
     void clearTenant() {
         TenantContext.clear();
+    }
+
+    private long clinicId(String slug) {
+        Long id = jdbc.queryForObject(
+                "SELECT id_clinica FROM clinicas WHERE slug = ?", Long.class, slug);
+        return id == null ? -1 : id;
     }
 
     /**
@@ -74,12 +87,12 @@ class DemoAppointmentSeederTest {
         jdbc.update("""
                 UPDATE horarios_clinica SET activo = ?
                  WHERE id_clinica = ? AND dia_semana = ?
-                """, open, TenantContext.DEFAULT_CLINIC_ID, dayOfWeek);
+                """, open, demoClinicId, dayOfWeek);
     }
 
     /** Empties the agenda and seeds it again, like a demo database that has no appointments. */
     private void reseed() throws Exception {
-        jdbc.update("DELETE FROM citas WHERE id_clinica = ?", TenantContext.DEFAULT_CLINIC_ID);
+        jdbc.update("DELETE FROM citas WHERE id_clinica = ?", demoClinicId);
         seeder.run(new DefaultApplicationArguments(new String[0]));
     }
 
@@ -171,5 +184,23 @@ class DemoAppointmentSeederTest {
         seeder.run(new DefaultApplicationArguments(new String[0]));
 
         assertThat(seededWindow()).hasSize(before);
+    }
+
+    @Test
+    @DisplayName("A clinic that is not listed as a demo clinic gets no appointments")
+    void aClinicNotListedAsDemoGetsNoAppointments() throws Exception {
+        Long id = jdbc.queryForObject("""
+                INSERT INTO clinicas (slug, nombre, nombre_corto, activa)
+                VALUES ('clinica-real-citas', 'Clínica real citas', 'Real citas', TRUE)
+                ON CONFLICT (slug) DO UPDATE SET activa = TRUE
+                RETURNING id_clinica
+                """, Long.class);
+        assertThat(id).isNotNull();
+
+        seeder.run(new DefaultApplicationArguments(new String[0]));
+
+        TenantContext.runWith(id, () -> assertThat(appointments.count()).isZero());
+        TenantContext.runWith(TenantContext.DEFAULT_CLINIC_ID,
+                () -> assertThat(appointments.count()).isZero());
     }
 }

@@ -25,13 +25,16 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * The seeder runs for every active clinic, so one case adds its own clinic that
- * closes the weekend; the context is dropped afterwards so that clinic never
- * reaches another suite that shares this cached context.
+ * The seeder runs only for the clinics listed as demo clinics, so one case adds
+ * its own listed clinic that closes the weekend; the context is dropped afterwards
+ * so that clinic never reaches another suite that shares this cached context.
  */
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "app.bootstrap-admin.enabled=false")
+@SpringBootTest(properties = {
+        "app.bootstrap-admin.enabled=false",
+        "app.demo.clinic-slugs=demo,clinica-finde,clinica-cerrada,missing-clinic"
+})
 @ActiveProfiles("demo")
 class DemoDataSeederTest {
 
@@ -59,7 +62,7 @@ class DemoDataSeederTest {
 
     @BeforeEach
     void selectClinic() {
-        TenantContext.set(TenantContext.DEFAULT_CLINIC_ID);
+        TenantContext.set(clinicId("demo"));
     }
 
     @AfterEach
@@ -158,18 +161,39 @@ class DemoDataSeederTest {
     }
 
     @Test
-    void theSeededClinicsKeepTheFullDemoWeek() {
-        // Villadent y la clínica demo no cambian: los mismos 14 turnos por odontólogo.
-        for (long clinicId : List.of(TenantContext.DEFAULT_CLINIC_ID, clinicId("demo"))) {
+    void theSeededDemoClinicKeepsTheFullDemoWeek() {
+        TenantContext.runWith(clinicId("demo"), () -> {
+            List<DentistResult> seeded = dentists.list();
+            assertThat(seeded).isNotEmpty();
+            for (DentistResult dentist : seeded) {
+                assertFullDemoWeek(schedules.listByDentist(dentist.id()), dentist.name());
+            }
+        });
+    }
+
+    @Test
+    void aClinicNotListedAsDemoGetsNoDemoData() throws Exception {
+        long realClinic = createClinic("clinica-real", "Clínica real");
+
+        seeder.run(new DefaultApplicationArguments(new String[0]));
+
+        for (long clinicId : List.of(realClinic, TenantContext.DEFAULT_CLINIC_ID)) {
             TenantContext.runWith(clinicId, () -> {
-                List<DentistResult> seeded = dentists.list();
-                assertThat(seeded).as("odontólogos de la clínica %s", clinicId).isNotEmpty();
-                for (DentistResult dentist : seeded) {
-                    assertFullDemoWeek(schedules.listByDentist(dentist.id()),
-                            dentist.name() + " en la clínica " + clinicId);
-                }
+                assertThat(users.list()).as("usuarios de la clínica %s", clinicId).isEmpty();
+                assertThat(dentists.list()).as("odontólogos de la clínica %s", clinicId).isEmpty();
+                assertThat(procedures.list()).as("procedimientos de la clínica %s", clinicId)
+                        .isEmpty();
             });
         }
+    }
+
+    @Test
+    void anUnknownListedSlugIsSkippedAndTheDemoClinicIsStillSeeded() throws Exception {
+        seeder.run(new DefaultApplicationArguments(new String[0]));
+
+        assertThat(clinicId("missing-clinic")).isEqualTo(-1);
+        assertThat(dentists.list()).extracting(DentistResult::name)
+                .containsExactlyInAnyOrder("Laura Villamizar", "Andrés Peña", "Camila Ortiz");
     }
 
     private void assertFullDemoWeek(List<ScheduleResult> shifts, String where) {
@@ -229,9 +253,9 @@ class DemoDataSeederTest {
     }
 
     private long clinicId(String slug) {
-        Long id = db.queryForObject(
+        List<Long> ids = db.queryForList(
                 "SELECT id_clinica FROM clinicas WHERE slug = ?", Long.class, slug);
-        return id == null ? -1 : id;
+        return ids.isEmpty() ? -1 : ids.get(0);
     }
 
     private DentistResult dentist(String name) {

@@ -1,8 +1,8 @@
 package co.edu.unipamplona.villadent.shared.demo;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
 import java.time.LocalTime;
-import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -17,14 +17,14 @@ import org.springframework.stereotype.Component;
 /**
  * Demo-only second clinic. It exists so the multi-tenant screens and the e2e
  * suite can resolve {@code demo.localhost} next to Villadent. The staff, dentists
- * and procedures come from {@link DemoDataSeeder}, which runs for every active
- * clinic; this seeder only creates the clinic, its settings, its schedule and,
- * when a demo token is configured, the fake WhatsApp credentials of every active
- * clinic (a clinic without a business number answers 503 to the public phone
- * verification, and the e2e suite books through both clinic sites).
+ * and procedures come from {@link DemoDataSeeder}, which runs for the clinics
+ * listed as demo clinics; this seeder only creates the clinic, its settings, its
+ * schedule and, when a demo token is configured, the fake WhatsApp credentials of
+ * those listed clinics (a clinic without a business number answers 503 to the
+ * public phone verification, and the e2e suite books through both clinic sites).
  *
  * <p>Every step is idempotent: running it again leaves the data as it is and never
- * touches Villadent.
+ * seeds demo credentials into a clinic that is not listed as a demo clinic.
  */
 @Component
 @Profile("demo")
@@ -41,16 +41,19 @@ public class DemoClinicSeeder implements ApplicationRunner {
 
     private final JdbcTemplate platformJdbc;
     private final CredentialCipher cipher;
+    private final DemoClinicSelector selector;
     private final String credentialsKey;
     private final String whatsappToken;
 
     public DemoClinicSeeder(
             @Qualifier("platformJdbcTemplate") JdbcTemplate platformJdbc,
             CredentialCipher cipher,
+            DemoClinicSelector selector,
             @Value("${app.credentials-key:}") String credentialsKey,
             @Value("${app.demo.whatsapp-token:}") String whatsappToken) {
         this.platformJdbc = platformJdbc;
         this.cipher = cipher;
+        this.selector = selector;
         this.credentialsKey = credentialsKey == null ? "" : credentialsKey.trim();
         this.whatsappToken = whatsappToken == null ? "" : whatsappToken.trim();
     }
@@ -60,8 +63,8 @@ public class DemoClinicSeeder implements ApplicationRunner {
         long clinicId = ensureClinic();
         ensureSettings(clinicId);
         ensureSchedule(clinicId);
-        for (ClinicRow clinic : activeClinics()) {
-            ensureWhatsAppCredentials(clinic.id(), clinic.slug());
+        for (Clinic clinic : selector.select()) {
+            ensureWhatsAppCredentials(clinic.id(), clinic.slug().value());
         }
     }
 
@@ -134,13 +137,4 @@ public class DemoClinicSeeder implements ApplicationRunner {
         LOG.info("Demo WhatsApp credentials seeded for clinic {}", slug);
     }
 
-    /** Every active clinic, so both the default site and the demo site can verify phones. */
-    private List<ClinicRow> activeClinics() {
-        return platformJdbc.query(
-                "SELECT id_clinica, slug FROM clinicas WHERE activa = TRUE ORDER BY id_clinica",
-                (resultSet, rowNum) ->
-                        new ClinicRow(resultSet.getLong("id_clinica"), resultSet.getString("slug")));
-    }
-
-    private record ClinicRow(long id, String slug) {}
 }
