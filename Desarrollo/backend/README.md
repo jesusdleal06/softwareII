@@ -206,7 +206,7 @@ El login es `POST /api/v1/auth/login` con `{"email":"...","password":"..."}`. De
 
 Con el perfil `demo` se cargan los mismos odontólogos, horarios (08:00–12:00 y 14:00–18:00, lunes a sábado), procedimientos y usuarios del prototipo Angular. El sembrado usa los casos de uso, no SQL, y es idempotente: se puede arrancar varias veces sin duplicar datos. Solo existe en este perfil, que es **solo para desarrollo y demostración: nunca debe activarse en producción**.
 
-El sembrado afecta solo a las clínicas listadas en `app.demo.clinic-slugs` (variable `APP_DEMO_CLINIC_SLUGS`), separadas por comas. El valor por defecto es `demo`; un slug que no exista o esté inactivo se omite con un aviso en el log. El perfil `demo` de este repositorio lista `demo,villadent` para conservar los dos sitios locales; para sembrar solo la clínica de demostración, arranca con `APP_DEMO_CLINIC_SLUGS=demo`.
+El sembrado afecta solo a las clínicas listadas en `app.demo.clinic-slugs` (variable `APP_DEMO_CLINIC_SLUGS`), separadas por comas. El valor por defecto es `demo`; un slug que no exista o esté inactivo se omite con un aviso en el log. El `docker-compose.yml` de desarrollo pasa `APP_DEMO_CLINIC_SLUGS=demo,villadent` para conservar los dos sitios locales; con `./gradlew bootRun` hay que exportarla igual. Ese valor nunca va en un archivo de propiedades, para que un despliegue con el perfil `demo` por error no siembre una clínica real.
 
 **Citas de ejemplo.** Para que la agenda y los reportes no arranquen vacíos, el perfil también crea 48 citas: la semana de ejemplo del prototipo (16 citas de lunes a sábado), repetida en la semana anterior, la actual y la siguiente, contadas desde el día en que arranca el backend.
 
