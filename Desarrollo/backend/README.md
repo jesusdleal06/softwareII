@@ -256,6 +256,7 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 | `POST` | `/api/v1/public/appointments/manage/{token}/cancel` | Público; cancela y libera la franja |
 | `POST` | `/api/v1/public/appointments/manage/{token}/reschedule` | Público; reprograma a otra franja libre |
 | `GET` | `/api/v1/appointments?date=&dentistId=` | `AUXILIAR` y `ODONTOLOGO`; el odontólogo solo ve su propia agenda |
+| `GET` | `/api/v1/appointments/availability?dentistId=&date=&procedureId=` | `AUXILIAR` y `ODONTOLOGO`; las franjas libres de la agenda, sin el cupo por IP del endpoint público |
 | `POST` | `/api/v1/appointments` | `AUXILIAR`; registra una cita manual |
 | `GET/POST/PATCH` | `/api/v1/users/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |
 | `GET/POST/PATCH` | `/api/v1/dentists/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |
@@ -434,6 +435,8 @@ La IP del cliente sale de `HttpServletRequest#getRemoteAddr()` por defecto. Cuan
 ### Freno a la automatización en los públicos
 
 Los dos puntos de entrada que un bot puede llamar sin cuenta tienen cupo por IP y por hora, en ventanas deslizantes: **10 reservas por hora** en `POST /api/v1/public/appointments` y **120 consultas por hora** en `GET /api/v1/public/availability`. Cada uno lleva su propio contador, así que agotar las reservas no bloquea la disponibilidad que un paciente real necesita, y ninguna otra ruta pública se ve afectada. La IP es la misma que usa la verificación del celular (`APP_VERIFICATION_CLIENT_IP_HEADER`).
+
+La agenda del personal no usa esa ruta: la cita manual y la reprogramación consultan `GET /api/v1/appointments/availability`, que exige sesión y no gasta el cupo por IP. Una clínica comparte una sola dirección entre su personal y sus pacientes, así que contar ahí las lecturas del personal dejaba sin horarios el panel de la auxiliar.
 
 Al superar el cupo la respuesta es `429` con el mismo cuerpo `ProblemDetail` de la API (`code` y `title` `RATE_LIMITED`, mensaje «Demasiadas solicitudes. Espera un momento e intenta de nuevo.») y la cabecera `Retry-After` con los segundos que faltan para que la ventana suelte un hueco.
 
