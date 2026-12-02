@@ -11,10 +11,11 @@ import {
 } from '../../../core/domain';
 import { ClinicConfig, ClinicConfigService } from '../../../core/clinic/clinic-config.service';
 import { shiftsForDate, whatsappLink } from '../../../core/config/clinic';
-import { Dentist } from '../../../core/models';
+import { Assistant, Dentist } from '../../../core/models';
 import { AppStore } from '../../../core/services/app-store.service';
 import { BigButton } from '../../../shared/ui/big-button';
 import { PublicFooter, PublicHeader } from '../../../shared/ui/public-header';
+import { AssistantDetailDialog } from '../components/assistant-detail-dialog';
 import { DentistDetailDialog } from '../components/dentist-detail-dialog';
 
 interface HowItWorksStep {
@@ -69,6 +70,7 @@ function dayLabel(date: Date, todayKey: string): string {
     LucideCalendarCheck,
     LucideShieldCheck,
     DentistDetailDialog,
+    AssistantDetailDialog,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-1 flex-col' },
@@ -250,8 +252,14 @@ function dayLabel(date: Date, todayKey: string): string {
               }
               @for (a of assistants(); track a.id) {
                 <li>
-                  <!-- S5: an assistant has no dentist sheet, so her card is not a control. -->
-                  <div class="flex items-center gap-3 p-1">
+                  <!-- S5: her card opens her own sheet, with the same reach as a dentist card. -->
+                  <button
+                    #assistantTrigger
+                    type="button"
+                    class="flex w-full items-center gap-3 rounded-md p-1 text-left outline-none transition-colors hover:bg-secondary/50 focus-visible:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                    [attr.aria-haspopup]="'dialog'"
+                    (click)="openAssistant(a, assistantTrigger)"
+                  >
                     @if (a.photoUrl) {
                       <img
                         [src]="a.photoUrl"
@@ -272,7 +280,7 @@ function dayLabel(date: Date, todayKey: string): string {
                         <span class="text-sm text-muted-foreground text-pretty">{{ a.description }}</span>
                       }
                     </span>
-                  </div>
+                  </button>
                 </li>
               }
             </ul>
@@ -285,6 +293,9 @@ function dayLabel(date: Date, todayKey: string): string {
 
         @if (selectedDentist(); as dentist) {
           <app-dentist-detail-dialog [dentist]="dentist" (closed)="closeDentist()" />
+        }
+        @if (selectedAssistant(); as assistant) {
+          <app-assistant-detail-dialog [assistant]="assistant" (closed)="closeAssistant()" />
         }
       }
     </main>
@@ -343,6 +354,22 @@ export class LandingPage implements OnInit {
   );
   protected readonly selectedDentist = signal<Dentist | null>(null);
   private dentistTrigger: HTMLButtonElement | null = null;
+
+  protected readonly selectedAssistant = signal<Assistant | null>(null);
+  private assistantTrigger: HTMLButtonElement | null = null;
+
+  protected openAssistant(assistant: Assistant, trigger: HTMLButtonElement): void {
+    this.assistantTrigger = trigger;
+    this.selectedAssistant.set(assistant);
+  }
+
+  protected closeAssistant(): void {
+    const trigger = this.assistantTrigger;
+    this.assistantTrigger = null;
+    this.selectedAssistant.set(null);
+    // Return focus after the dialog leaves the DOM, so the card receives it.
+    if (trigger) setTimeout(() => trigger.focus(), 0);
+  }
 
   protected openDentist(dentist: Dentist, trigger: HTMLButtonElement): void {
     this.dentistTrigger = trigger;

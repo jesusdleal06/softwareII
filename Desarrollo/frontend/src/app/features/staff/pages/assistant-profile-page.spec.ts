@@ -148,6 +148,43 @@ describe('AssistantProfilePage', () => {
     expect(el.querySelector('img')?.getAttribute('src')).toBe(PROFILE.photoUrl);
   });
 
+  it('CP-RF11-13: Guardar cambios sube la foto elegida antes de guardar, sin perderla', async () => {
+    store.uploadAssistantPhoto.mockResolvedValue({
+      ...PROFILE,
+      photoUrl: 'https://example.test/elegida.jpg',
+    });
+    // The real API returns the stored photo in the save response, as curl proved.
+    store.saveAssistantProfile.mockResolvedValue({
+      ...PROFILE,
+      photoUrl: 'https://example.test/elegida.jpg',
+    });
+    const el = await render();
+    choosePhoto(el, photo('image/jpeg', 1024));
+    submit(el);
+    await settle();
+    await settle();
+    fixture.detectChanges();
+    expect(store.uploadAssistantPhoto).toHaveBeenCalledTimes(1);
+    expect(store.saveAssistantProfile).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('img')?.getAttribute('src')).toBe('https://example.test/elegida.jpg');
+    expect(text(el)).toContain('Guardaste los cambios de tu perfil.');
+  });
+
+  it('CP-RF11-13: si la foto elegida falla al subir, no guarda el resto ni pinta la foto', async () => {
+    store.uploadAssistantPhoto.mockRejectedValue(
+      new ApiError(502, null, 'No pudimos subir la imagen. Intenta de nuevo.'),
+    );
+    const el = await render();
+    choosePhoto(el, photo('image/jpeg', 1024));
+    submit(el);
+    await settle();
+    await settle();
+    fixture.detectChanges();
+    expect(store.saveAssistantProfile).not.toHaveBeenCalled();
+    expect(text(el)).toContain('No pudimos subir la imagen. Intenta de nuevo.');
+    expect(el.querySelector('img')?.getAttribute('src')).toBe(PROFILE.photoUrl);
+  });
+
   it('CP-RF11-13: uploading the photo keeps the fields she is still editing', async () => {
     store.uploadAssistantPhoto.mockResolvedValue({
       ...PROFILE,

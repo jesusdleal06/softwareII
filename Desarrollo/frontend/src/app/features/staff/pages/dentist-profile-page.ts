@@ -641,6 +641,7 @@ export class DentistProfilePage implements OnInit {
     }
     this.saving.set(true);
     try {
+      if (!(await this.uploadChosenPhoto())) return;
       const saved = await this.store.saveDentistProfile(this.toPayload(form));
       this.applyProfile(saved);
       this.notice.set('Guardaste los cambios de tu perfil.');
@@ -660,6 +661,34 @@ export class DentistProfilePage implements OnInit {
       }
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /**
+   * Publishes the photo chosen but not uploaded yet, so pressing «Guardar cambios» never
+   * discards it. Only the photo signals change: the fields he is still editing survive.
+   */
+  private async uploadChosenPhoto(): Promise<boolean> {
+    const file = this.chosenPhoto();
+    if (!file) return true;
+    this.uploading.set(true);
+    this.photoError.set(null);
+    try {
+      const profile = await this.store.uploadDentistPhoto(file);
+      this.photoUrl.set(profile.photoUrl);
+      this.photoPreview.set(null);
+      this.chosenPhoto.set(null);
+      return true;
+    } catch (caught) {
+      this.photoPreview.set(null);
+      this.chosenPhoto.set(null);
+      this.photoError.set(
+        caught instanceof ApiError && caught.status === 502 ? PHOTO_FAILURE : (caught as Error).message,
+      );
+      this.focusFirstInvalid();
+      return false;
+    } finally {
+      this.uploading.set(false);
     }
   }
 

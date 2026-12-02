@@ -403,31 +403,69 @@ describe('LandingPage', () => {
     expect(text(footer)).toContain('WhatsApp +57 314 4223133');
   });
   /**
-   * S5: «Nuestro equipo» lists the active assistants beside the dentists. Their cards are
-   * not controls (only a dentist card opens the detail dialog), and a card without a photo
-   * falls back to the initials plate.
+   * S5: «Nuestro equipo» lists the active assistants beside the dentists. Each of them
+   * opens her own sheet, and a card without a photo falls back to the initials plate.
    */
-  it('CP-RF11-17: lists the assistants of «Nuestro equipo» with photo or initials and no control', async () => {
+  it('CP-RF11-17: lists the assistants of «Nuestro equipo» with photo or initials and their own control', async () => {
     await render({ assistants: ASSISTANTS });
     const team = el.querySelector('[aria-labelledby="equipo"]') as HTMLElement;
     expect(team).not.toBeNull();
 
     const cards = Array.from(team.querySelectorAll('li'));
     expect(cards).toHaveLength(DENTISTS.length + ASSISTANTS.length);
-    // The dentists keep one control each; the assistants add none.
-    expect(team.querySelectorAll('li button')).toHaveLength(DENTISTS.length);
+    // One control per person: the dentists and the assistants are all buttons.
+    expect(team.querySelectorAll('li button')).toHaveLength(DENTISTS.length + ASSISTANTS.length);
 
     const [withPhoto, noPhoto] = ASSISTANTS;
     const photoCard = cards.find((li) => text(li).includes(withPhoto.name)) as HTMLElement;
     expect(text(photoCard)).toContain(withPhoto.description);
     expect(photoCard.querySelector('img')?.getAttribute('src')).toBe(withPhoto.photoUrl);
-    expect(photoCard.querySelector('button')).toBeNull();
+    expect(photoCard.querySelector('button')).not.toBeNull();
 
     const inkCard = cards.find((li) => text(li).includes(noPhoto.name)) as HTMLElement;
     expect(text(inkCard)).toContain(noPhoto.description);
     expect(inkCard.querySelector('img')).toBeNull();
     expect(text(inkCard)).toContain(noPhoto.initials);
-    expect(inkCard.querySelector('button')).toBeNull();
+    expect(inkCard.querySelector('button')).not.toBeNull();
+  });
+
+  it('CP-RF11-18: opens the assistant sheet from her card and returns focus on close', async () => {
+    const [withPhoto, noPhoto] = ASSISTANTS;
+    await render({ assistants: ASSISTANTS });
+    const team = el.querySelector('[aria-labelledby="equipo"]') as HTMLElement;
+
+    const cardOf = (name: string) =>
+      Array.from(team.querySelectorAll('li')).find((li) => text(li).includes(name)) as HTMLElement;
+
+    const photoTrigger = cardOf(withPhoto.name).querySelector('button') as HTMLButtonElement;
+    expect(photoTrigger.getAttribute('aria-haspopup')).toBe('dialog');
+    photoTrigger.focus();
+    photoTrigger.click();
+    fixture.detectChanges();
+
+    const dialog = el.querySelector('dialog[open]') as HTMLDialogElement;
+    expect(dialog).not.toBeNull();
+    const labelId = dialog.getAttribute('aria-labelledby');
+    expect(text(dialog.querySelector(`#${labelId}`)!)).toBe(withPhoto.name);
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe(withPhoto.photoUrl);
+    expect(text(dialog)).toContain(withPhoto.description);
+
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    expect(el.querySelector('dialog[open]')).toBeNull();
+    expect(document.activeElement).toBe(photoTrigger);
+
+    // The card without a photo opens her sheet too, with the initials plate.
+    const inkTrigger = cardOf(noPhoto.name).querySelector('button') as HTMLButtonElement;
+    inkTrigger.click();
+    fixture.detectChanges();
+    const inkDialog = el.querySelector('dialog[open]') as HTMLDialogElement;
+    expect(inkDialog).not.toBeNull();
+    expect(inkDialog.querySelector('img')).toBeNull();
+    expect(text(inkDialog)).toContain(noPhoto.initials);
+    expect(text(inkDialog)).toContain(noPhoto.description);
   });
 
   it('CP-RF11-17: keeps «Nuestro equipo» visible when only assistants answer', async () => {
@@ -438,7 +476,7 @@ describe('LandingPage', () => {
     expect(team).not.toBeNull();
     expect(text(team)).toContain(assistant.name);
     expect(text(team)).toContain(assistant.description);
-    expect(team.querySelectorAll('li button')).toHaveLength(0);
+    expect(team.querySelectorAll('li button')).toHaveLength(1);
   });
 
   it('omits the team section when neither dentists nor assistants are available', async () => {
