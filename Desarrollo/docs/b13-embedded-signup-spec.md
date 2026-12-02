@@ -50,7 +50,7 @@ Por eso el diseño no es "el operador de plataforma conecta la clínica", sino "
 
 **Recomendación:** adoptar **A como entrada principal** y **B como apoyo** para el operador de plataforma (mismo caso de uso, distinto controlador y distinto rol). **B2 no se implementa en B13**: agrega una ruta pública y superficie de ataque que no se necesita para el piloto; queda como evolución si el acompañamiento manual no escala.
 
-**Decisión abierta D6:** confirmar A+B o exigir solo A. Criterio de decisión: si el equipo prefiere que el operador de plataforma nunca vea el flujo de Meta, se elimina B; si se quiere reducir soporte, se mantiene B y se evalúa B2 más adelante.
+**Decisión D6 (2026-12-02, cerrada):** se adoptan **A+B**. A es la entrada de la clínica (onboarding y ajustes); B queda para el panel de plataforma. **B2 no se implementa en B13.**
 
 ### 2.3 Textos de interfaz
 
@@ -96,7 +96,7 @@ Rutas relativas a `Desarrollo/backend/src/main/java/co/edu/unipamplona/villadent
 
 - La versión más reciente es **v5**, publicada el 2026-10-20. Las versiones v2/v3 y las vistas previas quedaron obsoletas el **2026-10-15**; una solicitud sin versión válida se sirve como **v4** ([Meta, Embedded Signup versions](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/versions), consultado el 2026-12-02).
 - La referencia de implementación vigente documenta **v4** y sigue siendo la guía principal del código ([Meta, Embedded Signup implementation](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/implementation/), consultado el 2026-12-02).
-- **Decisión de B13:** fijar explícitamente `extras: { version: "v4", setup: {} }` y no depender del valor por defecto. v5 cambia el onboarding de la app de WhatsApp Business (activado por defecto) y la forma de la información de sesión; migrar a v5 es una tarea separada que debe verificarse contra la página de versiones antes de escribir código. **Supuesto:** v4 seguirá disponible durante la ventana de implementación; si Meta la retira, el cambio es de configuración, no de arquitectura.
+- **Decisión de B13 (2026-12-02, cerrada):** fijar explícitamente `extras: { version: "v4", setup: {} }` y no depender del valor por defecto. v5 cambia el onboarding de la app de WhatsApp Business (activado por defecto) y la forma de la información de sesión; migrar a v5 es una tarea separada que debe verificarse contra la página de versiones antes de escribir código. **Supuesto:** v4 seguirá disponible durante la ventana de implementación; si Meta la retira, el cambio es de configuración, no de arquitectura.
 
 ### 4.2 Secuencia
 
@@ -372,22 +372,24 @@ Antes de App Review se puede probar el flujo con cualquier persona que tenga rol
 
 ### 9.2 Casos propuestos (el plan de pruebas no tiene casos B13)
 
-El plan vigente cubre RF14 "Operación multi-clínica (SaaS)" con `CP-RF14-01..17`; no se edita el `.docx` desde esta tarea. Se propone **ampliar RF14** (no crear un RF nuevo), porque B13 es parte del mismo alcance SaaS. Números tentativos a confirmar con QA:
+El plan vigente cubre RF14 "Operación multi-clínica (SaaS)" y ya incluye `CP-RF14-01..35`; T1 agregó los casos de B13 al `.docx` y amplió la fila de RF14 en la matriz. B13 es parte del mismo alcance SaaS, así que **se amplía RF14** (no se crea un RF nuevo):
 
 | Caso | Nivel | Escenario | Resultado esperado |
 | --- | --- | --- | --- |
-| CP-RF14-18 | I | `AUXILIAR` completa el flujo con el fake de Meta | 200, estado `conectado_sin_plantillas`, respuesta sin token |
-| CP-RF14-19 | I | `ODONTOLOGO` intenta crear la intención | 403 «No tienes permiso para conectar el WhatsApp de esta clínica.» |
-| CP-RF14-20 | I | Intención expirada | 410 «La conexión con Meta expiró. Intenta de nuevo.» |
-| CP-RF14-21 | I | `state` alterado o intención de otra clínica | 400 «No pudimos validar la conexión con Meta. Intenta de nuevo.» |
-| CP-RF14-22 | I | Intención ya usada | 409 «Esta conexión ya se completó. Actualiza la página para ver el estado.» |
-| CP-RF14-23 | U | `phone_number_id` de otra clínica | 409 «Ese número de WhatsApp ya está registrado en otra clínica.» |
-| CP-RF14-24 | U | `waba_id` de otra clínica | 409 «Esa cuenta de WhatsApp ya está conectada a otra clínica.» |
-| CP-RF14-25 | U | Meta devuelve PIN inválido en `register` | 422 «No pudimos verificar el número de WhatsApp. Revisa el PIN de 6 dígitos e intenta de nuevo.» |
-| CP-RF14-26 | I | Webhook `PARTNER_APP_UNINSTALLED` | Estado `desconectado`; el envío posterior falla con «WhatsApp no está configurado.» |
-| CP-RF14-27 | I | Webhook `account_update` de WABA desconocida | 200 sin cambios (no-op) |
-| CP-RF14-28 | E2E (SDK interceptado) | La persona cancela en la ventana de Meta | «Cancelaste la conexión con Meta. Puedes intentarlo de nuevo cuando quieras.» |
-| CP-RF14-29 | M | Conexión real con número de prueba y app en modo desarrollo | Estado conectado en la UI y mensaje de prueba recibido |
+| CP-RF14-22 | I | `AUXILIAR` completa el flujo con el fake de Meta | 200, estado `conectado_sin_plantillas`, respuesta sin token |
+| CP-RF14-23 | I | `ODONTOLOGO` intenta crear la intención | 403 «No tienes permiso para conectar el WhatsApp de esta clínica.» |
+| CP-RF14-24 | I | Intención expirada | 410 «La conexión con Meta expiró. Intenta de nuevo.» |
+| CP-RF14-25 | I | `state` alterado o intención de otra clínica | 400 «No pudimos validar la conexión con Meta. Intenta de nuevo.» |
+| CP-RF14-26 | I | Intención ya usada | 409 «Esta conexión ya se completó. Actualiza la página para ver el estado.» |
+| CP-RF14-27 | U | `phone_number_id` de otra clínica | 409 «Ese número de WhatsApp ya está registrado en otra clínica.» |
+| CP-RF14-28 | U | `waba_id` de otra clínica | 409 «Esa cuenta de WhatsApp ya está conectada a otra clínica.» |
+| CP-RF14-29 | U | Meta devuelve PIN inválido en `register` | 422 «No pudimos verificar el número de WhatsApp. Revisa el PIN de 6 dígitos e intenta de nuevo.» |
+| CP-RF14-30 | I | Webhook `PARTNER_APP_UNINSTALLED` | Estado `desconectado`; el envío posterior falla con «WhatsApp no está configurado.» |
+| CP-RF14-31 | I | Webhook `account_update` de WABA desconocida | 200 sin cambios (no-op) |
+| CP-RF14-32 | E2E (SDK interceptado) | La persona cancela en la ventana de Meta | «Cancelaste la conexión con Meta. Puedes intentarlo de nuevo cuando quieras.» |
+| CP-RF14-33 | M | Conexión real con número de prueba y app en modo desarrollo | Estado conectado en la UI y mensaje de prueba recibido |
+| CP-RF14-34 | U | El PIN y el token nunca aparecen en una respuesta ni en los logs; el PIN se guarda cifrado | Respuestas sin `pin` ni `token`; la base solo conserva el texto cifrado |
+| CP-RF14-35 | I | `PLATAFORMA` completa el flujo por `clinicId`; un `AUXILIAR` de otra clínica no puede crear ni completar su intención | 200 para la plataforma; 400/403 para el auxiliar de la otra clínica |
 
 Cobertura: las reglas nuevas (intención, unicidad, PIN, webhook) quedan en U/I; el objetivo de 70 % de ramas del proyecto aplica a disponibilidad y recordatorios, no a B13, pero se busca cobertura equivalente en los casos de uso nuevos.
 
@@ -423,14 +425,14 @@ B13.9 es el camino crítico: la verificación de negocio y el App Review pueden 
 
 | ID | Decisión | Por qué importa |
 | --- | --- | --- |
-| D6 | Entrada principal A (onboarding) + B (panel) o solo A | Define pantallas, permisos y esfuerzo de soporte |
-| D7 | ¿Dónde se define y se guarda el PIN de 6 dígitos? | Sin PIN no se puede `register`; guardarlo cifrado permite reconectar sin pedirlo otra vez |
-| D8 | ¿Quién crea las plantillas y cuándo? | Define si el estado `conectado_sin_plantillas` es transitorio o normal |
-| D9 | ¿El token caduca a los 60 días? | Si caduca, hace falta reconexión proactiva o refresco |
-| D10 | ¿Qué negocio verificado es dueño de la app? | Sin entidad legal el proyecto no pasa Business Verification |
-| D11 | ¿v4 fija o migración a v5 antes de implementar? | v5 ya es la última versión y cambia el onboarding por defecto |
-| D12 | Nombres finales de variables de entorno (`META_APP_ID`, `META_CONFIG_ID`, versión) | Deben quedar en el README de despliegue, sin secretos |
-| D13 | ¿Se permite reconectar sobre una conexión existente sin desconectar primero? | Afecta el mensaje `WHATSAPP_ALREADY_CONNECTED` y la UX |
+| D6 | **Decidida (2026-12-02):** A (onboarding) + B (panel); B2 no se implementa en B13 | Define pantallas, permisos y esfuerzo de soporte |
+| D7 | **Decidida:** PIN de 6 dígitos en nuestro formulario, cifrado con `CredentialCipher`, nunca devuelto ni registrado; se usa solo en `POST /{phone-number-id}/register` | Sin PIN no se puede `register`; guardarlo cifrado permite reconectar sin pedirlo otra vez |
+| D8 | **Decidida:** las plantillas se registran en WhatsApp Manager; la app solo guarda sus nombres vía `PUT .../whatsapp/templates`. El estado `conectado_sin_plantillas` dura hasta que haya recordatorio, confirmación y verificación | Define si el estado `conectado_sin_plantillas` es transitorio o normal |
+| D9 | **Decidida:** sin refresco proactivo. Ante un error de autenticación de Meta (`OAuthException`/código 190) o un evento de acceso retirado, la conexión pasa a `requiere_reconexion` (o `desconectado` si es `PARTNER_APP_UNINSTALLED`) | Si caduca, hace falta reconexión proactiva o refresco |
+| D10 | **Abierta:** qué negocio verificado es dueño de la app | Sin entidad legal el proyecto no pasa Business Verification |
+| D11 | **Decidida (2026-12-02):** v4 fija en `extras: { version: "v4", setup: {} }`; migrar a v5 queda como tarea aparte | v5 ya es la última versión y cambia el onboarding por defecto |
+| D12 | **Decidida:** `META_APP_ID`, `META_CONFIG_ID`, `META_GRAPH_VERSION` (por defecto `v23.0`); `app-id`/`config-id` son públicos y el secreto sigue en `APP_WHATSAPP_APP_SECRET` | Deben quedar en el README de despliegue, sin secretos |
+| D13 | **Decidida:** se permite reconectar sobre una conexión existente; la UI confirma y la sustitución queda auditada | Afecta el mensaje `WHATSAPP_ALREADY_CONNECTED` y la UX |
 
 ## 13. Supuestos
 
