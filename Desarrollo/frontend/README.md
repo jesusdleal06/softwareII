@@ -184,3 +184,9 @@ src/app/
 ## Siguiente paso
 
 Pruebas de extremo a extremo con Playwright (casos E2E del plan de pruebas) sobre el frontend y el backend reales.
+
+Para CP-RF15-12, el stack aislado incluye Mailpit (`http://localhost:8025`, ajustable
+con `E2E_MAILPIT_PORT`). La prueba pide el enlace desde el ingreso de la clínica,
+lo lee del buzón de prueba y entra con la contraseña nueva. Ejecuta desde la raíz
+`Desarrollo/e2e/run.sh --grep CP-RF15-12 --project=chromium-desktop`.
+Los puertos y la configuración del correo se documentan en [el README de E2E](../e2e/README.md).

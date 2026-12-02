@@ -22,6 +22,7 @@ import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
 import { TextField } from '../../../shared/ui/field';
 import { ClinicCreateForm } from '../components/clinic-create-form';
+import { ClinicStaffSection } from '../components/clinic-staff-section';
 import { ClinicEmailForm } from '../components/clinic-email-form';
 import { ClinicWhatsAppForm } from '../components/clinic-whatsapp-form';
 import { PAGE_HOST, clinicSiteUrl } from '../platform-host';
@@ -44,6 +45,7 @@ const DOMAIN_SAVED = 'Guardamos el dominio propio de la clínica.';
     ClinicCreateForm,
     ClinicWhatsAppForm,
     ClinicEmailForm,
+    ClinicStaffSection,
     TextField,
     BigButton,
     AlertMessage,
@@ -249,6 +251,10 @@ const DOMAIN_SAVED = 'Guardamos el dominio propio de la clínica.';
                     Reenviar invitación
                   </button>
                 </div>
+              }
+
+              @if (isManaging(clinic.id)) {
+                <app-clinic-staff-section [clinicId]="clinic.id" />
               }
 
               @if (domainFor() === clinic.id) {

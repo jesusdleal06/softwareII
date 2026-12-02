@@ -1,3 +1,4 @@
+import { PasswordChangeGate } from './password-change';
 import { HttpClient, HttpHeaders, HttpParams, HttpResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
@@ -22,6 +23,7 @@ import {
   PhoneVerificationStartDto,
   PhoneVerificationTokenDto,
   PlatformClinicDto,
+  PlatformStaffDto,
   ProcedureDto,
   StaffDentistDto,
   PublicAppointmentDto,
@@ -78,10 +80,16 @@ const CLINIC_REJECTION_CODES: ReadonlySet<string> = new Set(['forbidden', 'clini
 @Injectable({ providedIn: 'root' })
 export class ClinicApi {
   private readonly http = inject(HttpClient);
+  private readonly passwordGate = inject(PasswordChangeGate);
+  readonly passwordChangeRequired = this.passwordGate.required;
+
   private readonly bearer = signal<string | null>(null);
   private sessionRejectedHandler: (() => void) | null = null;
 
   setToken(token: string | null): void {
+    if (this.bearer() !== token) {
+      this.passwordGate.clear();
+    }
     this.bearer.set(token);
   }
 
@@ -96,6 +104,40 @@ export class ClinicApi {
   async login(email: string, password: string): Promise<LoginResponseDto> {
     return this.request(
       this.http.post<LoginResponseDto>('/api/v1/auth/login', { email, password }),
+    );
+  }
+
+  forgotPassword(email: string): Promise<{ message: string }> {
+    return this.request(this.http.post<{ message: string }>('/api/v1/auth/password/forgot', { email }));
+  }
+
+  resetPassword(token: string, newPassword: string): Promise<void> {
+    return this.request(this.http.post<void>('/api/v1/auth/password/reset', { token, newPassword }));
+  }
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const version = this.passwordGate.version;
+    await this.request(
+      this.http.put<void>('/api/v1/auth/password', { currentPassword, newPassword }, { headers: this.auth() }),
+    );
+    if (version === this.passwordGate.version) {
+      this.passwordGate.clear();
+    }
+  }
+
+  platformStaff(clinicId: number): Promise<PlatformStaffDto[]> {
+    return this.request(
+      this.http.get<PlatformStaffDto[]>(`/api/v1/platform/clinics/${clinicId}/staff`, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  resetStaffPassword(clinicId: number, userId: number): Promise<{ temporaryPassword: string }> {
+    return this.request(
+      this.http.post<{ temporaryPassword: string }>(
+        `/api/v1/platform/clinics/${clinicId}/staff/${userId}/password/reset`, null, { headers: this.auth() },
+      ),
     );
   }
 
@@ -553,7 +595,7 @@ export class ClinicApi {
     } catch (error) {
       const apiError = toApiError(error);
       if (this.isClinicRejection(apiError)) {
-        this.bearer.set(null);
+        this.setToken(null);
         this.sessionRejectedHandler?.();
       }
       throw apiError;

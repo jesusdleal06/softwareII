@@ -41,6 +41,10 @@ public class UserJpaEntity {
     @Column(name = "correo_verificado_en")
     private Instant emailVerifiedAt;
 
+    /** True while a temporary password handed out by the platform must be changed. */
+    @Column(name = "debe_cambiar_password", nullable = false)
+    private boolean mustChangePassword;
+
     /**
      * Second factor (V23). Read only from Hibernate's point of view: the column is
      * written by {@code MfaJdbcAdapter} with its own conditional statements, so a use
@@ -118,6 +122,14 @@ public class UserJpaEntity {
 
     public void setEmailVerifiedAt(Instant emailVerifiedAt) {
         this.emailVerifiedAt = emailVerifiedAt;
+    }
+
+    public boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
+    public void setMustChangePassword(boolean mustChangePassword) {
+        this.mustChangePassword = mustChangePassword;
     }
 
     public byte[] getMfaSecretCiphertext() {

@@ -245,6 +245,11 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 | `POST` | `/api/v1/staff/{id}/verify-email` | `AUXILIAR`; reenvía el enlace de verificación de un usuario de su clínica |
 | `POST` | `/api/v1/staff/{id}/mfa/reset` | `AUXILIAR`; borra el segundo factor de un usuario de su clínica |
 | `POST` | `/api/v1/platform/clinics/{id}/staff/{userId}/mfa/reset` | `PLATAFORMA`; borra el segundo factor de un usuario de cualquier clínica |
+| `POST` | `/api/v1/auth/password/forgot` | Público; pide el enlace de restablecimiento. Siempre `202`, exista o no la cuenta |
+| `POST` | `/api/v1/auth/password/reset` | Público; consume el enlace y fija la contraseña nueva |
+| `PUT` | `/api/v1/auth/password` | Cualquier rol del personal; cambia la propia contraseña con la sesión abierta |
+| `GET` | `/api/v1/platform/clinics/{id}/staff` | `PLATAFORMA`; lista el personal de la clínica |
+| `POST` | `/api/v1/platform/clinics/{id}/staff/{userId}/password/reset` | `PLATAFORMA`; entrega una contraseña temporal de un usuario de esa clínica |
 | `GET` | `/api/v1/public/dentists` | Público, solo activos |
 | `GET` | `/api/v1/public/assistants` | Público, solo activas; nombre, foto y descripción para «Nuestro equipo» |
 | `GET` | `/api/v1/public/procedures` | Público, solo activos |
@@ -360,6 +365,22 @@ El enlace sale por el buzón efectivo de la clínica de la cuenta (`SmtpEmailCli
 - **Caducidad de 24 horas y un solo uso.** El token son 32 bytes aleatorios en base64url y en `tokens_verificacion_correo` solo se guarda su hash SHA-256. La confirmación lo consume con una actualización condicional (`where usado_en is null and expira_en > now()`), así que dos peticiones simultáneas con el mismo enlace verifican una sola vez.
 - **El enlace** apunta a la página de confirmación del frontend, `APP_EMAIL_VERIFICATION_URL`, con el token en la query (`?token=...`).
 - **Si el envío falla**, la cuenta queda pendiente y el error se propaga: el correo sale *después* del commit de la cuenta, así que un buzón que rechaza el mensaje no borra lo que la clínica acaba de crear. La respuesta es `502` `EMAIL_DELIVERY_FAILED` «No se pudo enviar el correo. Intenta de nuevo.» y el reenvío de un `AUXILIAR` vuelve a intentarlo.
+
+### Recuperación y cambio de contraseña
+
+El personal puede recuperar el acceso sin depender de nadie: pide un enlace por correo, el enlace sirve una sola vez y vence en una hora, y además puede cambiar su contraseña con la sesión abierta. El administrador de plataforma conserva un respaldo: entregar una contraseña temporal que la cuenta debe cambiar antes de seguir.
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/password/forgot` | Público | `{email}`. Responde siempre `202 {message}` «Si el correo está registrado, te enviamos un enlace para restablecer la contraseña.», exista o no la cuenta en la clínica del host; un correo de otra clínica o inactivo no envía nada. Máximo tres correos por cuenta y hora; las peticiones extra responden igual y no envían. |
+| `POST` | `/api/v1/auth/password/reset` | Público | `{token, newPassword}`; `204` y la contraseña nueva entra. `400` `INVALID_PASSWORD_RESET_TOKEN` «El enlace para restablecer la contraseña venció o ya se usó. Solicita uno nuevo.» si el enlace caducó, ya se usó o no existe; `400` `INVALID_PASSWORD` «La contraseña debe tener al menos 8 caracteres.» si no cumple la política (el enlace **no** se consume en ese caso). Emitir un enlace nuevo anula los anteriores de la cuenta. |
+| `PUT` | `/api/v1/auth/password` | Cualquier rol del personal | `{currentPassword, newPassword}`; `204`. `400` `INVALID_CURRENT_PASSWORD` «La contraseña actual no es correcta.»; sin sesión `401`; `400` `INVALID_PASSWORD` si la nueva no cumple la política. |
+| `GET` | `/api/v1/platform/clinics/{clinicId}/staff` | `PLATAFORMA` | `200` con `id`, `name`, `email`, `role` y `active` del personal de esa clínica, sin credenciales. `404` si la clínica no existe; `401` sin sesión; `403` para personal de clínica. |
+| `POST` | `/api/v1/platform/clinics/{clinicId}/staff/{userId}/password/reset` | `PLATAFORMA` | `200 {temporaryPassword}`: la contraseña temporal se muestra **una sola vez** y se guarda solo su hash. Marca la cuenta como temporal: el login funciona, pero toda llamada salvo `PUT /api/v1/auth/password` responde `403` `PASSWORD_CHANGE_REQUIRED` «Debes cambiar tu contraseña temporal.» hasta que la cambie. `404` si el usuario no es de esa clínica; `401` sin sesión; `403` para `AUXILIAR` y `ODONTOLOGO`. |
+
+Reglas del enlace, iguales a las del correo de verificación: el token son 32 bytes aleatorios en base64url, en `tokens_restablecimiento_password` solo se guarda su hash SHA-256 y la tabla lleva `id_clinica` con RLS. El consumo es una actualización condicional (un solo uso) y el correo sale después del commit de la transacción por el buzón efectivo de la clínica (`APP_EMAIL_PASSWORD_RESET_URL` apunta a la página `?token=...`). Cambiar la contraseña no toca el segundo factor: una cuenta con factor activo sigue pidiendo el desafío.
+
+**Limitación conocida:** un JWT emitido antes de un restablecimiento sigue siendo válido hasta que vence (8 horas). El cambio de contraseña no revoca las sesiones abiertas.
 
 ### Segundo factor del personal (2FA)
 

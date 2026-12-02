@@ -1,3 +1,4 @@
+import { FORCED_PASSWORD_CHANGE_PATH } from '../../core/api/password-change';
 import { Routes } from '@angular/router';
 import { authGuard, roleGuard, ROUTE_ROLES_KEY, staffLandingRedirect } from '../../core/guards/staff-access';
 import { sectionRoles } from './staff-sections';
@@ -7,6 +8,25 @@ export const STAFF_ROUTES: Routes = [
     path: 'ingreso',
     title: 'Ingreso del personal · AgendaPro',
     loadComponent: () => import('./pages/login-page').then((m) => m.LoginPage),
+  },
+  {
+    path: 'olvide-mi-contrasena',
+    title: 'Recuperar contraseña · AgendaPro',
+    data: { mode: 'forgot' },
+    loadComponent: () => import('./pages/password-recovery-page').then((m) => m.PasswordRecoveryPage),
+  },
+  {
+    path: 'restablecer-contrasena',
+    title: 'Restablecer contraseña · AgendaPro',
+    data: { mode: 'reset' },
+    loadComponent: () => import('./pages/password-recovery-page').then((m) => m.PasswordRecoveryPage),
+  },
+  {
+    path: FORCED_PASSWORD_CHANGE_PATH,
+    title: 'Cambiar contraseña temporal · AgendaPro',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/forced-password-change-page').then((m) => m.ForcedPasswordChangePage),
   },
   {
     path: 'acceso-denegado',

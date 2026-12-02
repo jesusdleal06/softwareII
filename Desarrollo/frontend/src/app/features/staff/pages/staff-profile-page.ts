@@ -1,3 +1,4 @@
+import { ChangePasswordForm } from '../components/change-password-form';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { AppStore } from '../../../core/services/app-store.service';
 import { AssistantProfilePage } from './assistant-profile-page';
@@ -10,7 +11,7 @@ import { DentistProfilePage } from './dentist-profile-page';
  */
 @Component({
   selector: 'app-staff-profile-page',
-  imports: [DentistProfilePage, AssistantProfilePage],
+  imports: [DentistProfilePage, AssistantProfilePage, ChangePasswordForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (isDentist()) {
@@ -18,6 +19,10 @@ import { DentistProfilePage } from './dentist-profile-page';
     } @else {
       <app-assistant-profile-page />
     }
+    <section class="card mt-6 flex flex-col gap-4" aria-labelledby="change-password-title">
+      <h2 id="change-password-title" class="card-title">Cambiar contraseña</h2>
+      <app-change-password-form class="block max-w-md" />
+    </section>
   `,
 })
 export class StaffProfilePage {

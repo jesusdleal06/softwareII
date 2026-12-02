@@ -26,7 +26,7 @@ export const SESSION_CLOSED_MESSAGE = 'Cerramos tu sesión porque pertenece a ot
               {{ message }}
             </p>
           }
-          <app-login-form />
+          <app-login-form [showRecovery]="!platformHost()" />
         </div>
       </div>
     </main>

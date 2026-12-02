@@ -48,6 +48,11 @@ describe('LoginForm', () => {
   });
 
   // S10: the login belongs to the host clinic, so its copy names no clinic.
+  it('CP-RF15-12: links to recovery without changing the sign-in fields', () => {
+    expect(el.querySelector('a[href="/olvide-mi-contrasena"]')?.textContent?.trim()).toBe('¿Olvidaste tu contraseña?');
+    expect(el.querySelector('#login-password')?.getAttribute('autocomplete')).toBe('current-password');
+  });
+
   it('S10: names no clinic in the copy', () => {
     expect(text(el)).not.toMatch(/villadent/i);
     expect(el.querySelector('#login-email')?.getAttribute('placeholder')).not.toMatch(/villadent/i);

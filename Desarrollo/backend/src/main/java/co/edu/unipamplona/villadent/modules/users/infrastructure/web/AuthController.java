@@ -1,10 +1,13 @@
 package co.edu.unipamplona.villadent.modules.users.infrastructure.web;
 
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ActivateMfaUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ChangePasswordUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.DeactivateMfaUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.EnrollMfaUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.LoginUseCase.LoginCommand;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.RequestPasswordResetUseCase;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ResetPasswordUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.VerifyEmailUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.VerifyMfaLoginUseCase;
 import co.edu.unipamplona.villadent.shared.security.CurrentUser;
@@ -13,6 +16,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -28,6 +32,9 @@ public class AuthController {
     private final EnrollMfaUseCase enrollMfaUseCase;
     private final ActivateMfaUseCase activateMfaUseCase;
     private final DeactivateMfaUseCase deactivateMfaUseCase;
+    private final RequestPasswordResetUseCase requestPasswordResetUseCase;
+    private final ResetPasswordUseCase resetPasswordUseCase;
+    private final ChangePasswordUseCase changePasswordUseCase;
     private final UserWebMapper mapper;
     private final CurrentUser currentUser;
 
@@ -38,6 +45,9 @@ public class AuthController {
             EnrollMfaUseCase enrollMfaUseCase,
             ActivateMfaUseCase activateMfaUseCase,
             DeactivateMfaUseCase deactivateMfaUseCase,
+            RequestPasswordResetUseCase requestPasswordResetUseCase,
+            ResetPasswordUseCase resetPasswordUseCase,
+            ChangePasswordUseCase changePasswordUseCase,
             UserWebMapper mapper,
             CurrentUser currentUser) {
         this.loginUseCase = loginUseCase;
@@ -46,6 +56,9 @@ public class AuthController {
         this.enrollMfaUseCase = enrollMfaUseCase;
         this.activateMfaUseCase = activateMfaUseCase;
         this.deactivateMfaUseCase = deactivateMfaUseCase;
+        this.requestPasswordResetUseCase = requestPasswordResetUseCase;
+        this.resetPasswordUseCase = resetPasswordUseCase;
+        this.changePasswordUseCase = changePasswordUseCase;
         this.mapper = mapper;
         this.currentUser = currentUser;
     }
@@ -112,5 +125,35 @@ public class AuthController {
     @PostMapping("/verify-email")
     public VerifyEmailResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
         return mapper.toVerifyEmailResponse(verifyEmailUseCase.verify(request.token()));
+    }
+
+    /**
+     * Public: asks for the reset link. It answers 202 whether the address exists or not,
+     * so the request never reveals which accounts the clinic has.
+     */
+    @PostMapping("/password/forgot")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ForgotPasswordResponse forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        requestPasswordResetUseCase.request(
+                TenantContext.currentClinicId().orElse(null), request.email());
+        return new ForgotPasswordResponse(ForgotPasswordResponse.MESSAGE);
+    }
+
+    /**
+     * Public: the reset link arrives by mail, so the person that opens it has no session
+     * yet. The token is the only credential of this call.
+     */
+    @PostMapping("/password/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        resetPasswordUseCase.reset(request.token(), request.newPassword());
+    }
+
+    /** Changes the own password with the session open; it asks for the current one. */
+    @PutMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        changePasswordUseCase.change(
+                (long) currentUser.userId(), request.currentPassword(), request.newPassword());
     }
 }
