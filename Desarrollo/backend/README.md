@@ -125,7 +125,7 @@ Después hay que definir las variables de entorno del despliegue:
 
 **Bootstrap del personal** (solo la primera vez, con `app.bootstrap-admin.enabled=true`): `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` crean el primer auxiliar de la clínica 1; `BOOTSTRAP_PLATFORM_EMAIL`, `BOOTSTRAP_PLATFORM_PASSWORD` y `BOOTSTRAP_PLATFORM_NAME` crean el administrador de plataforma. Después se dejan vacías: las clínicas nuevas y sus primeros auxiliares se crean desde `POST /api/v1/platform/clinics`.
 
-**Perfil `demo`**: con `APP_CREDENTIALS_KEY` y `app.demo.whatsapp-token` (por ejemplo `APP_DEMO_WHATSAPP_TOKEN`) el sembrado crea credenciales falsas de WhatsApp para la clínica `demo`. Son datos ficticios; sin token no se crea ninguna credencial.
+**Perfil `demo`**: es solo para desarrollo y demostración; **nunca** debe activarse en producción. `app.demo.clinic-slugs` (variable `APP_DEMO_CLINIC_SLUGS`) es la lista separada por comas de las clínicas que reciben los datos y las credenciales falsas; su valor por defecto es `demo`, y un slug inexistente o inactivo se omite con un aviso. Con `APP_CREDENTIALS_KEY` y `app.demo.whatsapp-token` (por ejemplo `APP_DEMO_WHATSAPP_TOKEN`) el sembrado crea credenciales falsas de WhatsApp solo para esas clínicas. Son datos ficticios; sin token no se crea ninguna credencial.
 
 **Buzón de correo por clínica.** El host, el puerto, el usuario, la contraseña de aplicación y el remitente **no** son variables de entorno: viven cifrados en `credenciales_correo` y se administran con `PUT /api/v1/platform/clinics/{id}/email`. Se guarda una contraseña de aplicación del proveedor, nunca la del usuario. El correo se usa hoy para identidad (verificar direcciones y segundo factor); los recordatorios de citas siguen saliendo por WhatsApp. `spring-boot-starter-mail` está en el proyecto pero `MailSenderAutoConfiguration` está excluida a propósito: no hay un remitente global, cada envío construye el suyo con el buzón efectivo de su clínica.
 
@@ -204,7 +204,9 @@ El login es `POST /api/v1/auth/login` con `{"email":"...","password":"..."}`. De
 
 ### Datos de demostración
 
-Con el perfil `demo` se cargan los mismos odontólogos, horarios (08:00–12:00 y 14:00–18:00, lunes a sábado), procedimientos y usuarios del prototipo Angular. El sembrado usa los casos de uso, no SQL, y es idempotente: se puede arrancar varias veces sin duplicar datos. Solo existe en este perfil.
+Con el perfil `demo` se cargan los mismos odontólogos, horarios (08:00–12:00 y 14:00–18:00, lunes a sábado), procedimientos y usuarios del prototipo Angular. El sembrado usa los casos de uso, no SQL, y es idempotente: se puede arrancar varias veces sin duplicar datos. Solo existe en este perfil, que es **solo para desarrollo y demostración: nunca debe activarse en producción**.
+
+El sembrado afecta solo a las clínicas listadas en `app.demo.clinic-slugs` (variable `APP_DEMO_CLINIC_SLUGS`), separadas por comas. El valor por defecto es `demo`; un slug que no exista o esté inactivo se omite con un aviso en el log. El perfil `demo` de este repositorio lista `demo,villadent` para conservar los dos sitios locales; para sembrar solo la clínica de demostración, arranca con `APP_DEMO_CLINIC_SLUGS=demo`.
 
 **Citas de ejemplo.** Para que la agenda y los reportes no arranquen vacíos, el perfil también crea 48 citas: la semana de ejemplo del prototipo (16 citas de lunes a sábado), repetida en la semana anterior, la actual y la siguiente, contadas desde el día en que arranca el backend.
 
