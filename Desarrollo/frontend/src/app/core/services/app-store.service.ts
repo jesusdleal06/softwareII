@@ -77,14 +77,19 @@ export class AppStore {
   private readonly assistantsState = signal<Assistant[]>([]);
   private readonly proceduresState = signal<Procedure[]>([]);
   private readonly sessionState = signal<Session | null>(this.restoreSession());
+  /** Photo the header avatar paints; `null` until the profile answers, so it shows initials. */
+  private readonly staffPhotoState = signal<string | null>(null);
   /** S5: the assistant list has no other load path, so an empty clinic still needs this. */
   private assistantsLoaded = false;
+  /** One request per session: the header mounts on every panel screen. */
+  private staffPhotoRequested = false;
 
   readonly appointments = this.appointmentsState.asReadonly();
   readonly dentists = this.dentistsState.asReadonly();
   readonly assistants = this.assistantsState.asReadonly();
   readonly procedures = this.proceduresState.asReadonly();
   readonly session = this.sessionState.asReadonly();
+  readonly staffPhoto = this.staffPhotoState.asReadonly();
   readonly isAuthenticated = computed(() => this.sessionState() !== null);
 
   constructor() {
@@ -127,7 +132,9 @@ export class AppStore {
   }
 
   async assistantProfile(): Promise<AssistantProfile> {
-    return mapAssistantProfile(await this.api.assistantProfile());
+    const profile = mapAssistantProfile(await this.api.assistantProfile());
+    this.staffPhotoState.set(profile.photoUrl ?? null);
+    return profile;
   }
 
   async saveAssistantProfile(payload: AssistantProfilePayload): Promise<AssistantProfile> {
@@ -144,6 +151,8 @@ export class AppStore {
 
   /** Keeps the public catalog in sync so «Nuestro equipo» shows the edited profile. */
   private syncAssistant(profile: AssistantProfile): void {
+    // The header avatar reads the same photo, so an upload shows up without a reload.
+    this.staffPhotoState.set(profile.photoUrl ?? null);
     this.assistantsState.update((list) =>
       list.map((assistant) =>
         assistant.id === profile.id
@@ -159,7 +168,9 @@ export class AppStore {
   }
 
   async dentistProfile(): Promise<DentistProfile> {
-    return mapDentistProfile(await this.api.dentistProfile());
+    const profile = mapDentistProfile(await this.api.dentistProfile());
+    this.staffPhotoState.set(profile.photoUrl ?? null);
+    return profile;
   }
 
   async saveDentistProfile(payload: DentistProfilePayload): Promise<DentistProfile> {
@@ -176,6 +187,8 @@ export class AppStore {
 
   /** Keeps the public catalog in sync so the booking site shows the edited profile. */
   private syncDentist(profile: DentistProfile): void {
+    // The header avatar reads the same photo, so an upload shows up without a reload.
+    this.staffPhotoState.set(profile.photoUrl ?? null);
     this.dentistsState.update((list) =>
       list.map((dentist) =>
         dentist.id === profile.id
@@ -189,6 +202,25 @@ export class AppStore {
           : dentist,
       ),
     );
+  }
+
+  /**
+   * Loads the photo of the signed-in staff member for the header avatar, once per
+   * session. A failure keeps the initials: the avatar is decoration, never a blocker.
+   */
+  async loadStaffPhoto(): Promise<void> {
+    const session = this.sessionState();
+    if (!session || this.staffPhotoRequested) return;
+    if (session.role !== 'Auxiliar administrativa' && session.role !== 'Odontóloga') return;
+    this.staffPhotoRequested = true;
+    try {
+      // Both calls publish the photo on the same signal the avatar reads.
+      if (session.role === 'Odontóloga') await this.dentistProfile();
+      else await this.assistantProfile();
+    } catch {
+      // The initials stand in; the next session tries again.
+      this.staffPhotoRequested = false;
+    }
   }
 
   /** Returns the session, or `null` for rejected credentials. Other failures are thrown. */
@@ -244,6 +276,8 @@ export class AppStore {
   logout(): void {
     this.sessionState.set(null);
     this.appointmentsState.set([]);
+    this.staffPhotoState.set(null);
+    this.staffPhotoRequested = false;
     this.api.setToken(null);
     this.writeStorage(() => this.storage?.removeItem(this.sessionKey));
   }

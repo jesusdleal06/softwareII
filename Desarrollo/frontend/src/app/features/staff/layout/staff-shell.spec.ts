@@ -44,6 +44,12 @@ describe('StaffShell', () => {
     return Array.from(nav.querySelectorAll('a')).map((a) => text(a));
   }
 
+  /** Opens the account menu of the header, where the section-independent actions live. */
+  function openAccountMenu(el: HTMLElement): void {
+    (el.querySelector('header button[aria-haspopup="menu"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+  }
+
   /**
    * Icon a section link paints, as the markup of its decorative `svg`, or `''` when it
    * paints none. Two sections share an icon exactly when their markup is equal.
@@ -70,8 +76,6 @@ describe('StaffShell', () => {
       'Reportes',
       'Procedimientos',
       'Personal',
-      'Configuración de la clínica',
-      'Mi perfil',
     ]);
     // Every section carries one, and no two sections share it: the nav stays legible.
     expect(new Set(icons.values()).size).toBe(icons.size);
@@ -85,26 +89,25 @@ describe('StaffShell', () => {
       'Reportes',
       'Procedimientos',
       'Personal',
-      'Configuración de la clínica',
-      'Mi perfil',
     ]);
     expect(new Set(icons.values()).size).toBe(icons.size);
     // The same section shows the same mark at both widths.
     expect(icons).toEqual(sectionIcons(el, 'Secciones del panel'));
   });
 
-  it('shows the assistant name, role and her sections', async () => {
+  it('shows the assistant sections and her account in the header', async () => {
     const el = await open(ASSISTANT_SESSION, '/panel/agenda');
     const header = el.querySelector('header') as HTMLElement;
+    // The name and the role moved from a static block into the account menu, so they
+    // reach the screen through the avatar tooltip and the trigger's name.
     expect(text(header)).toContain('Ana María Rueda');
     expect(text(header)).toContain('Auxiliar administrativa');
+    expect(header.querySelector('app-staff-user-menu')).not.toBeNull();
     expect(navLabels(el)).toEqual([
       'Agenda',
       'Reportes',
       'Procedimientos',
       'Personal',
-      'Configuración de la clínica',
-      'Mi perfil',
     ]);
     const active = el.querySelector('nav a[aria-current="page"]');
     expect(active?.getAttribute('href')).toBe('/panel/agenda');
@@ -114,11 +117,12 @@ describe('StaffShell', () => {
     );
   });
 
-  // S8: the auxiliary reaches her own screen from the menu, not only by URL.
-  it('S8: opens «Configuración de la clínica» from the panel menu', async () => {
+  // S8: the auxiliary reaches her own screen from the account menu, not only by URL.
+  it('S8: opens «Configuración de la clínica» from the account menu', async () => {
     const el = await open(ASSISTANT_SESSION, '/panel/agenda');
+    openAccountMenu(el);
     const link = Array.from(
-      el.querySelectorAll('nav[aria-label="Secciones del panel"] a'),
+      el.querySelectorAll('header [role="menuitem"]'),
     ).find((a) => text(a) === 'Configuración de la clínica') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/panel/configuracion');
 
@@ -129,11 +133,11 @@ describe('StaffShell', () => {
     expect(el.querySelector('app-clinic-settings-page')).not.toBeNull();
   });
 
-  it('shows "Mi agenda" and "Mi perfil" to the dentist, with her initials', async () => {
+  it('shows "Mi agenda" to the dentist, with her initials in the avatar', async () => {
     const el = await open(DENTIST_SESSION, '/panel/mi-agenda');
-    expect(navLabels(el)).toEqual(['Mi agenda', 'Mi perfil']);
+    expect(navLabels(el)).toEqual(['Mi agenda']);
     expect(text(el.querySelector('header') as HTMLElement)).toContain('Dra. Laura Villamizar');
-    expect(text(el.querySelector('header span.rounded-full') as HTMLElement)).toBe('LV');
+    expect(text(el.querySelector('header button[aria-haspopup="menu"]') as HTMLElement)).toBe('LV');
     expect(el.querySelectorAll('nav')).toHaveLength(2);
   });
 
@@ -156,10 +160,10 @@ describe('StaffShell', () => {
     for (const label of ['Secciones del panel', 'Secciones del panel (móvil)']) {
       const nav = el.querySelector(`nav[aria-label="${label}"]`) as HTMLElement;
       const links = Array.from(nav.querySelectorAll('a'));
-      expect(links).toHaveLength(6);
+      expect(links).toHaveLength(4);
       // Exactly one decorative mark per entry: the icon never becomes part of the label.
       expect(links.map((link) => link.querySelectorAll('svg[aria-hidden="true"]').length)).toEqual([
-        1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1,
       ]);
       const procedures = links.find((link) => text(link) === 'Procedimientos') as HTMLElement;
       const staff = links.find((link) => text(link) === 'Personal') as HTMLElement;
@@ -188,7 +192,7 @@ describe('StaffShell', () => {
   // (474px in Firefox) and pushed the whole page sideways. jsdom has no layout, so this
   // pins the structural contract that keeps it inside the viewport: the bar may break into
   // rows, every item is sized from its own label and no label is truncated.
-  it('CP-RNF01-02: el menú móvil reparte las seis secciones sin desbordar a 360 px', async () => {
+  it('CP-RNF01-02: el menú móvil reparte las cuatro secciones sin desbordar a 360 px', async () => {
     const el = await open(ASSISTANT_SESSION, '/panel/agenda');
     const nav = el.querySelector('nav[aria-label="Secciones del panel (móvil)"]') as HTMLElement;
     expect(nav).not.toBeNull();
@@ -201,16 +205,13 @@ describe('StaffShell', () => {
       'Reportes',
       'Procedimientos',
       'Personal',
-      'Configuración de la clínica',
-      'Mi perfil',
     ]);
     for (const link of links) {
       // `flex: 1 1 0%` breaks on a zero base width and then keeps every item at its
       // min-content width, which is the 471px row. A content-sized base lets the bar wrap.
       expect(link.className).toContain('basis-auto');
       expect(link.className).not.toContain('flex-1');
-      // The fix may never hide the entry «Configuración de la clínica» (S8) nor shrink
-      // the touch target of the other ones.
+      // The fix may never shrink a touch target of the entries the bar keeps.
       expect(link.className).not.toContain('truncate');
       expect(link.className).toContain('min-h-12');
     }
@@ -223,7 +224,7 @@ describe('StaffShell', () => {
 
     // jsdom has no layout, so this pins the structural contract that prevents a
     // horizontal page scroll at 360px: the brand block may shrink and truncate,
-    // while the action block (theme, initials, logout) keeps its size. Removing
+    // while the action block (the account avatar) keeps its size. Removing
     // `min-w-0` or `shrink-0` brings the overflow back.
     expect(brand.className).toContain('min-w-0');
     expect(actions.className).toContain('shrink-0');
@@ -235,8 +236,9 @@ describe('StaffShell', () => {
     expect(wordmark).toEqual(['AgendaPro']);
   });
 
-  it('logs out and goes to /ingreso', async () => {
+  it('logs out from the account menu and goes to /ingreso', async () => {
     const el = await open(ASSISTANT_SESSION, '/panel/agenda');
+    openAccountMenu(el);
     clickButton(el, 'Cerrar sesión');
     await harness.fixture.whenStable();
     expect(TestBed.inject(AppStore).session()).toBeNull();
