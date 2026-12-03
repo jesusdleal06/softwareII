@@ -86,6 +86,7 @@ describe('AdminProceduresPage', () => {
     fixture = TestBed.createComponent(AdminProceduresPage);
     fixture.detectChanges();
     await settle();
+    fixture.componentInstance.openCreate();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -125,6 +126,7 @@ describe('AdminProceduresPage', () => {
     const root = await render();
 
     typeIntoName(root, 'Blanqueamiento');
+    typeIntoDuration(root, '30');
     toggleDentist(root);
     fixture.detectChanges();
     submit(root);
@@ -150,6 +152,7 @@ describe('AdminProceduresPage', () => {
     expect(dentistOptions(root)).toHaveLength(3);
 
     typeIntoName(root, 'Blanqueamiento');
+    typeIntoDuration(root, '30');
     toggleDentist(root, 0);
     fixture.detectChanges();
     toggleDentist(root, 1);
@@ -167,7 +170,9 @@ describe('AdminProceduresPage', () => {
     const payload = harness.calls.create[0] as { dentistIds: number[] };
     expect(payload.dentistIds).toHaveLength(2);
 
-    // Saving cleared the selection, and the open list still marks a doctor again.
+    // Saving closed the drawer; reopening starts from an empty selection again.
+    fixture.componentInstance.openCreate();
+    fixture.detectChanges();
     toggleDentist(root, 0);
     fixture.detectChanges();
     expect(dentistOptions(root)[0].getAttribute('aria-selected')).toBe('true');

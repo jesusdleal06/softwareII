@@ -20,6 +20,7 @@ public interface AssistantPersistenceMapper {
     @Mapping(target = "photoUrl", expression = "java(assistant.profile().photoUrl())")
     @Mapping(target = "photoPublicId", expression = "java(assistant.profile().photoPublicId())")
     @Mapping(target = "description", expression = "java(assistant.profile().description())")
+    @Mapping(target = "position", expression = "java(assistant.profile().position())")
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     void updateEntity(Assistant assistant, @MappingTarget AssistantJpaEntity entity);

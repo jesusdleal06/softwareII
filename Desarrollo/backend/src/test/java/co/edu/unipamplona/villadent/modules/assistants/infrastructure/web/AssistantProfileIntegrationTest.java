@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -35,9 +36,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * CP-RF11-13, CP-RF11-15 and CP-RF11-16: the auxiliar edits her own profile (names,
- * photo, description) and appears in the public team, without ever touching the
- * {@code odontologos} table.
+ * CP-RF11-13, CP-RF11-14, CP-RF11-15, CP-RF11-16 and CP-RF11-19: the auxiliar edits her
+ * own profile (names, position, photo, description) and appears in the public team,
+ * without ever touching the {@code odontologos} table.
  */
 @Import({TestcontainersConfiguration.class, AssistantProfileIntegrationTest.FakePhotoStorage.class})
 @SpringBootTest(properties = "app.bootstrap-admin.enabled=false")
@@ -46,10 +47,7 @@ class AssistantProfileIntegrationTest {
     static final String PROFILE = "/api/v1/assistants/me/profile";
     static final String PHOTO = "/api/v1/assistants/me/photo";
     static final String PUBLIC = "/api/v1/public/assistants";
-    static final String UPDATE = """
-            {"firstName":"Laura","secondName":"María","firstSurname":"Peña","secondSurname":"Ortiz",
-             "description":"Auxiliar de recepción"}
-            """;
+    static final String UPDATE = body("Recepcionista");
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
@@ -99,6 +97,7 @@ class AssistantProfileIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(assistantId))
                 .andExpect(jsonPath("$.fullName").value("Laura María Peña Ortiz"))
+                .andExpect(jsonPath("$.position").value("Recepcionista"))
                 .andExpect(jsonPath("$.photoUrl").isEmpty());
 
         mvc.perform(get(PROFILE).with(as("AUXILIAR"))).andExpect(status().isOk())
@@ -108,13 +107,15 @@ class AssistantProfileIntegrationTest {
                 .andExpect(jsonPath("$.firstSurname").value("Peña"))
                 .andExpect(jsonPath("$.secondSurname").value("Ortiz"))
                 .andExpect(jsonPath("$.fullName").value("Laura María Peña Ortiz"))
+                .andExpect(jsonPath("$.position").value("Recepcionista"))
                 .andExpect(jsonPath("$.description").value("Auxiliar de recepción"));
         assertThat(db.queryForMap("""
-                SELECT primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, descripcion
+                SELECT primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, cargo, descripcion
                 FROM auxiliares WHERE id_auxiliar=?
                 """, assistantId))
                 .containsEntry("primer_nombre", "Laura").containsEntry("segundo_nombre", "María")
                 .containsEntry("primer_apellido", "Peña").containsEntry("segundo_apellido", "Ortiz")
+                .containsEntry("cargo", "Recepcionista")
                 .containsEntry("descripcion", "Auxiliar de recepción");
 
         upload(jpeg(5 * 1024 * 1024)).andExpect(status().isOk())
@@ -176,6 +177,8 @@ class AssistantProfileIntegrationTest {
                         .value(contains("Laura María Peña Ortiz")))
                 .andExpect(jsonPath("$[?(@.id == " + assistantId + ")].photoUrl")
                         .value(contains("https://example.test/assistant-photo")))
+                .andExpect(jsonPath("$[?(@.id == " + assistantId + ")].position")
+                        .value(contains("Recepcionista")))
                 .andExpect(jsonPath("$[?(@.id == " + assistantId + ")].description")
                         .value(contains("Auxiliar de recepción")))
                 .andExpect(jsonPath("$..email").isEmpty())
@@ -187,6 +190,75 @@ class AssistantProfileIntegrationTest {
 
         mvc.perform(get(PUBLIC)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == " + assistantId + ")]").isEmpty());
+    }
+
+    @Test
+    @DisplayName("CP-RF11-14: requires a position and limits it to 80 characters")
+    void validatesPosition() throws Exception {
+        update(body(" ")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("El cargo es obligatorio."));
+        update(body("x".repeat(81))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("El cargo no puede superar 80 caracteres."));
+        assertThat(db.queryForObject("SELECT cargo FROM auxiliares WHERE id_auxiliar=?", String.class, assistantId))
+                .isEqualTo("Auxiliar administrativa");
+    }
+
+    @Test
+    @DisplayName("CP-RF11-19: the auxiliar publishes her own position")
+    void publishesOwnPosition() throws Exception {
+        update().andExpect(status().isOk()).andExpect(jsonPath("$.position").value("Recepcionista"));
+        mvc.perform(get(PUBLIC)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + assistantId + ")].position")
+                        .value(contains("Recepcionista")));
+
+        // An assistant whose profile exists only through the DB default publishes the default.
+        long legacyUserId = db.queryForObject("""
+                INSERT INTO usuarios (nombre, correo, password_hash, id_rol, id_clinica)
+                SELECT 'Sara Rueda', ?, 'unused', id_rol, 1 FROM roles WHERE nombre_rol='AUXILIAR'
+                RETURNING id_usuario
+                """, Long.class, UUID.randomUUID() + "@example.test");
+        long legacyAssistantId = db.queryForObject("""
+                INSERT INTO auxiliares (id_clinica, id_usuario, primer_nombre, primer_apellido)
+                VALUES (1, ?, 'Sara', 'Rueda')
+                RETURNING id_auxiliar
+                """, Long.class, legacyUserId);
+
+        mvc.perform(get(PUBLIC)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + legacyAssistantId + ")].position")
+                        .value(contains("Auxiliar administrativa")));
+    }
+
+    @Test
+    @DisplayName("CP-RF11-19: a staff rename and a photo upload keep her position")
+    void renameAndPhotoKeepPosition() throws Exception {
+        update().andExpect(status().isOk()).andExpect(jsonPath("$.position").value("Recepcionista"));
+
+        mvc.perform(put("/api/v1/staff/" + userId).with(as("AUXILIAR"))
+                        .contentType("application/json")
+                        .content("{\"name\":\"Laura María Peña Ortiz\",\"email\":\"laura@example.test\"}"))
+                .andExpect(status().isOk());
+        assertThat(db.queryForObject("SELECT cargo FROM auxiliares WHERE id_usuario=?", String.class, userId))
+                .isEqualTo("Recepcionista");
+
+        upload(jpeg(16)).andExpect(status().isOk()).andExpect(jsonPath("$.position").value("Recepcionista"));
+        assertThat(db.queryForObject("SELECT cargo FROM auxiliares WHERE id_usuario=?", String.class, userId))
+                .isEqualTo("Recepcionista");
+    }
+
+    @Test
+    @DisplayName("CP-RF11-19: an auxiliar added from «Personal» starts with the default position")
+    void staffRegistrationStartsWithDefaultPosition() throws Exception {
+        mvc.perform(post("/api/v1/staff").with(as("AUXILIAR")).contentType("application/json")
+                        .content("""
+                                {"name":"Sofía Contreras Gómez","email":"sofia@example.test",
+                                 "password":"ClaveSegura123!","role":"AUXILIAR"}
+                                """))
+                .andExpect(status().isCreated());
+
+        assertThat(db.queryForList("""
+                SELECT a.cargo FROM auxiliares a JOIN usuarios u ON u.id_usuario = a.id_usuario
+                WHERE u.correo = 'sofia@example.test'
+                """, String.class)).containsExactly("Auxiliar administrativa");
     }
 
     @Test
@@ -216,7 +288,19 @@ class AssistantProfileIntegrationTest {
                 .containsOnly(true);
     }
 
-    private ResultActions update() throws Exception {        return mvc.perform(put(PROFILE).with(as("AUXILIAR")).contentType("application/json").content(UPDATE));
+    private ResultActions update() throws Exception {
+        return update(UPDATE);
+    }
+
+    private ResultActions update(String body) throws Exception {
+        return mvc.perform(put(PROFILE).with(as("AUXILIAR")).contentType("application/json").content(body));
+    }
+
+    private static String body(String position) {
+        return """
+                {"firstName":"Laura","secondName":"María","firstSurname":"Peña","secondSurname":"Ortiz",
+                 "position":"%s","description":"Auxiliar de recepción"}
+                """.formatted(position);
     }
 
     private ResultActions upload(byte[] bytes) throws Exception {

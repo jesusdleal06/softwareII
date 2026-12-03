@@ -254,7 +254,7 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 | `GET` | `/api/v1/platform/clinics/{id}/staff` | `PLATAFORMA`; lista el personal de la clínica |
 | `POST` | `/api/v1/platform/clinics/{id}/staff/{userId}/password/reset` | `PLATAFORMA`; entrega una contraseña temporal de un usuario de esa clínica |
 | `GET` | `/api/v1/public/dentists` | Público, solo activos |
-| `GET` | `/api/v1/public/assistants` | Público, solo activas; nombre, foto y descripción para «Nuestro equipo» |
+| `GET` | `/api/v1/public/assistants` | Público, solo activas; nombre, cargo, foto y descripción para «Nuestro equipo» |
 | `GET` | `/api/v1/public/procedures` | Público, solo activos |
 | `GET` | `/api/v1/public/availability?dentistId=&date=&procedureId=` | Público; devuelve solo franjas libres |
 | `POST` | `/api/v1/public/phone-verifications` | Público; inicia la verificación y devuelve el código y el enlace `wa.me` |
@@ -270,8 +270,8 @@ Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers
 | `POST` | `/api/v1/appointments` | `AUXILIAR`; registra una cita manual |
 | `GET/POST/PATCH` | `/api/v1/users/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |
 | `GET/POST/PATCH` | `/api/v1/dentists/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |
-| `GET` | `/api/v1/assistants/me/profile` | `AUXILIAR`; perfil propio (nombres, apellidos, foto y descripción) |
-| `PUT` | `/api/v1/assistants/me/profile` | `AUXILIAR`; guarda nombres, apellidos y descripción |
+| `GET` | `/api/v1/assistants/me/profile` | `AUXILIAR`; perfil propio (nombres, apellidos, cargo, foto y descripción) |
+| `PUT` | `/api/v1/assistants/me/profile` | `AUXILIAR`; guarda nombres, apellidos, cargo y descripción |
 | `PUT` | `/api/v1/assistants/me/photo` | `AUXILIAR`; sube la foto de perfil como `multipart/form-data`, parte `photo` |
 | `GET/POST/PATCH` | `/api/v1/procedures/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |
 | `GET/POST/PATCH` | `/api/v1/patients/**` | `AUXILIAR`; lectura también para `ODONTOLOGO` |

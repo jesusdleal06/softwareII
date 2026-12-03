@@ -276,7 +276,8 @@ function dayLabel(date: Date, todayKey: string): string {
                     }
                     <span class="flex min-w-0 flex-col">
                       <span class="text-base font-medium leading-tight text-foreground">{{ a.name }}</span>
-                      @if (a.description) {
+                      <span class="text-sm text-muted-foreground">{{ a.position }}</span>
+                      @if (a.description && a.description !== a.position) {
                         <span class="text-sm text-muted-foreground text-pretty">{{ a.description }}</span>
                       }
                     </span>

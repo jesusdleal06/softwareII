@@ -40,6 +40,12 @@ export interface DentistDto {
 export interface AssistantDto {
   id: number;
   name: string;
+  /**
+   * Her own position, shown under her name in «Nuestro equipo» (S3/S5). Absent on
+   * payloads older than migration V31 or from a backend that has not deployed it yet;
+   * the adapter falls back to «Auxiliar administrativa».
+   */
+  position?: string;
   photoUrl: string | null;
   description: string | null;
 }
@@ -88,6 +94,8 @@ export interface AssistantProfileDto {
   firstSurname: string | null;
   secondSurname: string | null;
   fullName: string;
+  /** Her own position (S2); absent on payloads older than migration V31. */
+  position?: string;
   photoUrl: string | null;
   /** Null for assistants that existed before migration V24 and never edited their profile. */
   description: string | null;
@@ -99,6 +107,8 @@ export interface AssistantProfilePayload {
   secondName: string | null;
   firstSurname: string;
   secondSurname: string | null;
+  /** Her own position (S2). Required by the backend; always sent by the form. */
+  position: string;
   description: string;
 }
 

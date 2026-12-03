@@ -94,7 +94,7 @@ El perfil `demo` también crea 48 citas de ejemplo en la semana anterior, la act
 | `/panel/agenda`    | Agenda diaria de todos los odontólogos     | Auxiliar administrativa                 |
 | `/panel/mi-agenda` | Agenda propia                              | Odontóloga                              |
 | `/panel/reportes`  | Reportes de citas                          | Auxiliar administrativa                 |
-| `/panel/mi-perfil` | Perfil público propio (nombres, descripción y foto) | Auxiliar administrativa · Odontóloga |
+| `/panel/mi-perfil` | Perfil público propio (nombres, cargo, descripción y foto) | Auxiliar administrativa · Odontóloga |
 
 - En `/panel/mi-perfil` cada rol edita su propio perfil: el odontólogo los datos que ven los pacientes al elegir su odontólogo en el agendamiento público y la auxiliar los que publica «Nuestro equipo» en la página de inicio. La ruta es la misma y `staff-profile-page.ts` elige la pantalla según el rol; la validación vive en `src/app/core/domain/dentist-profile.ts` y `src/app/core/domain/assistant-profile.ts`.
 

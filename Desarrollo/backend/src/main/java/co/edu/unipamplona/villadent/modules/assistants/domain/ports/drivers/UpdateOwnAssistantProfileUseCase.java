@@ -4,5 +4,5 @@ public interface UpdateOwnAssistantProfileUseCase {
     AssistantResult update(Long userId, ProfileUpdate update);
 
     record ProfileUpdate(String firstName, String secondName, String firstSurname, String secondSurname,
-                         String description) {}
+                         String position, String description) {}
 }
