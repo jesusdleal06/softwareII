@@ -66,12 +66,16 @@ proyecto/
   ArchUnit y JaCoCo), el frontend (`pnpm test --watch=false`, `pnpm build`,
   `pnpm verify:csp`) y la suite E2E con Docker Compose y Playwright.
 - **CD** (`.github/workflows/deploy.yml`): cuando la CI de `main` termina en
-  verde, construye la imagen de producción, la publica en GHCR y la despliega
-  en la VM de Azure con healthcheck, smoke test y rollback automático.
+  verde, construye la imagen `linux/arm64` de producción, la publica en GHCR y
+  la despliega en la VM **Oracle Cloud Always Free** (Ampere A1, Ubuntu 24.04)
+  con healthcheck, smoke test y rollback automático del API. La misma VM ejecuta
+  PostgreSQL 16 en Docker (red interna, backups diarios); el pipeline no
+  restaura la base automáticamente.
 - El frontend continúa desplegándose en Vercel mediante su integración con Git.
 
-Detalles, secretos requeridos y pasos de configuración en
-[`Desarrollo/docs/pipeline-ci-cd.md`](Desarrollo/docs/pipeline-ci-cd.md).
+Detalles, secretos requeridos (`DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`,
+`DEPLOY_KNOWN_HOSTS`, `API_BASE_URL`, `FRONT_BASE_URL`) y pasos de configuración
+en [`Desarrollo/docs/pipeline-ci-cd.md`](Desarrollo/docs/pipeline-ci-cd.md).
 
 ## Flujo de Trabajo (Git)
 

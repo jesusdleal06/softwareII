@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 #
-# One-time, idempotent bootstrap for the Azure Linux VM that runs the API.
-# Run as root once (sudo ./bootstrap-vm.sh); re-running it is safe.
+# One-time, idempotent bootstrap for the Oracle Cloud Always Free VM
+# (Ampere A1, aarch64, Ubuntu 24.04) that runs both the API and PostgreSQL.
+# Run it once as root (sudo ./bootstrap-vm.sh); re-running it is safe.
 #
-# It does NOT create the Azure resources. Follow Desarrollo/docs/despliegue-azure.md
-# for the VM, PostgreSQL Flexible Server and network security group. This script
-# only prepares the guest OS:
+# It does NOT create the Oracle Cloud resources. Create the instance in the
+# Oracle Cloud console and add VCN security-list ingress rules for 22, 80 and
+# 443 (see Desarrollo/docs/pipeline-ci-cd.md). This script only prepares the
+# guest OS:
 #   - Docker Engine + Compose plugin
-#   - /opt/agendapro and its state directory
-#   - a 1 GB swap file (the VM has 1 GB RAM)
-#   - ufw allowing only SSH/HTTP/HTTPS
+#   - /opt/agendapro with state, backups, api.env and db.env
+#   - a 2 GB swap file (the VM has up to 12 GB RAM; swap stays optional)
+#   - iptables ACCEPT rules for 22/80/443, persisted by netfilter-persistent
 #   - unattended security upgrades
+#   - a daily pg_dump systemd timer (backup-db.sh comes from the deploy workflow)
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -19,15 +22,21 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 APP_DIR="${APP_DIR:-/opt/agendapro}"
-SWAP_SIZE="${SWAP_SIZE:-1G}"
+SWAP_SIZE="${SWAP_SIZE:-2G}"
 DEFAULT_IMAGE="ghcr.io/jesusdleal06/softwareii/api"
 DEPLOY_USER="${SUDO_USER:-root}"
 
 export DEBIAN_FRONTEND=noninteractive
 
+# Preseed iptables-persistent so installing it never opens an interactive
+# dialog and saves the current rules.
+echo "iptables-persistent iptables-persistent/autosave_v4 boolean true" | debconf-set-selections
+echo "iptables-persistent iptables-persistent/autosave_v6 boolean true" | debconf-set-selections
+
 apt-get update
 apt-get install -y --no-install-recommends \
-	ca-certificates curl gnupg ufw unattended-upgrades
+	ca-certificates curl gnupg iptables iptables-persistent netfilter-persistent \
+	unattended-upgrades
 
 # --- Docker Engine + Compose plugin (official repository) ------------------
 if ! command -v docker > /dev/null 2>&1; then
@@ -60,6 +69,8 @@ fi
 # --- Application directory and initial files -------------------------------
 install -d -m 0750 -o "$DEPLOY_USER" -g "$DEPLOY_USER" \
 	"$APP_DIR" "$APP_DIR/state"
+# Backups are written by deploy.sh (the deploy user) and by the root timer.
+install -d -m 0700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$APP_DIR/backups"
 
 if [ ! -f "$APP_DIR/.env" ]; then
 	(
@@ -83,14 +94,31 @@ if [ ! -f "$APP_DIR/api.env" ]; then
 	) > "$APP_DIR/api.env"
 fi
 
-chown "$DEPLOY_USER:$DEPLOY_USER" "$APP_DIR/.env" "$APP_DIR/api.env"
-chmod 600 "$APP_DIR/.env" "$APP_DIR/api.env"
+if [ ! -f "$APP_DIR/db.env" ]; then
+	(
+		umask 077
+		{
+			printf '# PostgreSQL container and runtime role passwords. Fill every value;\n'
+			printf '# see Desarrollo/deploy/db.env.example.\n'
+			printf 'POSTGRES_DB=agendapro\n'
+			printf 'POSTGRES_USER=agendapro\n'
+			printf 'POSTGRES_PASSWORD=\n'
+			printf 'APP_DB_PASSWORD=\n'
+			printf 'PLATFORM_DB_PASSWORD=\n'
+		} > "$APP_DIR/db.env"
+	)
+fi
 
-# --- Swap file (idempotent) ------------------------------------------------
-if ! swapon --show --noheadings | grep -q .; then
+chown "$DEPLOY_USER:$DEPLOY_USER" \
+	"$APP_DIR/.env" "$APP_DIR/api.env" "$APP_DIR/db.env"
+chmod 600 "$APP_DIR/.env" "$APP_DIR/api.env" "$APP_DIR/db.env"
+
+# --- Swap file (optional with 12 GB RAM) -----------------------------------
+if [ -z "$(swapon --show --noheadings 2>/dev/null)" ]; then
 	if [ ! -f /swapfile ]; then
 		if ! fallocate -l "$SWAP_SIZE" /swapfile 2> /dev/null; then
-			dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none
+			# Fallback for filesystems without fallocate (assumes 2 GB).
+			dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
 		fi
 		chmod 600 /swapfile
 		mkswap /swapfile > /dev/null
@@ -102,17 +130,57 @@ if ! swapon --show --noheadings | grep -q .; then
 fi
 
 # --- Firewall: SSH, HTTP and HTTPS only ------------------------------------
-ufw --force default deny incoming
-ufw --force default allow outgoing
-ufw allow 22/tcp
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw --force enable
+# Oracle's Ubuntu images ship iptables rules that reject everything except SSH.
+# The VCN security list is separate and must also allow 22/80/443 in the
+# Oracle Cloud console. Insert the ACCEPT rules at the top (idempotent) and
+# persist them so they survive a reboot.
+add_accept() {
+	local port="$1"
+	if ! iptables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null; then
+		iptables -I INPUT 1 -p tcp --dport "$port" -j ACCEPT
+	fi
+	if command -v ip6tables > /dev/null 2>&1 \
+		&& ! ip6tables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null; then
+		ip6tables -I INPUT 1 -p tcp --dport "$port" -j ACCEPT
+	fi
+}
+add_accept 22
+add_accept 80
+add_accept 443
+netfilter-persistent save
+
+# --- Daily database backup (systemd timer) ---------------------------------
+cat > /etc/systemd/system/agendapro-backup.service <<'UNIT'
+[Unit]
+Description=Daily PostgreSQL backup for AgendaPro
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/test -x /opt/agendapro/backup-db.sh
+ExecStart=/opt/agendapro/backup-db.sh
+Nice=10
+UNIT
+
+cat > /etc/systemd/system/agendapro-backup.timer <<'UNIT'
+[Unit]
+Description=Run the AgendaPro database backup every day
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now agendapro-backup.timer
 
 # --- Unattended security upgrades -----------------------------------------
 systemctl enable --now unattended-upgrades
 
 printf '\nBootstrap complete.\n'
-printf 'Next: fill %s/api.env and %s/.env (API_IMAGE, API_DOMAIN), then run deploy.sh <tag>.\n' \
-	"$APP_DIR" "$APP_DIR"
-printf 'Make sure the Azure NSG also allows inbound 22, 80 and 443.\n'
+printf 'Next: fill %s/db.env and %s/api.env, and %s/.env (API_IMAGE, API_DOMAIN), then run deploy.sh <tag>.\n' \
+	"$APP_DIR" "$APP_DIR" "$APP_DIR"
+printf 'Add VCN security-list ingress rules for TCP 22, 80 and 443 in the Oracle Cloud console.\n'

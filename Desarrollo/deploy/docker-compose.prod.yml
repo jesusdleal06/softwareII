@@ -1,13 +1,33 @@
 name: agendapro
 
-# Production stack for the Azure VM: the API plus a Caddy reverse proxy that
-# terminates TLS automatically. Application secrets are NOT here; the api
-# service reads them from /opt/agendapro/api.env (root-only on the VM).
+# Production stack for the Oracle Cloud Always Free VM (Ampere A1, aarch64):
+# the API, PostgreSQL 16 and a Caddy reverse proxy that terminates TLS.
+#
+# Secrets are NOT in this file. Two root-only files live on the VM:
+#   /opt/agendapro/api.env  application secrets (read by the api container)
+#   /opt/agendapro/db.env   database passwords (read by the db container and
+#                           used as compose interpolation for the api service)
+# See api.env.example and db.env.example.
+#
+# The db service is internal only: it publishes no host port and sits on the
+# `internal` network. The api reaches it as `db:5432` and is the only service
+# on both networks.
 services:
   api:
     image: "${API_IMAGE:-ghcr.io/jesusdleal06/softwareii/api}:${API_TAG:?set API_TAG in /opt/agendapro/.env}"
     env_file:
       - "${API_ENV_FILE:-/opt/agendapro/api.env}"
+    environment:
+      # Passwords are kept out of api.env and injected from db.env, the single
+      # source of database secrets on the VM.
+      DB_PASSWORD: "${APP_DB_PASSWORD:?set APP_DB_PASSWORD in /opt/agendapro/db.env}"
+      DB_OWNER_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in /opt/agendapro/db.env}"
+      PLATFORM_DB_PASSWORD: "${PLATFORM_DB_PASSWORD:?set PLATFORM_DB_PASSWORD in /opt/agendapro/db.env}"
+    depends_on:
+      db:
+        # Flyway migrates at startup and needs a database that already answers
+        # queries, not merely a created container.
+        condition: service_healthy
     restart: unless-stopped
     # Bound to loopback: only Caddy (same network) and local health checks
     # reach the API. Caddy still talks to api:8080 over the `edge` network.
@@ -19,6 +39,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 120s
+    # 2 GB for the JVM (the image uses -XX:MaxRAMPercentage=75) on the 12 GB VM.
+    mem_limit: 2g
     logging:
       driver: json-file
       options:
@@ -26,6 +48,34 @@ services:
         max-file: "3"
     networks:
       - edge
+      - internal
+
+  db:
+    # PostgreSQL 16 is the course target. The official image publishes an
+    # arm64 variant, so it runs natively on the Ampere A1 VM.
+    image: postgres:16
+    env_file:
+      - "${DB_ENV_FILE:-/opt/agendapro/db.env}"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      # Creates the two runtime roles (agendapro_app, agendapro_platform) on an
+      # empty volume, with the passwords from db.env. See init-db.sh.
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-init-db.sh:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 2g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - internal
 
   caddy:
     image: caddy:2-alpine
@@ -52,6 +102,10 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  db_data:
 
 networks:
   edge:
+  # No outbound connectivity: the database only talks to the api container.
+  internal:
+    internal: true

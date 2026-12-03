@@ -1,7 +1,8 @@
 name: Deploy API
 
-# Deploys the backend image to the Azure VM only after CI succeeds on main.
-# A manual workflow_dispatch with an existing image tag performs a rollback.
+# Deploys the backend image (linux/arm64) to the Oracle Cloud Always Free VM
+# only after CI succeeds on main. A manual workflow_dispatch with an existing
+# image tag performs a rollback.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -24,8 +25,13 @@ concurrency:
 
 jobs:
   deploy:
-    name: Build image and deploy to Azure VM
-    runs-on: ubuntu-latest
+    name: Build ARM64 image and deploy to the production VM
+    # The Oracle Cloud Always Free Ampere A1 instance is aarch64, so the image
+    # is built natively on GitHub's free arm64 runner (public repositories).
+    # If that runner is unavailable, switch to `ubuntu-latest`, add
+    # docker/setup-qemu-action@v3 before Buildx and keep the same
+    # `platforms: linux/arm64`; the build is then emulated and much slower.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     environment: production
     permissions:
@@ -37,10 +43,10 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'main')
     env:
-      AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
-      AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
-      AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
-      AZURE_VM_KNOWN_HOSTS: ${{ secrets.AZURE_VM_KNOWN_HOSTS }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
       API_BASE_URL: ${{ secrets.API_BASE_URL }}
       FRONT_BASE_URL: ${{ secrets.FRONT_BASE_URL }}
       RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -59,8 +65,8 @@ jobs:
         id: config
         run: |
           missing=()
-          for name in AZURE_VM_HOST AZURE_VM_USER AZURE_VM_SSH_KEY \
-                      AZURE_VM_KNOWN_HOSTS API_BASE_URL FRONT_BASE_URL; do
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY \
+                      DEPLOY_KNOWN_HOSTS API_BASE_URL FRONT_BASE_URL; do
             if [ -z "${!name:-}" ]; then
               missing+=("$name")
             fi
@@ -111,12 +117,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push API image
+      - name: Build and push ARM64 API image
         if: steps.config.outputs.configured == 'true' && steps.image.outputs.build == 'true'
         uses: docker/build-push-action@v6
         with:
           context: Desarrollo/backend
           file: Desarrollo/backend/Dockerfile.prod
+          platforms: linux/arm64
           push: true
           tags: |
             ${{ steps.image.outputs.image }}:${{ steps.image.outputs.tag }}
@@ -128,9 +135,9 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         run: |
           install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$AZURE_VM_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
           chmod 600 "$HOME/.ssh/deploy_key"
-          printf '%s\n' "$AZURE_VM_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 644 "$HOME/.ssh/known_hosts"
 
       - name: Upload deployment files
@@ -139,14 +146,21 @@ jobs:
           ssh -i "$HOME/.ssh/deploy_key" \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            "$AZURE_VM_USER@$AZURE_VM_HOST" 'mkdir -p /opt/agendapro/state'
+            "$DEPLOY_USER@$DEPLOY_HOST" 'mkdir -p /opt/agendapro/state /opt/agendapro/backups'
           scp -i "$HOME/.ssh/deploy_key" \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
             Desarrollo/deploy/deploy.sh \
+            Desarrollo/deploy/backup-db.sh \
+            Desarrollo/deploy/init-db.sh \
             Desarrollo/deploy/docker-compose.prod.yml \
             Desarrollo/deploy/Caddyfile \
-            "$AZURE_VM_USER@$AZURE_VM_HOST:/opt/agendapro/"
+            "$DEPLOY_USER@$DEPLOY_HOST:/opt/agendapro/"
+          ssh -i "$HOME/.ssh/deploy_key" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            'chmod +x /opt/agendapro/deploy.sh /opt/agendapro/backup-db.sh /opt/agendapro/init-db.sh'
 
       - name: Deploy to VM
         if: steps.config.outputs.configured == 'true'
@@ -154,8 +168,8 @@ jobs:
           ssh -i "$HOME/.ssh/deploy_key" \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            "$AZURE_VM_USER@$AZURE_VM_HOST" \
-            "cd /opt/agendapro && chmod +x deploy.sh && ./deploy.sh ${{ steps.image.outputs.tag }}"
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd /opt/agendapro && ./deploy.sh ${{ steps.image.outputs.tag }}"
 
       # Contract with Desarrollo/deploy/smoke-test.sh (owned by the deployment
       # guide): <api-base-url> <front-base-url> <report-path>. Keep this call in
@@ -181,7 +195,7 @@ jobs:
           ssh -i "$HOME/.ssh/deploy_key" \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            "$AZURE_VM_USER@$AZURE_VM_HOST" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
             "cd /opt/agendapro && ./deploy.sh --rollback"
-          echo "::error::Smoke test failed; the previous image was restored."
+          echo "::error::Smoke test failed; the previous API image was restored."
           exit 1
