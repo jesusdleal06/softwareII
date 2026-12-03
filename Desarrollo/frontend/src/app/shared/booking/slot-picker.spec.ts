@@ -80,9 +80,39 @@ describe('SlotPicker', () => {
   it('asks for the missing choices before showing hours', async () => {
     const el = await render({ dentistId: '', procedureId: '', date: '', time: '' });
     expect(text(el)).toContain(
-      'Selecciona el odontólogo, el procedimiento y el día para ver los horarios disponibles.',
+      'Selecciona el procedimiento, el odontólogo y el día para ver los horarios disponibles.',
     );
     expect(hours(el)).toEqual([]);
+  });
+
+  // The procedure decides which dentists can take the appointment, so it comes first and the
+  // dentist list below it only offers the ones who perform it.
+  it('asks for the procedure first and then shows only the dentists who perform it', async () => {
+    const procedures = [{ id: 'p1', name: 'Blanqueamiento', durationMinutes: 60, dentistIds: ['d2'] }];
+    const el = await render({ dentistId: '', procedureId: '', date: '', time: '' }, { procedures });
+    expect(Array.from(el.querySelectorAll('h2')).map((heading) => text(heading))).toEqual([
+      '1. ¿Qué procedimiento necesitas?',
+      '2. ¿Con quién deseas tu cita?',
+      '3. Elige el día',
+      '4. Elige la hora',
+    ]);
+    expect(text(el)).toContain('Elige primero el procedimiento para ver los odontólogos que lo realizan.');
+    expect(el.querySelector('[aria-label="Odontólogo"]')).toBeNull();
+
+    fixture.componentRef.setInput('value', { dentistId: '', procedureId: 'p1', date: '', time: '' });
+    fixture.detectChanges();
+    const cards = Array.from(el.querySelectorAll<HTMLElement>('[aria-label="Odontólogo"] button'));
+    expect(cards).toHaveLength(1);
+    expect(text(cards[0])).toContain('Dr. Andrés Peña');
+  });
+
+  it('says so when no active dentist performs the chosen procedure', async () => {
+    const procedures = [{ id: 'p1', name: 'Blanqueamiento', durationMinutes: 60, dentistIds: ['d9'] }];
+    const el = await render(
+      { dentistId: '', procedureId: 'p1', date: '', time: '' },
+      { procedures },
+    );
+    expect(text(el)).toContain('Ningún odontólogo activo realiza este procedimiento. Elige otro procedimiento.');
   });
 
   it('lets the week range shrink so the row fits a 320px viewport', async () => {
@@ -216,12 +246,24 @@ describe('SlotPicker', () => {
     expect(text(el)).toContain('Hora disponible');
   });
 
-  it('uses selects in compact mode', async () => {
+  it('uses selects in compact mode, asking for the procedure before the dentist', async () => {
     const el = await render({ dentistId: '', procedureId: '', date: '', time: '' }, { compact: true });
+    expect(el.querySelector('#sp-dentista-select')).toBeNull();
+    expect(text(el)).toContain('Elige primero el procedimiento para ver los odontólogos que lo realizan.');
+
+    const procedure = el.querySelector<HTMLSelectElement>('#sp-proc-select') as HTMLSelectElement;
+    procedure.value = 'p3';
+    procedure.dispatchEvent(new Event('change'));
+    fixture.componentRef.setInput('value', emitted[0]);
+    fixture.detectChanges();
+
     const select = el.querySelector<HTMLSelectElement>('#sp-dentista-select') as HTMLSelectElement;
     select.value = 'd3';
     select.dispatchEvent(new Event('change'));
-    expect(emitted).toEqual([{ dentistId: 'd3', procedureId: '', date: '', time: '' }]);
+    expect(emitted).toEqual([
+      { dentistId: '', procedureId: 'p3', date: '', time: '' },
+      { dentistId: 'd3', procedureId: 'p3', date: '', time: '' },
+    ]);
   });
 
   it('applies the nav button styles through a real class binding', async () => {
@@ -379,7 +421,7 @@ describe('SlotPicker', () => {
   });
 
   it('CP-RF11-09: shows the dentist photo and falls back to initials when absent', async () => {
-    const el = await render({ dentistId: '', procedureId: '', date: '', time: '' });
+    const el = await render({ dentistId: '', procedureId: 'p1', date: '', time: '' });
     const andres = getByText<HTMLButtonElement>(el, '[aria-label="Odontólogo"] button', 'Dr. Andrés Peña');
     const photo = andres.querySelector('img');
     expect(photo?.getAttribute('src')).toBe('https://example.test/andres.jpg');
@@ -391,7 +433,7 @@ describe('SlotPicker', () => {
   });
 
   it('CP-RF11-09: shows academic titles and description while keeping the radio role', async () => {
-    const el = await render({ dentistId: '', procedureId: '', date: '', time: '' });
+    const el = await render({ dentistId: '', procedureId: 'p1', date: '', time: '' });
     const andres = getByText<HTMLButtonElement>(el, '[aria-label="Odontólogo"] button', 'Dr. Andrés Peña');
     expect(andres.getAttribute('role')).toBe('radio');
     expect(text(andres)).toContain('Ortodoncia');
@@ -421,7 +463,7 @@ describe('SlotPicker', () => {
         photoUrl: null,
       },
     ];
-    const el = await render({ dentistId: '', procedureId: '', date: '', time: '' }, { dentists });
+    const el = await render({ dentistId: '', procedureId: 'p1', date: '', time: '' }, { dentists });
     const laura = getByText<HTMLButtonElement>(el, '[aria-label="Odontólogo"] button', 'Dra. Laura Villamizar');
     // One readable «Ortodoncia»: the specialty, not the specialty plus the same description.
     expect(text(laura).split('Ortodoncia')).toHaveLength(2);

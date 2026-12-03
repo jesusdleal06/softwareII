@@ -139,8 +139,8 @@ describe('staff pages', () => {
       select.dispatchEvent(new Event('change'));
       harness.detectChanges();
     };
-    choose('#sp-dentista-select', 'd1');
     choose('#sp-proc-select', 'p1');
+    choose('#sp-dentista-select', 'd1');
     getByText(dialog, '[aria-label="Día"] button', '15').click();
     harness.detectChanges();
     await settle();

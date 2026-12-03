@@ -54,6 +54,13 @@ const NAV_BUTTON =
   'flex size-12 items-center justify-center rounded-md border border-input bg-card outline-none transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card';
 const EMPTY_HINT =
   'rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground text-pretty';
+/**
+ * The procedure decides which dentists can take the appointment, so the dentist section has
+ * nothing to offer until one is chosen.
+ */
+const CHOOSE_PROCEDURE_HINT = 'Elige primero el procedimiento para ver los odontólogos que lo realizan.';
+/** The catalog entry exists but none of its assigned dentists is still active. */
+const NO_CAPABLE_DENTIST_HINT = 'Ningún odontólogo activo realiza este procedimiento. Elige otro procedimiento.';
 
 /**
  * Dentist, procedure, day and hour picker. Catalogs arrive as inputs; free slots come
@@ -65,10 +72,66 @@ const EMPTY_HINT =
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-6' },
   template: `
+    <!-- Procedure -->
+    <section class="flex flex-col gap-3" aria-labelledby="sp-proc">
+      <h2 id="sp-proc" class="card-title">
+        {{ fixedProcedure() || compact() ? 'Procedimiento' : '1. ¿Qué procedimiento necesitas?' }}
+      </h2>
+      @if (fixedProcedure() && procedure(); as p) {
+        <div class="flex items-center justify-between rounded-md border border-border bg-muted px-4 py-3 dark:bg-secondary">
+          <span class="text-sm font-medium">{{ p.name }}</span>
+          <span class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+            <svg lucideClock class="size-4" aria-hidden="true"></svg> {{ p.durationMinutes }} min
+          </span>
+        </div>
+      } @else if (compact()) {
+        <app-select-field
+          fieldId="sp-proc-select"
+          label="Procedimiento"
+          [labelHidden]="true"
+          placeholder="Selecciona un procedimiento"
+          [options]="procedureOptions()"
+          [value]="value().procedureId"
+          (valueChange)="patch({ procedureId: $event })"
+        />
+      } @else {
+        <div role="radiogroup" aria-label="Procedimiento" class="grid gap-3 sm:grid-cols-2" (keydown)="onGroupKeydown($event)">
+          @for (p of procedures(); track p.id) {
+            @let active = value().procedureId === p.id;
+            <button
+              type="button"
+              role="radio"
+              [attr.aria-checked]="active"
+              [tabindex]="radioTabindex(value().procedureId, p.id, procedures()[0].id)"
+              [class.col-span-full]="procedures().length === 1"
+              (click)="patch({ procedureId: p.id })"
+              [class]="
+                cn(
+                  'flex min-h-14 items-center justify-between gap-3 rounded-md border bg-card px-4 py-3 text-left ' +
+                    cardFocus,
+                  active ? optionActive : optionIdle
+                )
+              "
+            >
+              <span class="text-sm font-medium">{{ p.name }}</span>
+              <span class="flex items-center gap-3">
+                <span class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+                  <svg lucideClock class="size-4" aria-hidden="true"></svg> {{ p.durationMinutes }} min
+                </span>
+                @if (active) {
+                  <svg lucideCheck class="size-6 shrink-0 text-primary" aria-hidden="true"></svg>
+                }
+              </span>
+            </button>
+          }
+        </div>
+      }
+    </section>
+
     <!-- Dentist -->
     <section class="flex flex-col gap-3" aria-labelledby="sp-dentista">
       <h2 id="sp-dentista" class="card-title">
-        {{ fixedDentist() || compact() ? 'Odontólogo' : '1. ¿Con quién deseas tu cita?' }}
+        {{ fixedDentist() || compact() ? 'Odontólogo' : '2. ¿Con quién deseas tu cita?' }}
       </h2>
       @if (fixedDentist() && dentist(); as d) {
         <div class="flex items-center gap-3 rounded-md border border-border bg-muted px-4 py-3 dark:bg-secondary">
@@ -83,6 +146,8 @@ const EMPTY_HINT =
             <span class="text-xs text-muted-foreground">{{ d.specialty }}</span>
           </span>
         </div>
+      } @else if (dentistHint(); as hint) {
+        <p [class]="emptyHint">{{ hint }}</p>
       } @else if (compact()) {
         <app-select-field
           fieldId="sp-dentista-select"
@@ -159,62 +224,6 @@ const EMPTY_HINT =
       }
     </section>
 
-    <!-- Procedure -->
-    <section class="flex flex-col gap-3" aria-labelledby="sp-proc">
-      <h2 id="sp-proc" class="card-title">
-        {{ fixedProcedure() || compact() ? 'Procedimiento' : '2. ¿Qué procedimiento necesitas?' }}
-      </h2>
-      @if (fixedProcedure() && procedure(); as p) {
-        <div class="flex items-center justify-between rounded-md border border-border bg-muted px-4 py-3 dark:bg-secondary">
-          <span class="text-sm font-medium">{{ p.name }}</span>
-          <span class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
-            <svg lucideClock class="size-4" aria-hidden="true"></svg> {{ p.durationMinutes }} min
-          </span>
-        </div>
-      } @else if (compact()) {
-        <app-select-field
-          fieldId="sp-proc-select"
-          label="Procedimiento"
-          [labelHidden]="true"
-          placeholder="Selecciona un procedimiento"
-          [options]="procedureOptions()"
-          [value]="value().procedureId"
-          (valueChange)="patch({ procedureId: $event })"
-        />
-      } @else {
-        <div role="radiogroup" aria-label="Procedimiento" class="grid gap-3 sm:grid-cols-2" (keydown)="onGroupKeydown($event)">
-          @for (p of procedures(); track p.id) {
-            @let active = value().procedureId === p.id;
-            <button
-              type="button"
-              role="radio"
-              [attr.aria-checked]="active"
-              [tabindex]="radioTabindex(value().procedureId, p.id, procedures()[0].id)"
-              [class.col-span-full]="procedures().length === 1"
-              (click)="patch({ procedureId: p.id })"
-              [class]="
-                cn(
-                  'flex min-h-14 items-center justify-between gap-3 rounded-md border bg-card px-4 py-3 text-left ' +
-                    cardFocus,
-                  active ? optionActive : optionIdle
-                )
-              "
-            >
-              <span class="text-sm font-medium">{{ p.name }}</span>
-              <span class="flex items-center gap-3">
-                <span class="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
-                  <svg lucideClock class="size-4" aria-hidden="true"></svg> {{ p.durationMinutes }} min
-                </span>
-                @if (active) {
-                  <svg lucideCheck class="size-6 shrink-0 text-primary" aria-hidden="true"></svg>
-                }
-              </span>
-            </button>
-          }
-        </div>
-      }
-    </section>
-
     <!-- Day -->
     <section class="flex flex-col gap-3" aria-labelledby="sp-fecha">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -278,7 +287,7 @@ const EMPTY_HINT =
       </h2>
       @if (!value().dentistId || !value().procedureId || !value().date) {
         <p [class]="emptyHint">
-          Selecciona el odontólogo, el procedimiento y el día para ver los horarios disponibles.
+          Selecciona el procedimiento, el odontólogo y el día para ver los horarios disponibles.
         </p>
       } @else if (closedDay()) {
         <p [class]="emptyHint">La clínica no abre los {{ closedDayName() }}. Elige otro día.</p>
@@ -388,6 +397,13 @@ export class SlotPicker implements OnInit {
     return dentistIds.length === 0
       ? dentists
       : dentists.filter((d) => dentistIds.includes(d.id));
+  });
+
+  /** What replaces the dentist list when there is none to offer: why, not an empty grid. */
+  protected readonly dentistHint = computed<string | null>(() => {
+    if (this.fixedDentist()) return null;
+    if (!this.fixedProcedure() && !this.value().procedureId) return CHOOSE_PROCEDURE_HINT;
+    return this.capableDentists().length === 0 ? NO_CAPABLE_DENTIST_HINT : null;
   });
 
   private readonly week = computed(() => workWeek(this.weekStart() ?? mondayOf(this.now())));

@@ -69,8 +69,8 @@ describe('BookingFlow', () => {
   }
 
   async function pickSlot(): Promise<void> {
-    await click('[aria-label="Odontólogo"] button', 'Dra. Laura Villamizar');
     await click('[aria-label="Procedimiento"] button', 'Limpieza');
+    await click('[aria-label="Odontólogo"] button', 'Dra. Laura Villamizar');
     await click('[aria-label="Día"] button', '15');
     await click('[aria-label="Horarios de la mañana"] button', '10:00 AM');
   }
@@ -93,7 +93,7 @@ describe('BookingFlow', () => {
   it('starts on step 1 with the continue button focusable and explained', () => {
     create();
     expect(el.querySelector('h1')?.textContent).toContain('Elige tu horario');
-    expect(text(el)).toContain('Cada odontólogo tiene su propia agenda.');
+    expect(text(el)).toContain('Empieza por el procedimiento y elige al odontólogo que lo realiza.');
     const button = getByText<HTMLButtonElement>(el, 'button', 'Continuar');
     expect(button.disabled).toBe(false);
     expect(button.getAttribute('aria-disabled')).toBe('true');
@@ -108,7 +108,7 @@ describe('BookingFlow', () => {
     getByText<HTMLButtonElement>(el, 'button', 'Continuar').click();
     fixture.detectChanges();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain(
-      'Selecciona el odontólogo, el procedimiento, el día y la hora para continuar.',
+      'Selecciona el procedimiento, el odontólogo, el día y la hora para continuar.',
     );
   });
 
@@ -121,7 +121,7 @@ describe('BookingFlow', () => {
     const alerts = el.querySelectorAll('[role="alert"]');
     expect(alerts).toHaveLength(1);
     expect(alerts[0].textContent?.trim()).toBe(
-      'Selecciona el odontólogo, el procedimiento, el día y la hora para continuar.',
+      'Selecciona el procedimiento, el odontólogo, el día y la hora para continuar.',
     );
     expect(button.previousElementSibling).toBe(alerts[0]);
     expect(document.activeElement).toBe(button);
@@ -320,7 +320,7 @@ describe('BookingFlow', () => {
     expect(text(el)).not.toContain('Revisa tu conexión');
     // Closed for the whole weekday: the chosen day and hour are gone, not just the hour.
     expect(getByText(el, '[aria-label="Día"] button', '15').getAttribute('aria-checked')).toBe('false');
-    expect(text(el)).toContain('Selecciona el odontólogo, el procedimiento y el día para ver los horarios disponibles.');
+    expect(text(el)).toContain('Selecciona el procedimiento, el odontólogo y el día para ver los horarios disponibles.');
   });
 
   it('announces its step changes in a live region of its own', async () => {

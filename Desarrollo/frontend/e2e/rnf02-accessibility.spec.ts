@@ -155,15 +155,6 @@ test('CP-RNF02-02: una cita se agenda solo con el teclado y el foco es visible',
   await page.goto('/agendar');
   await expect(page.getByRole('heading', { name: 'Elige tu horario' })).toBeVisible();
 
-  // Odontólogo.
-  await tabUntil(
-    page,
-    (control) => control.groupLabel === 'Odontólogo' && control.role === 'radio',
-    'grupo Odontólogo',
-  );
-  await page.keyboard.press('Space');
-  await expectFocusVisible(page, 'odontólogo seleccionado');
-
   // Procedimiento.
   await tabUntil(
     page,
@@ -172,6 +163,15 @@ test('CP-RNF02-02: una cita se agenda solo con el teclado y el foco es visible',
   );
   await page.keyboard.press('Space');
   await expectFocusVisible(page, 'procedimiento seleccionado');
+
+  // Odontólogo: la lista solo aparece después de elegir el procedimiento.
+  await tabUntil(
+    page,
+    (control) => control.groupLabel === 'Odontólogo' && control.role === 'radio',
+    'grupo Odontólogo',
+  );
+  await page.keyboard.press('Space');
+  await expectFocusVisible(page, 'odontólogo seleccionado');
 
   // Día: recorrer la semana visible y, si no alcanza, avanzar de semana con el
   // teclado. La clínica cierra los sábados y puede no tener cupos el mismo día,
