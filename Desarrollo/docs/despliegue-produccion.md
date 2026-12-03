@@ -126,6 +126,9 @@ aislada. Consulta los [comandos de restauración](pipeline-ci-cd.md#backups-y-re
    (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`), lo que permite el comodín
    `*.agendapro-app.me` para los sitios de las clínicas. En el DNS de Vercel,
    `api.agendapro-app.me` es un registro A hacia la Elastic IP de la instancia.
+   Hosts del frontend: `agendapro-app.me` y `www.agendapro-app.me` muestran la
+   página de presentación del producto; `admin.agendapro-app.me`, el panel de la
+   plataforma; `<slug>.agendapro-app.me`, el sitio de cada clínica.
 2. El rewrite `/api/:path*` de `Desarrollo/frontend/vercel.json` apunta a
    `https://api.agendapro-app.me/api/:path*`, y `API_DOMAIN=api.agendapro-app.me`
    en `/opt/agendapro/.env` para que Caddy obtenga su certificado.
