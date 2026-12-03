@@ -1,0 +1,58 @@
+<mxfile host="Electron">
+  <diagram name="Página-1" id="cu14-diagram">
+    <mxGraphModel dx="900" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="800" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="c14-boundary" parent="1" style="swimlane;whiteSpace=wrap;html=1;" value="CU-14: Verificar el celular del paciente" vertex="1">
+          <mxGeometry height="640" width="560" x="260" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-main" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="CU-14: Verificar el celular del paciente" vertex="1">
+          <mxGeometry height="80" width="220" x="400" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-patient" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" value="Paciente (no autenticado)" vertex="1">
+          <mxGeometry height="60" width="30" x="150" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-meta" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" value="Meta/WhatsApp" vertex="1">
+          <mxGeometry height="60" width="30" x="860" y="320" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-uc-request" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="Solicitar código de verificación" vertex="1">
+          <mxGeometry height="80" width="180" x="300" y="240" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-uc-send" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="Enviar mensaje al WhatsApp de la clínica" vertex="1">
+          <mxGeometry height="80" width="180" x="300" y="370" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-uc-validate" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="Validar el mensaje entrante" vertex="1">
+          <mxGeometry height="80" width="180" x="300" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-uc-block" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="Bloquear tras los intentos permitidos" vertex="1">
+          <mxGeometry height="80" width="180" x="560" y="370" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-a-main" edge="1" parent="1" source="c14-patient" style="endArrow=none;html=1;" target="c14-main">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-a-request" edge="1" parent="1" source="c14-patient" style="endArrow=none;html=1;" target="c14-uc-request">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-i-request" edge="1" parent="1" source="c14-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c14-uc-request" value="&lt;&lt;include&gt;&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-i-send" edge="1" parent="1" source="c14-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c14-uc-send" value="&lt;&lt;include&gt;&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-i-validate" edge="1" parent="1" source="c14-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c14-uc-validate" value="&lt;&lt;include&gt;&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-i-block" edge="1" parent="1" source="c14-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c14-uc-block" value="&lt;&lt;include&gt;&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-a-meta" edge="1" parent="1" source="c14-meta" style="endArrow=none;html=1;" target="c14-uc-send">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c14-a-meta-validate" edge="1" parent="1" source="c14-meta" style="endArrow=none;html=1;" target="c14-uc-validate">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

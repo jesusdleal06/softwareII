@@ -1,0 +1,46 @@
+<mxfile host="Electron">
+  <diagram name="Página-1" id="cu13-diagram">
+    <mxGraphModel dx="900" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="800" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="c13-boundary" parent="1" style="swimlane;whiteSpace=wrap;html=1;" value="CU-13: Consultar el estado de entrega de los mensajes de WhatsApp" vertex="1">
+          <mxGeometry height="560" width="560" x="260" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-main" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="CU-13: Consultar el estado de entrega de los mensajes de WhatsApp" vertex="1">
+          <mxGeometry height="80" width="240" x="400" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-system" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" value="Sistema" vertex="1">
+          <mxGeometry height="60" width="30" x="150" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-meta" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;" value="Meta/WhatsApp" vertex="1">
+          <mxGeometry height="60" width="30" x="860" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-uc-webhook" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="Recibir el webhook de estado" vertex="1">
+          <mxGeometry height="80" width="180" x="300" y="240" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-uc-record" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="Registrar entregado o fallido" vertex="1">
+          <mxGeometry height="80" width="180" x="300" y="370" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-uc-show" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="Mostrar el estado en la agenda" vertex="1">
+          <mxGeometry height="80" width="180" x="560" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-a-main" edge="1" parent="1" source="c13-system" style="endArrow=none;html=1;" target="c13-main">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-i-webhook" edge="1" parent="1" source="c13-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c13-uc-webhook" value="&lt;&lt;include&gt;&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-i-record" edge="1" parent="1" source="c13-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c13-uc-record" value="&lt;&lt;include&gt;&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-i-show" edge="1" parent="1" source="c13-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c13-uc-show" value="&lt;&lt;include&gt;&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c13-a-meta" edge="1" parent="1" source="c13-meta" style="endArrow=none;html=1;" target="c13-uc-webhook">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
