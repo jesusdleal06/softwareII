@@ -120,6 +120,17 @@ describe('ClinicConfigService', () => {
     http.verify();
   });
 
+  it.each(['agendapro.co', 'www.agendapro.co'])(
+    'CP-RF14-38: %s shows the product site without asking for a clinic',
+    async (host) => {
+      const { clinic, http } = setup(host);
+      await expect(clinic.load('/')).resolves.toBeNull();
+      http.expectNone('/api/v1/public/clinic');
+      expect(clinic.status()).toBe('product');
+      http.verify();
+    },
+  );
+
   it('keeps asking the API for the clinic on a clinic host', async () => {
     const { clinic, http } = setup('villadent.localhost');
     const pending = clinic.load();
