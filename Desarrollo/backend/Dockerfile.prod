@@ -5,7 +5,7 @@
 # toolchain image and must stay unchanged; this file builds a bootJar once,
 # runs the tests in CI (not here) and ships a slim JRE image.
 #
-# Target: the Oracle Cloud Always Free Ampere A1 VM (aarch64). Both official
+# Target: AWS EC2 t4g.small (arm64). Both official
 # base images (eclipse-temurin:21-jdk and eclipse-temurin:21-jre) publish
 # linux/arm64 variants, and every apt package below exists on noble/arm64, so
 # the same Dockerfile builds natively on the arm64 runner and on amd64.
@@ -44,7 +44,7 @@ USER app
 
 EXPOSE 8080
 ENV SPRING_PROFILES_ACTIVE=production
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError"
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8080/actuator/health || exit 1

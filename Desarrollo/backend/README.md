@@ -467,7 +467,7 @@ Límites y errores:
 | Número de la clínica sin configurar | `503` `VERIFICATION_UNAVAILABLE` «La verificación por WhatsApp no está disponible en este momento.»; no se guarda nada |
 | Token ausente, vencido, usado o de otro celular | `400` `PHONE_NOT_VERIFIED` «Verifica tu número de celular para confirmar la cita.»; no se crea la cita |
 
-La IP del cliente sale de `HttpServletRequest#getRemoteAddr()` por defecto. Cuando el backend corre detrás de un proxy (por ejemplo Vercel + Caddy en Oracle Cloud) esa dirección es la del proxy, así que se configura `APP_VERIFICATION_CLIENT_IP_HEADER=X-Forwarded-For`: el backend toma el primer valor de la lista separada por comas y, si la cabecera falta o viene vacía, vuelve a `getRemoteAddr()`. Como un cliente directo puede falsificar esa cabecera, el límite por IP es solo una defensa complementaria: **el límite duro es el de 3 códigos por celular**.
+La IP del cliente sale de `HttpServletRequest#getRemoteAddr()` por defecto. Cuando el backend corre detrás de un proxy (por ejemplo Vercel + Caddy en AWS EC2) esa dirección es la del proxy, así que se configura `APP_VERIFICATION_CLIENT_IP_HEADER=X-Forwarded-For`: el backend toma el primer valor de la lista separada por comas y, si la cabecera falta o viene vacía, vuelve a `getRemoteAddr()`. Como un cliente directo puede falsificar esa cabecera, el límite por IP es solo una defensa complementaria: **el límite duro es el de 3 códigos por celular**.
 
 ### Freno a la automatización en los públicos
 

@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 #
-# One-time, idempotent bootstrap for the Oracle Cloud Always Free VM
-# (Ampere A1, aarch64, Ubuntu 24.04) that runs both the API and PostgreSQL.
+# One-time, idempotent bootstrap for the AWS Free plan VM
+# (t4g.small, arm64, Ubuntu 24.04) that runs both the API and PostgreSQL.
 # Run it once as root (sudo ./bootstrap-vm.sh); re-running it is safe.
 #
-# It does NOT create the Oracle Cloud resources. Create the instance in the
-# Oracle Cloud console and add VCN security-list ingress rules for 22, 80 and
-# 443 (see Desarrollo/docs/pipeline-ci-cd.md). This script only prepares the
-# guest OS:
+# Create the AWS stack first (see aws/README.md). This script only prepares
+# the guest OS:
 #   - Docker Engine + Compose plugin
 #   - /opt/agendapro with state, backups, api.env and db.env
-#   - a 2 GB swap file (the VM has up to 12 GB RAM; swap stays optional)
+#   - a 2 GiB swap file if there is no active swap
 #   - iptables ACCEPT rules for 22/80/443, persisted by netfilter-persistent
 #   - unattended security upgrades
 #   - a daily pg_dump systemd timer (backup-db.sh comes from the deploy workflow)
@@ -22,7 +20,6 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 APP_DIR="${APP_DIR:-/opt/agendapro}"
-SWAP_SIZE="${SWAP_SIZE:-2G}"
 DEFAULT_IMAGE="ghcr.io/jesusdleal06/softwareii/api"
 DEPLOY_USER="${SUDO_USER:-root}"
 
@@ -113,11 +110,11 @@ chown "$DEPLOY_USER:$DEPLOY_USER" \
 	"$APP_DIR/.env" "$APP_DIR/api.env" "$APP_DIR/db.env"
 chmod 600 "$APP_DIR/.env" "$APP_DIR/api.env" "$APP_DIR/db.env"
 
-# --- Swap file (optional with 12 GB RAM) -----------------------------------
+# --- Swap file for the 2 GiB host -----------------------------------
 if [ -z "$(swapon --show --noheadings 2>/dev/null)" ]; then
 	if [ ! -f /swapfile ]; then
-		if ! fallocate -l "$SWAP_SIZE" /swapfile 2> /dev/null; then
-			# Fallback for filesystems without fallocate (assumes 2 GB).
+		if ! fallocate -l 2G /swapfile 2> /dev/null; then
+			# Fallback for filesystems without fallocate.
 			dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
 		fi
 		chmod 600 /swapfile
@@ -130,10 +127,8 @@ if [ -z "$(swapon --show --noheadings 2>/dev/null)" ]; then
 fi
 
 # --- Firewall: SSH, HTTP and HTTPS only ------------------------------------
-# Oracle's Ubuntu images ship iptables rules that reject everything except SSH.
-# The VCN security list is separate and must also allow 22/80/443 in the
-# Oracle Cloud console. Insert the ACCEPT rules at the top (idempotent) and
-# persist them so they survive a reboot.
+# The EC2 security group restricts SSH to SshCidr before traffic reaches
+# the host. Persist host ACCEPT rules so they survive a reboot.
 add_accept() {
 	local port="$1"
 	if ! iptables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null; then
@@ -183,4 +178,4 @@ systemctl enable --now unattended-upgrades
 printf '\nBootstrap complete.\n'
 printf 'Next: fill %s/db.env and %s/api.env, and %s/.env (API_IMAGE, API_DOMAIN), then run deploy.sh <tag>.\n' \
 	"$APP_DIR" "$APP_DIR" "$APP_DIR"
-printf 'Add VCN security-list ingress rules for TCP 22, 80 and 443 in the Oracle Cloud console.\n'
+printf 'Verify the EC2 security group restricts SSH to the authorized IPv4 /32.\n'

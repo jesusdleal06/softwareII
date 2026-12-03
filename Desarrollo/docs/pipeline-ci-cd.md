@@ -3,8 +3,7 @@
 ## Conclusión
 
 El repositorio tiene integración continua en cada Pull Request y en cada _push_
-a `main`, y un despliegue continuo que publica el API en la VM **Oracle Cloud
-Always Free** (Ampere A1, `aarch64`, Ubuntu 24.04) solo cuando la CI de `main`
+a `main`, y un despliegue continuo que publica el API en la VM **AWS EC2 t4g.small** (Free plan, ARM64, Ubuntu 24.04, `us-east-2`) solo cuando la CI de `main`
 termina en verde. La misma VM ejecuta el API y PostgreSQL 16 en Docker; el
 frontend sigue desplegándose en Vercel mediante su integración con Git y el
 pipeline no lo toca.
@@ -18,7 +17,7 @@ Todo el flujo está definido en dos archivos:
 - `.github/workflows/ci.yml` — pruebas.
 - `.github/workflows/deploy.yml` — imagen ARM64, GHCR y despliegue a la VM.
 
-Los recursos de Oracle Cloud (cuenta, máquina virtual, red y puertos) se crean
+Los recursos de AWS (máquina virtual, red y reglas de entrada) se crean
 siguiendo `Desarrollo/docs/despliegue-produccion.md`. Este documento explica cómo
 se conecta el pipeline con esos recursos.
 
@@ -34,7 +33,7 @@ flowchart LR
   CI2 -->|verde| D[deploy.yml]
   D --> E[Build Dockerfile.prod<br/>linux/arm64 en runner arm]
   E --> F[Push a GHCR<br/>sha-xxxx y latest]
-  F --> G[SSH a la VM Oracle]
+  F --> G[SSH a la VM EC2]
   G --> H[deploy.sh: snapshot pg_dump<br/>pull, compose up, healthcheck]
   H -->|sano| I[Smoke test contra producción]
   H -->|no sano| R[Rollback de la etiqueta<br/>anterior del API]
@@ -70,10 +69,10 @@ que el repositorio tenga CI verde antes de configurar la VM.
 
 | Nombre | Tipo | Uso |
 | --- | --- | --- |
-| `DEPLOY_HOST` | secreto | IP o DNS público de la VM Oracle. |
+| `DEPLOY_HOST` | secreto | IP o DNS público de la VM EC2. |
 | `DEPLOY_USER` | secreto | Usuario SSH de despliegue (por ejemplo `ubuntu`). |
 | `DEPLOY_SSH_KEY` | secreto | Clave privada SSH (PEM) de ese usuario. |
-| `DEPLOY_KNOWN_HOSTS` | secreto | Línea(s) de `known_hosts` de la VM; el pipeline usa `StrictHostKeyChecking=yes`. |
+| `DEPLOY_KNOWN_HOSTS` | secreto | Línea(s) de `known_hosts` de la VM; el pipeline usa `StrictHostKeyChecking=yes`. Genera la entrada con `ssh-keyscan -t ed25519 <ip>`, usando exactamente el host de `DEPLOY_HOST`; verifica la huella por un canal de confianza antes de guardarla. |
 | `API_BASE_URL` | secreto | URL pública del API, por ejemplo `https://api.example.com`. |
 | `FRONT_BASE_URL` | secreto | URL pública del frontend en Vercel. |
 
@@ -141,9 +140,12 @@ permisos de administrador:
    (`Backend (Gradle check)`, `Frontend (unit, build, CSP)` y
    `End-to-end (Docker Compose + Playwright)`) antes de fusionar.
 5. **Visibilidad del paquete** en GHCR (público, o token de lectura en la VM).
-6. **Abrir 22, 80 y 443** en la *security list* de la VCN de Oracle Cloud y en
-   el firewall del huésped (el bootstrap añade las reglas de `iptables`; la VCN
-   se configura en la consola).
+6. **Conservar la restricción SSH a un `/32`**. El runner hospedado estándar
+   no tiene una IPv4 fija autorizada. Mientras no exista un runner de confianza
+   con esa salida, deja los secretos de despliegue sin configurar y ejecuta
+   `./deploy.sh <tag>` desde la IPv4 del operador. No abras el puerto 22 a
+   Internet. Véase la [referencia de runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+
 7. **DNS**: apuntar el dominio de `API_DOMAIN` a la IP pública de la VM para que
    Caddy obtenga el certificado TLS.
 8. **Opcional**: actualizar el rewrite de `Desarrollo/frontend/vercel.json`
@@ -153,20 +155,11 @@ permisos de administrador:
    workflow `Deploy API` tenga permiso de escritura de paquetes (ya declarado en
    el YAML) y que el repositorio permita crear paquetes.
 
-> **Riesgo de Oracle Always Free.** Oracle puede reclamar instancias Always Free
-> que considere inactivas; es una política del proveedor, no del pipeline. Los
-> jobs de recordatorios y el tráfico del API mantienen la VM en uso. Confirmar
-> la política vigente en [Oracle Always Free
-> Resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
-> antes de la entrega (supuesto a verificar en esa página).
-
 ## Configuración única de la VM
 
-1. Crear una instancia **Always Free Ampere A1** (`VM.Standard.A1.Flex`, hasta
-   2 OCPU y 12 GB de RAM) con **Ubuntu 24.04** en la consola de Oracle Cloud.
-   Referencia: [Oracle Always Free
-   Resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).
-   Añadir reglas de entrada TCP 22, 80 y 443 en la *security list* de la VCN.
+1. Crea el [stack AWS](../deploy/aws/README.md) solo después de confirmar
+   **Free plan** en Billing. Usa la Elastic IP para DNS y SSH.
+
 2. Copiar `Desarrollo/deploy/bootstrap-vm.sh` a la VM y ejecutarlo una vez con
    `sudo`. Es idempotente: instala Docker y Compose, crea `/opt/agendapro` con
    `state/`, `backups/`, `api.env` y `db.env`, añade swap de 2 GB, abre
@@ -175,8 +168,10 @@ permisos de administrador:
 3. Completar `/opt/agendapro/db.env` (contraseñas de PostgreSQL y de los roles
    `agendapro_app` y `agendapro_platform`), `/opt/agendapro/api.env` (secretos de
    la aplicación) y `/opt/agendapro/.env` (`API_IMAGE` y `API_DOMAIN`).
-4. El primer despliegue puede hacerse con el workflow manual o con
-   `./deploy.sh <tag>` una vez que exista una imagen en GHCR.
+4. Ejecuta `./deploy.sh <tag>` desde la IP autorizada una vez que exista la
+   imagen en GHCR. El workflow manual del API solo admite `refs/heads/main`;
+   el disparo automático omite el despliegue si el SHA de CI ya no es la
+   punta de `main`. El job de Vercel no cambia.
 
 El pipeline copia `deploy.sh`, `backup-db.sh`, `init-db.sh`,
 `docker-compose.prod.yml` y `Caddyfile` a `/opt/agendapro/` en cada ejecución;
@@ -187,7 +182,7 @@ no es necesario editarlos a mano en la VM.
 El servicio `db` usa la imagen oficial `postgres:16`, guarda los datos en el
 volumen `db_data` y **no publica puertos**: solo es accesible desde la red
 interna de Compose. En el primer arranque, `init-db.sh` crea los dos roles que
-espera el backend, igual que `Desarrollo/backend/scripts/db/dev-roles.sql`:
+espera el backend, igual que `Desarrollo/backend/scripts/db/create-roles.sql`:
 
 | Rol | Atributos | Uso |
 | --- | --- | --- |
@@ -218,8 +213,10 @@ docker compose -f docker-compose.prod.yml --env-file .env --env-file db.env \
 docker compose -f docker-compose.prod.yml --env-file .env --env-file db.env start api
 ```
 
-Antes de cada cambio de etiqueta, `deploy.sh` intenta un `pg_dump` adicional en
-`backups/` (se omite en el primer despliegue, cuando la base aún no existe).
+Antes de cambiar la etiqueta, `deploy.sh` exige un `pg_dump` en `backups/`
+si PostgreSQL está en ejecución. Si el dump falla, aborta sin cambiar la
+etiqueta. Después de comprobar salud e imagen, aplica los REVOKE a las dos
+tablas protegidas, antes de registrar la nueva etiqueta.
 
 ## Despliegue y rollback
 
@@ -242,10 +239,15 @@ en `state/previous_tag`, y solo cambia `API_TAG` en `.env`.
 
 - Enlaces a las ejecuciones de CI y Deploy en la pestaña **Actions**.
 - Artefactos `backend-reports` (pruebas + JaCoCo) y `playwright-report`.
-- `smoke-report.json`, publicado como artefacto cuando el smoke test falla.
+- `smoke-report.txt`, publicado como artefacto si el smoke test generó un informe.
 - Historial de etiquetas en GHCR (`sha-…` por commit desplegado).
 - Imagen construida para `linux/arm64` y contenedores `api`, `db` y `caddy`
   sanos en la VM.
+
+## Anexo — Alternativas evaluadas
+
+- **Oracle Cloud Always Free:** sin capacidad disponible para Ampere A1.
+- **Azure for Students:** no se pudo activar la suscripción.
 
 ## Supuestos y límites
 

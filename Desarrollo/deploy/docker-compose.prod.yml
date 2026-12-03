@@ -1,6 +1,6 @@
 name: agendapro
 
-# Production stack for the Oracle Cloud Always Free VM (Ampere A1, aarch64):
+# Production stack for the AWS Free plan VM (EC2 t4g.small, arm64):
 # the API, PostgreSQL 16 and a Caddy reverse proxy that terminates TLS.
 #
 # Secrets are NOT in this file. Two root-only files live on the VM:
@@ -39,8 +39,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 120s
-    # 2 GB for the JVM (the image uses -XX:MaxRAMPercentage=75) on the 12 GB VM.
-    mem_limit: 2g
+    # 50% heap (~512 MiB), leaving ~512 MiB for metaspace and other native memory.
+    mem_limit: "${API_MEM_LIMIT:-1g}"
     logging:
       driver: json-file
       options:
@@ -52,8 +52,10 @@ services:
 
   db:
     # PostgreSQL 16 is the course target. The official image publishes an
-    # arm64 variant, so it runs natively on the Ampere A1 VM.
+    # arm64 variant, so it runs natively on the t4g.small.
     image: postgres:16
+    # Both Hikari pools default to 10; leave 10 connections for Flyway/admin.
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=30"]
     env_file:
       - "${DB_ENV_FILE:-/opt/agendapro/db.env}"
     volumes:
@@ -68,7 +70,7 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
-    mem_limit: 2g
+    mem_limit: "${DB_MEM_LIMIT:-512m}"
     logging:
       driver: json-file
       options:
@@ -79,6 +81,7 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    mem_limit: "${CADDY_MEM_LIMIT:-128m}"
     restart: unless-stopped
     depends_on:
       - api

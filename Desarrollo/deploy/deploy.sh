@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Idempotent deployment for the Villadent AgendaPro API on the production VM
-# (Oracle Cloud Always Free, Ampere A1 / aarch64).
+# (AWS Free plan, EC2 t4g.small / arm64).
 #
 #   ./deploy.sh <tag>        deploy the given image tag
 #   ./deploy.sh --rollback   deploy the previously healthy tag
@@ -26,6 +26,9 @@ CURRENT_TAG_FILE="$STATE_DIR/current_tag"
 PREVIOUS_TAG_FILE="$STATE_DIR/previous_tag"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/actuator/health}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-240}"
+# always (default): pull the tag from the registry. never: use an image already
+# present on the VM (for example one built on it before the registry has it).
+DEPLOY_PULL="${DEPLOY_PULL:-always}"
 DEFAULT_IMAGE="ghcr.io/jesusdleal06/softwareii/api"
 
 usage() {
@@ -100,27 +103,27 @@ set_tag() {
 	fi
 }
 
-# Logical snapshot before the tag switch. Best effort: the first deployment has
-# no running database yet, and a failed snapshot must not block a deploy (the
-# workflow still fails closed if the new image is unhealthy). Keeps 7 days.
+# Keep seven days of snapshots. A first deploy has no running database.
 snapshot_db() {
-	local tag="$1" stamp file
-	if ! compose ps --status running --services 2>/dev/null | grep -qx db; then
+	local tag="$1" stamp file running
+	running="$(API_TAG="$tag" compose ps --status running --services)" || return 1
+	if ! grep -qx db <<< "$running"; then
 		printf 'Database service is not running; skipping the pre-deploy snapshot.\n' >&2
 		return 0
 	fi
-	mkdir -p "$BACKUP_DIR"
-	stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+	mkdir -p "$BACKUP_DIR" || return 1
+	stamp="$(date -u +%Y%m%dT%H%M%SZ)" || return 1
 	file="$BACKUP_DIR/db-${tag}-${stamp}.dump"
 	# The variables expand inside the db container, not on the VM host.
 	# shellcheck disable=SC2016
-	if compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$file"; then
-		chmod 600 "$file"
+	if API_TAG="$tag" compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$file"; then
+		chmod 600 "$file" || return 1
 		printf 'Database snapshot written to %s\n' "$file"
-		find "$BACKUP_DIR" -type f -name 'db-*.dump' -mtime +6 -delete
+		find "$BACKUP_DIR" -type f -name 'db-*.dump' -mtime +6 -delete || return 1
 	else
-		rm -f "$file"
-		printf 'Warning: could not snapshot the database before %s; continuing.\n' "$tag" >&2
+		rm -f "$file" || return 1
+		printf 'Could not snapshot the database before %s; aborting.\n' "$tag" >&2
+		return 1
 	fi
 }
 
@@ -135,13 +138,40 @@ wait_healthy() {
 	return 1
 }
 
+revoke_after_migration() {
+	# shellcheck disable=SC2016
+	compose exec -T db sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+BEGIN;
+REVOKE INSERT, UPDATE, DELETE ON public.flyway_schema_history FROM agendapro_app;
+REVOKE INSERT, UPDATE, DELETE ON public.roles FROM agendapro_app;
+COMMIT;
+SQL
+}
+
 deploy_tag() {
-	local tag="$1"
-	snapshot_db "$tag"
-	set_tag "$tag"
-	docker pull "${IMAGE}:${tag}"
-	compose up -d --remove-orphans
-	wait_healthy
+	local tag="$1" snapshot="${2:-snapshot}" container running_image
+	# A rollback restores a known-good image after a failed deploy; it must not
+	# be aborted by a second snapshot (one was already taken before the switch).
+	if [ "$snapshot" = snapshot ]; then
+		snapshot_db "$tag" || return 1
+	fi
+	if [ "$DEPLOY_PULL" = never ]; then
+		docker image inspect "${IMAGE}:${tag}" > /dev/null || return 1
+	else
+		docker pull "${IMAGE}:${tag}" || return 1
+	fi
+	set_tag "$tag" || return 1
+	tag_switched=true
+	compose up -d --remove-orphans || return 1
+	wait_healthy || return 1
+	container="$(compose ps --status running -q api)" || return 1
+	[ -n "$container" ] || return 1
+	running_image="$(docker inspect --format '{{.Config.Image}}' "$container")" || return 1
+	if [ "$running_image" != "${IMAGE}:${tag}" ]; then
+		printf 'Expected %s:%s, but the running API uses %s.\n' "$IMAGE" "$tag" "$running_image" >&2
+		return 1
+	fi
+	revoke_after_migration || return 1
 }
 
 CURRENT=""
@@ -149,6 +179,7 @@ if [ -s "$CURRENT_TAG_FILE" ]; then
 	CURRENT="$(cat "$CURRENT_TAG_FILE")"
 fi
 
+tag_switched=false
 printf 'Deploying %s:%s\n' "$IMAGE" "$TAG"
 if deploy_tag "$TAG"; then
 	if [ -n "$CURRENT" ] && [ "$CURRENT" != "$TAG" ]; then
@@ -159,10 +190,10 @@ if deploy_tag "$TAG"; then
 	exit 0
 fi
 
-printf 'Deployment of %s failed its health check.\n' "$TAG" >&2
-if [ -n "$CURRENT" ] && [ "$CURRENT" != "$TAG" ]; then
+printf 'Deployment of %s failed.\n' "$TAG" >&2
+if "$tag_switched" && [ -n "$CURRENT" ] && [ "$CURRENT" != "$TAG" ]; then
 	printf 'Rolling back the API image to %s (the database is left untouched).\n' "$CURRENT" >&2
-	if deploy_tag "$CURRENT"; then
+	if deploy_tag "$CURRENT" no-snapshot; then
 		printf '%s\n' "$CURRENT" > "$CURRENT_TAG_FILE"
 		printf 'Rollback to %s is healthy.\n' "$CURRENT" >&2
 	fi
