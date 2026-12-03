@@ -286,7 +286,7 @@ export class ProductLandingPage {
       alt: 'Selección de procedimiento, odontólogo, fecha y hora de la cita',
       caption: 'Cada paciente elige un horario disponible.',
       width: 1280,
-      height: 1363,
+      height: 1400,
     },
     {
       src: '/marketing/staff-agenda.webp',
