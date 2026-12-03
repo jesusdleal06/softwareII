@@ -23,7 +23,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.json.JsonMapper;
 
 class WhatsAppReminderSenderTest {
 
@@ -55,7 +58,7 @@ class WhatsAppReminderSenderTest {
         return "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
-    private String startFailingServer(int status, String response) throws Exception {
+    private String startServerWithResponse(int status, String response) throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             exchange.getRequestBody().readAllBytes();
@@ -93,7 +96,39 @@ class WhatsAppReminderSenderTest {
     private static WhatsAppReminderSender sender(
             String url, GetClinicWhatsAppCredentialsUseCase credentials) {
         return new WhatsAppReminderSender(url, credentials, clinicId -> {
-        });
+        }, JsonMapper.builder().build());
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: extracts the first message id from the successful Meta response")
+    void returnsProviderMessageId() throws Exception {
+        String url = startServerWithResponse(200, """
+                {"messages":[{"id":"wamid.expected"},{"id":"wamid.other"}]}""");
+        var sender = sender(url, credentials("token", "123", "reminder", "es"));
+
+        assertThat(sender.send(message())).isEqualTo("wamid.expected");
+    }
+
+    @Test
+    @DisplayName("CP-RF05-04: a successful response with an unreadable receipt id is not retried")
+    void keepsAnAcceptedSendWhenTheBodyIsMalformed() throws Exception {
+        String url = startServerWithResponse(200, "{");
+        var sender = sender(url, credentials("token", "123", "reminder", "es"));
+
+        assertThat(sender.send(message())).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "null", "{}", "{\"messages\":[]}", "{\"messages\":[null]}",
+        "{\"messages\":[{}]}", "{\"messages\":[{\"id\":\" \"}]}"
+    })
+    @DisplayName("CP-RF05-10: an accepted send without a usable id still succeeds")
+    void acceptsResponsesWithoutAUsableId(String response) throws Exception {
+        String url = startServerWithResponse(200, response);
+        var sender = sender(url, credentials("token", "123", "reminder", "es"));
+
+        assertThat(sender.send(message())).isNull();
     }
 
     @Test
@@ -255,12 +290,12 @@ class WhatsAppReminderSenderTest {
     @Test
     @DisplayName("CP-RF14-36: an authentication error marks the clinic and the send keeps failing")
     void anAuthenticationErrorMarksTheClinicForReconnection() throws Exception {
-        String url = startFailingServer(401, """
+        String url = startServerWithResponse(401, """
                 {"error":{"message":"Invalid OAuth access token","type":"OAuthException",
                  "code":190,"fbtrace_id":"test"}}""");
         AtomicInteger marked = new AtomicInteger(-1);
         var sender = new WhatsAppReminderSender(url, credentials("token", "123", "reminder", "es"),
-                clinicId -> marked.set((int) clinicId));
+                clinicId -> marked.set((int) clinicId), JsonMapper.builder().build());
 
         assertThatThrownBy(() -> sender.send(message()))
                 .isInstanceOf(RestClientResponseException.class);
@@ -269,12 +304,12 @@ class WhatsAppReminderSenderTest {
 
     @Test
     void anotherApiErrorDoesNotMarkTheClinicForReconnection() throws Exception {
-        String url = startFailingServer(400, """
+        String url = startServerWithResponse(400, """
                 {"error":{"message":"Invalid parameter","type":"GraphMethodException",
                  "code":100,"fbtrace_id":"test"}}""");
         AtomicInteger marked = new AtomicInteger(-1);
         var sender = new WhatsAppReminderSender(url, credentials("token", "123", "reminder", "es"),
-                clinicId -> marked.set((int) clinicId));
+                clinicId -> marked.set((int) clinicId), JsonMapper.builder().build());
 
         assertThatThrownBy(() -> sender.send(message()))
                 .isInstanceOf(RestClientResponseException.class);

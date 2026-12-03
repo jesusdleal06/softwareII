@@ -48,6 +48,10 @@ public class ReminderFailureRecorder {
         if (message == null || message.isBlank()) {
             message = exception.getClass().getSimpleName();
         }
+        return limitError(message);
+    }
+
+    static String limitError(String message) {
         return message.length() > 500 ? message.substring(0, 500) : message;
     }
 }

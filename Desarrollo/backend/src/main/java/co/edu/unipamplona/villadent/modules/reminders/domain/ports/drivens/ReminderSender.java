@@ -4,5 +4,5 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderMessa
 
 public interface ReminderSender {
 
-    void send(ReminderMessage message);
+    String send(ReminderMessage message);
 }

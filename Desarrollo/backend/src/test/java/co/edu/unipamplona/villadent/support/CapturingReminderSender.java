@@ -5,22 +5,32 @@ import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.Remin
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class CapturingReminderSender implements ReminderSender {
 
     private final List<ReminderMessage> messages = new CopyOnWriteArrayList<>();
     private final List<Long> clinicIds = new CopyOnWriteArrayList<>();
+    private final AtomicLong sequence = new AtomicLong();
+    private final List<String> messageIds = new CopyOnWriteArrayList<>();
     private volatile RuntimeException failure;
     private volatile Long failingClinicId;
 
     @Override
-    public void send(ReminderMessage message) {
+    public String send(ReminderMessage message) {
         Long clinicId = TenantContext.currentClinicId().orElse(null);
         clinicIds.add(clinicId);
         if (failure != null && (failingClinicId == null || failingClinicId.equals(clinicId))) {
             throw failure;
         }
         messages.add(message);
+        String id = "wamid.fake." + sequence.incrementAndGet();
+        messageIds.add(id);
+        return id;
+    }
+
+    public List<String> messageIds() {
+        return List.copyOf(messageIds);
     }
 
     public List<ReminderMessage> messages() {
@@ -49,6 +59,7 @@ public class CapturingReminderSender implements ReminderSender {
 
     public void clear() {
         messages.clear();
+        messageIds.clear();
         clinicIds.clear();
         failure = null;
         failingClinicId = null;

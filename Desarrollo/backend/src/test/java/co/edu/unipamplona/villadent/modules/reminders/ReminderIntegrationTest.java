@@ -2,15 +2,17 @@ package co.edu.unipamplona.villadent.modules.reminders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.Appointment;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentOrigin;
-import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase.BookAppointmentCommand;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.GetAgendaUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.RescheduleStaffAppointmentUseCase;
-import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivens.AppointmentRepository;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
@@ -22,33 +24,41 @@ import co.edu.unipamplona.villadent.modules.procedures.domain.model.Procedure;
 import co.edu.unipamplona.villadent.modules.procedures.domain.ports.drivens.ProcedureRepository;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
+import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.ScheduleReminderUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
-import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
+import co.edu.unipamplona.villadent.modules.webhooks.infrastructure.web.WhatsAppWebhookIntegrationTest;
+import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import co.edu.unipamplona.villadent.support.CapturingReminderSender;
+import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
 import co.edu.unipamplona.villadent.support.MutableClock;
 import co.edu.unipamplona.villadent.support.ReminderTestConfiguration;
+import co.edu.unipamplona.villadent.support.TenantTestSupport;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiConsumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
-import co.edu.unipamplona.villadent.support.ClinicScheduleFixture;
+import org.springframework.test.web.servlet.MockMvc;
 
 @Import({TestcontainersConfiguration.class, ReminderTestConfiguration.class})
+@AutoConfigureMockMvc
 @SpringBootTest(properties = {
         "app.bootstrap-admin.enabled=false",
-        "app.reminders.scheduler.enabled=false"
+        "app.reminders.scheduler.enabled=false",
+        "app.whatsapp.app-secret=delivery-test-secret"
 })
 class ReminderIntegrationTest {
 
@@ -98,6 +108,9 @@ class ReminderIntegrationTest {
 
     @Autowired
     private ProcedureRepository procedures;
+
+    @Autowired
+    private MockMvc mockMvc;
 
     private Dentist dentist;
 
@@ -330,6 +343,167 @@ class ReminderIntegrationTest {
                     .isInstanceOf(DataIntegrityViolationException.class);
         } finally {
             jdbcTemplate.update("DELETE FROM recordatorios WHERE id_cita = ?", appointment.id());
+        }
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: keeps the provider id on a sent confirmation")
+    void keepsProviderId() {
+        withSentConfirmation((id, messageId) ->
+                assertThat(field(id, "id_mensaje_whatsapp")).isEqualTo(messageId));
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: records delivered time once, ignoring a later read")
+    void deliveredThenRead() {
+        withSentConfirmation((id, messageId) -> {
+            receipt("demo-phone-number-id", messageId, "delivered", 1792508400);
+            receipt("demo-phone-number-id", messageId, "read", 1792508410);
+            assertThat(field(id, "fecha_entrega")).isEqualTo("1792508400.000000");
+            assertThat(reminders.findById(id).orElseThrow().status()).isEqualTo(ReminderStatus.ENVIADO);
+        });
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: read can be the first delivery receipt")
+    void readFirst() {
+        withSentConfirmation((id, messageId) -> {
+            receipt("demo-phone-number-id", messageId, "read", 1792508410);
+            assertThat(field(id, "fecha_entrega")).isEqualTo("1792508410.000000");
+        });
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: a failed receipt is terminal and is not retried")
+    void failedThenDelivered() {
+        withSentConfirmation((id, messageId) -> {
+            receipt("demo-phone-number-id", messageId, "failed", 1792508400);
+            receipt("demo-phone-number-id", messageId, "delivered", 1792508410);
+            clock.advanceMinutes(5);
+            sendDueReminders.sendDue();
+            var reminder = reminders.findById(id).orElseThrow();
+            assertThat(reminder.status()).isEqualTo(ReminderStatus.FALLIDO);
+            assertThat(reminder.lastError()).isEqualTo("131026: Message undeliverable");
+            assertThat(reminder.attempts()).isEqualTo(1);
+            assertThat(sender.messages()).hasSize(1);
+            assertThat(field(id, "fecha_entrega")).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: a receipt from another clinic cannot update the confirmation")
+    void ignoresOtherClinic() {
+        withSentConfirmation((id, messageId) -> {
+            long clinicB = TenantTestSupport.createClinic(
+                    jdbcTemplate, "delivery-" + UUID.randomUUID(), "Clinic B", true);
+            TenantContext.runWith(clinicB, () -> clinics.saveWhatsAppCredentials(clinicB, new WhatsAppCredentials(
+                    "delivery-clinic-b", "573000000001", cipher.encrypt("token"),
+                    "recordatorio_demo", "verificacion_demo", "confirmacion_demo", "es", true)));
+            receipt("delivery-clinic-b", messageId, "failed", 1792508400);
+            assertThat(reminders.findById(id).orElseThrow().status()).isEqualTo(ReminderStatus.ENVIADO);
+            assertThat(field(id, "fecha_entrega")).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: sent receipts do not mark delivery")
+    void ignoresSent() {
+        withSentConfirmation((id, messageId) -> {
+            receipt("demo-phone-number-id", messageId, "sent", 1792508400);
+            assertThat(reminders.findById(id).orElseThrow().status()).isEqualTo(ReminderStatus.ENVIADO);
+            assertThat(field(id, "fecha_entrega")).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: an unrecognized WhatsApp id does not update the confirmation")
+    void ignoresUnknownId() {
+        withSentConfirmation((id, messageId) -> {
+            receipt("demo-phone-number-id", "wamid.unknown", "failed", 1792508400);
+            assertThat(reminders.findById(id).orElseThrow().status()).isEqualTo(ReminderStatus.ENVIADO);
+            assertThat(field(id, "fecha_entrega")).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: cancelled reminders are never changed by a receipt")
+    void ignoresCancelled() {
+        withSentConfirmation((id, messageId) -> {
+            assertThat(field(id, "id_mensaje_whatsapp")).isEqualTo(messageId);
+            jdbcTemplate.update("UPDATE recordatorios SET estado_envio = 'CANCELADO' WHERE id_recordatorio = ?", id);
+            receipt("demo-phone-number-id", messageId, "failed", 1792508400);
+            receipt("demo-phone-number-id", messageId, "read", 1792508410);
+            assertThat(reminders.findById(id).orElseThrow().status()).isEqualTo(ReminderStatus.CANCELADO);
+            assertThat(field(id, "fecha_entrega")).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: truncates Meta's failure reason to the existing 500-character limit")
+    void truncatesFailureReason() {
+        withSentConfirmation((id, messageId) -> {
+            receipt("demo-phone-number-id", messageId, "failed", 1792508400, "x".repeat(501));
+            var reminder = reminders.findById(id).orElseThrow();
+            assertThat(reminder.status()).isEqualTo(ReminderStatus.FALLIDO);
+            assertThat(reminder.lastError()).isEqualTo("131026: " + "x".repeat(492));
+        });
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: the database rejects duplicate WhatsApp ids in a clinic")
+    void rejectsDuplicateIdInClinic() {
+        withSentConfirmation((id, messageId) ->
+                assertThatThrownBy(() -> jdbcTemplate.update("""
+                        INSERT INTO recordatorios
+                            (id_clinica, id_cita, canal, tipo, programado_para, estado_envio, intentos, id_mensaje_whatsapp)
+                        SELECT id_clinica, id_cita, canal, tipo, programado_para, estado_envio, intentos, id_mensaje_whatsapp
+                        FROM recordatorios WHERE id_recordatorio = ?
+                        """, id)).isInstanceOf(DuplicateKeyException.class)
+                        .hasMessageContaining("recordatorios_mensaje_whatsapp_unico"));
+    }
+
+    private void withSentConfirmation(BiConsumer<Long, String> verify) {
+        long clinicId = TenantContext.DEFAULT_CLINIC_ID;
+        saveConfirmationCredentials(clinicId);
+        try {
+            Appointment appointment = book(MONDAY, LocalTime.of(10, 0));
+            var confirmation = reminders.findLatestByAppointmentIdAndKind(
+                    appointment.id(), ReminderKind.CONFIRMACION).orElseThrow();
+            assertThat(confirmation.status()).isEqualTo(ReminderStatus.ENVIADO);
+            verify.accept(confirmation.id(), sender.messageIds().getFirst());
+        } finally {
+            deleteCredentials(clinicId);
+        }
+    }
+
+    private String field(Long id, String field) {
+        return jdbcTemplate.queryForObject("""
+                SELECT CASE WHEN ? = 'fecha_entrega'
+                    THEN extract(epoch FROM (to_jsonb(r)->>'fecha_entrega')::timestamptz)::text
+                    ELSE jsonb_extract_path_text(to_jsonb(r), ?) END
+                FROM recordatorios r WHERE id_recordatorio = ?
+                """, String.class, field, field, id);
+    }
+
+    private void receipt(String phoneId, String messageId, String state, long timestamp) {
+        receipt(phoneId, messageId, state, timestamp, "Message undeliverable");
+    }
+
+    private void receipt(String phoneId, String messageId, String state, long timestamp, String title) {
+        String body = """
+                {"entry":[{"changes":[{"field":"messages","value":{
+                  "metadata":{"phone_number_id":"%s"},
+                  "statuses":[{"id":"%s","status":"%s","timestamp":"%s","recipient_id":"573000000001",
+                    "errors":[{"code":131026,"title":"%s","message":"Ignored"}]}]
+                }}]}]}""".formatted(phoneId, messageId, state, timestamp, title);
+        try {
+            mockMvc.perform(post("/api/v1/public/whatsapp/webhook")
+                            .header("X-Hub-Signature-256",
+                                    WhatsAppWebhookIntegrationTest.signatureOf("delivery-test-secret", body))
+                            .contentType("application/json").content(body))
+                    .andExpect(status().isOk());
+        } catch (Exception e) {
+            throw new AssertionError("Webhook did not acknowledge the receipt", e);
         }
     }
 
