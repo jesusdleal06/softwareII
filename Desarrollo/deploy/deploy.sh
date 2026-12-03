@@ -29,7 +29,7 @@ HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-240}"
 # always (default): pull the tag from the registry. never: use an image already
 # present on the VM (for example one built on it before the registry has it).
 DEPLOY_PULL="${DEPLOY_PULL:-always}"
-DEFAULT_IMAGE="ghcr.io/josuerangel2005/softwareii/api"
+DEFAULT_IMAGE="ghcr.io/josuerangel2005/agendapro/api"
 
 usage() {
 	printf 'Usage: %s <tag> | --rollback\n' "$0" >&2

@@ -109,7 +109,7 @@ leen con `--env-file` y `env_file`; nunca se copian al repositorio.
 ### Visibilidad del paquete en GHCR
 
 **Una sola vez, después de la primera publicación:** el propietario debe
-hacer público el paquete `softwareii/api` en GHCR (**Package settings → Change
+hacer público el paquete `agendapro/api` en GHCR (**Package settings → Change
 visibility**). Si lo mantiene privado, debe ejecutar `sudo docker login ghcr.io`
 en la VM con un token `read:packages`; el timer se ejecuta como root.
 
