@@ -160,7 +160,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                 .orElseGet(() -> registerDentist.register(
                         new RegisterDentistCommand(name, specialty, userId,
                                 new ProfileUpdate(firstName, null, surname, null,
-                                        List.of("Degree in Dentistry"), "Demo dentist profile."))));
+                                        List.of("Profesional en Odontología"), "Atiende con cita previa en la clínica."))));
     }
 
     private void ensureSchedules(DentistResult dentist, ClinicSchedule clinicSchedule) {
