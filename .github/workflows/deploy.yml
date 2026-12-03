@@ -199,3 +199,82 @@ jobs:
             "cd /opt/agendapro && ./deploy.sh --rollback"
           echo "::error::Smoke test failed; the previous API image was restored."
           exit 1
+
+  frontend:
+    name: Deploy the frontend to Vercel
+    # Vercel is not Git-linked to this repository, so the frontend is published
+    # from here, from the same commit that passed CI. A manual rollback of the
+    # API (workflow_dispatch with an image tag) does not redeploy the frontend.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.image_tag == '') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Check Vercel configuration
+        id: config
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          missing=()
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::warning::Frontend deployment skipped. Missing secrets: ${missing[*]}. See Desarrollo/docs/pipeline-ci-cd.md."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+
+      # The build runs on Vercel with the project's own settings (framework,
+      # Node version, vercel.json headers and rewrites); only the frontend
+      # folder is uploaded.
+      - name: Deploy to Vercel production
+        id: vercel
+        if: steps.config.outputs.configured == 'true'
+        working-directory: Desarrollo/frontend
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          url="$(npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN" \
+            --meta "githubCommitSha=${RELEASE_SHA}")"
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
+          echo "Deployed ${RELEASE_SHA} to ${url}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the published frontend
+        if: steps.config.outputs.configured == 'true'
+        env:
+          FRONT_BASE_URL: ${{ secrets.FRONT_BASE_URL }}
+        run: |
+          target="${FRONT_BASE_URL:-${{ steps.vercel.outputs.url }}}"
+          for attempt in 1 2 3 4 5 6; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "${target%/}/")"
+            if [ "$code" = "200" ]; then
+              echo "Frontend answers 200 at ${target}"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Frontend did not answer 200 at ${target} (last status ${code})."
+          exit 1
