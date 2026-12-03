@@ -338,6 +338,60 @@ describe('PlatformClinicsPage', () => {
     expect(text(row(fixture, 'villadent'))).toContain('www.villadent.co');
   });
 
+  // S2/S3: the platform DTO has no domain-verification state, so a saved domain is
+  // reported with the address the API answered and the existing helper builds.
+  it('CP-RF14-37: shows the public site address after saving a custom domain', async () => {
+    const fixture = await open();
+    openActions(fixture, 1);
+    byId<HTMLButtonElement>(fixture, 'dominio-accion-1').click();
+    fixture.detectChanges();
+    typeInto(byId<HTMLInputElement>(fixture, 'dominio-1'), '  www.villadent.co  ');
+    fixture.detectChanges();
+    clickButton(row(fixture, 'villadent'), 'Guardar dominio');
+    await settle();
+    fixture.detectChanges();
+
+    expect(text(el(fixture))).toContain(
+      'Guardamos el dominio propio de la clínica. Su sitio público es https://www.villadent.co.',
+    );
+  });
+
+  it('CP-RF14-37: shows the subdomain address after clearing the custom domain', async () => {
+    withHost('https:', 'admin.agendapro.co');
+    const fixture = await open();
+    openActions(fixture, 7);
+    byId<HTMLButtonElement>(fixture, 'dominio-accion-7').click();
+    fixture.detectChanges();
+    typeInto(byId<HTMLInputElement>(fixture, 'dominio-7'), '');
+    fixture.detectChanges();
+    clickButton(row(fixture, 'demo-dos'), 'Guardar dominio');
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.setClinicDomain).toHaveBeenCalledWith(7, '');
+    expect(text(el(fixture))).toContain(
+      'Quitamos el dominio propio de la clínica. Su sitio público es https://demo-dos.agendapro.co.',
+    );
+  });
+
+  it('CP-RF14-37: clears the custom domain without inventing an address the host cannot build', async () => {
+    withHost('http:', 'localhost', '4200');
+    const fixture = await open();
+    openActions(fixture, 7);
+    byId<HTMLButtonElement>(fixture, 'dominio-accion-7').click();
+    fixture.detectChanges();
+    typeInto(byId<HTMLInputElement>(fixture, 'dominio-7'), '');
+    fixture.detectChanges();
+    clickButton(row(fixture, 'demo-dos'), 'Guardar dominio');
+    await settle();
+    fixture.detectChanges();
+
+    const page = text(el(fixture));
+    expect(page).toContain('Quitamos el dominio propio de la clínica.');
+    expect(page).not.toContain('Su sitio público');
+    expect(page).not.toMatch(/null|undefined/);
+  });
+
   it('keeps the stored domain and shows the message when another clinic owns the domain', async () => {
     const fixture = await open();
     api.setClinicDomain.mockRejectedValueOnce(

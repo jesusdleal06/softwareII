@@ -29,6 +29,7 @@ import { PAGE_HOST, clinicSiteUrl } from '../platform-host';
 
 const LOAD_ERROR = 'No pudimos cargar las clínicas. Intenta de nuevo.';
 const DOMAIN_SAVED = 'Guardamos el dominio propio de la clínica.';
+const DOMAIN_CLEARED = 'Quitamos el dominio propio de la clínica.';
 
 /**
  * Platform administration of the clinics (S8): the list, the creation of a clinic with
@@ -470,8 +471,9 @@ export class PlatformClinicsPage implements OnInit {
     const domain = this.domainDraft().trim();
     const changed = await this.change(clinic, () => this.api.setClinicDomain(clinic.id, domain));
     if (changed) {
+      const updated = this.clinics().find((entry) => entry.id === clinic.id) ?? clinic;
       this.closeDomain(clinic);
-      this.notice.set(DOMAIN_SAVED);
+      this.notice.set(this.domainMessage(domain, updated));
     }
   }
 
@@ -610,6 +612,20 @@ export class PlatformClinicsPage implements OnInit {
     return clinic.invitationDelivered
       ? address
       : `${address} La invitación del auxiliar no salió: reenvíala con «Reenviar invitación».`;
+  }
+
+  /**
+   * The notice of a saved custom domain names the public site of the clinic with the
+   * address the API answered and the existing helper builds. `PlatformClinicDto` carries
+   * no domain-verification state, so a saved domain is reported with its address; clearing
+   * it falls back to the slug address only when the host allows building one.
+   */
+  private domainMessage(domain: string, updated: PlatformClinicDto): string {
+    const site = clinicSiteUrl(this.host, updated);
+    if (!domain) {
+      return site ? `${DOMAIN_CLEARED} Su sitio público es ${site}.` : DOMAIN_CLEARED;
+    }
+    return site ? `${DOMAIN_SAVED} Su sitio público es ${site}.` : DOMAIN_SAVED;
   }
 
   /** Applies one change of a clinic and keeps the row in step with the answer. */
