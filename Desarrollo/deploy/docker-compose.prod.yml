@@ -14,7 +14,7 @@ name: agendapro
 # on both networks.
 services:
   api:
-    image: "${API_IMAGE:-ghcr.io/jesusdleal06/softwareii/api}:${API_TAG:?set API_TAG in /opt/agendapro/.env}"
+    image: "${API_IMAGE:-ghcr.io/josuerangel2005/agendapro/api}:${API_TAG:?set API_TAG in /opt/agendapro/.env}"
     env_file:
       - "${API_ENV_FILE:-/opt/agendapro/api.env}"
     environment:

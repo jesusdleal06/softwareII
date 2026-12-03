@@ -1,7 +1,7 @@
 # Informe de trabajo — SaaS multi-clínica (frontend, integraciones y correcciones)
 
 **Fecha:** 29 de noviembre de 2026
-**Repositorio:** `softwareII`
+**Repositorio:** `AgendaPro`
 **Rama principal:** `main` en `3956cc5`
 **Estado:** árbol limpio, todo integrado y subido
 

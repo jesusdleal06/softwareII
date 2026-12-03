@@ -2,7 +2,7 @@
 
 > **Nombre del Producto:** **Villadent AgendaPro**
 
-[![CI](https://github.com/jesusdleal06/softwareII/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jesusdleal06/softwareII/actions/workflows/ci.yml)
+[![CI](https://github.com/josuerangel2005/AgendaPro/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/josuerangel2005/AgendaPro/actions/workflows/ci.yml)
 
 Sistema web para la digitalización del agendamiento, gestión de agendas por profesional y recordatorios automáticos vía WhatsApp para el Centro Odontológico Villadent. Proyecto académico de Ingeniería de Software II - Universidad de Pamplona.
 
