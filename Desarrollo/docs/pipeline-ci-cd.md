@@ -73,7 +73,7 @@ que el repositorio tenga CI verde antes de configurar la VM.
 | `DEPLOY_HOST` | secreto | IP o DNS público de la VM Oracle. |
 | `DEPLOY_USER` | secreto | Usuario SSH de despliegue (por ejemplo `ubuntu`). |
 | `DEPLOY_SSH_KEY` | secreto | Clave privada SSH (PEM) de ese usuario. |
-| `DEPLOY_KNOWN_HOSTS` | secreto | Línea(s) de `known_hosts` de la VM; el pipeline usa `StrictHostKeyChecking=yes`. |
+| `DEPLOY_KNOWN_HOSTS` | secreto | Línea(s) de `known_hosts` de la VM; el pipeline usa `StrictHostKeyChecking=yes`. Genera la entrada con `ssh-keyscan -t ed25519 <ip>`, usando exactamente el host de `DEPLOY_HOST`; verifica la huella por un canal de confianza antes de guardarla. |
 | `API_BASE_URL` | secreto | URL pública del API, por ejemplo `https://api.example.com`. |
 | `FRONT_BASE_URL` | secreto | URL pública del frontend en Vercel. |
 
@@ -242,7 +242,7 @@ en `state/previous_tag`, y solo cambia `API_TAG` en `.env`.
 
 - Enlaces a las ejecuciones de CI y Deploy en la pestaña **Actions**.
 - Artefactos `backend-reports` (pruebas + JaCoCo) y `playwright-report`.
-- `smoke-report.json`, publicado como artefacto cuando el smoke test falla.
+- `smoke-report.txt`, publicado como artefacto si el smoke test generó un informe.
 - Historial de etiquetas en GHCR (`sha-…` por commit desplegado).
 - Imagen construida para `linux/arm64` y contenedores `api`, `db` y `caddy`
   sanos en la VM.

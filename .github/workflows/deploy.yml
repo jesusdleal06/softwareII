@@ -38,21 +38,28 @@ jobs:
       contents: read
       packages: write
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'main')
     env:
-      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-      API_BASE_URL: ${{ secrets.API_BASE_URL }}
-      FRONT_BASE_URL: ${{ secrets.FRONT_BASE_URL }}
       RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       REQUESTED_TAG: ${{ github.event.inputs.image_tag }}
     steps:
+      - name: Check that CI tested the current main tip
+        id: freshness
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [ "$tip" != "$RELEASE_SHA" ]; then
+            echo "::notice::Deployment skipped: CI tested $RELEASE_SHA, but origin/main is now $tip."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
+        if: steps.freshness.outputs.stale != 'true'
         uses: actions/checkout@v4
         with:
           ref: ${{ env.RELEASE_SHA }}
@@ -63,6 +70,14 @@ jobs:
       # message; CI itself is never failed by a missing deployment secret.
       - name: Check deployment configuration
         id: config
+        if: steps.freshness.outputs.stale != 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          FRONT_BASE_URL: ${{ secrets.FRONT_BASE_URL }}
         run: |
           missing=()
           for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY \
@@ -79,7 +94,7 @@ jobs:
           fi
 
       - name: Report skipped deployment
-        if: steps.config.outputs.configured != 'true'
+        if: steps.config.outputs.configured == 'false'
         run: echo "Deployment skipped because one or more required secrets are not configured."
 
       - name: Resolve image and tag
@@ -133,6 +148,9 @@ jobs:
 
       - name: Prepare SSH access
         if: steps.config.outputs.configured == 'true'
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           install -m 700 -d "$HOME/.ssh"
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
@@ -142,6 +160,9 @@ jobs:
 
       - name: Upload deployment files
         if: steps.config.outputs.configured == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: |
           ssh -i "$HOME/.ssh/deploy_key" \
             -o StrictHostKeyChecking=yes \
@@ -164,6 +185,9 @@ jobs:
 
       - name: Deploy to VM
         if: steps.config.outputs.configured == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: |
           ssh -i "$HOME/.ssh/deploy_key" \
             -o StrictHostKeyChecking=yes \
@@ -178,19 +202,25 @@ jobs:
         id: smoke
         if: steps.config.outputs.configured == 'true'
         continue-on-error: true
-        run: Desarrollo/deploy/smoke-test.sh "$API_BASE_URL" "$FRONT_BASE_URL" "smoke-report.json"
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          FRONT_BASE_URL: ${{ secrets.FRONT_BASE_URL }}
+        run: Desarrollo/deploy/smoke-test.sh "$API_BASE_URL" "$FRONT_BASE_URL" "smoke-report.txt"
 
       - name: Upload smoke report
-        if: steps.config.outputs.configured == 'true' && steps.smoke.outcome == 'failure'
+        if: always() && steps.config.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: smoke-report
-          path: smoke-report.json
+          path: smoke-report.txt
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Roll back on smoke failure
         if: steps.config.outputs.configured == 'true' && steps.smoke.outcome == 'failure'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: |
           ssh -i "$HOME/.ssh/deploy_key" \
             -o StrictHostKeyChecking=yes \
