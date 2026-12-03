@@ -123,9 +123,12 @@ aislada. Consulta los [comandos de restauración](pipeline-ci-cd.md#backups-y-re
 
 1. Cambiar el destino del rewrite `/api/:path*` de
    `https://rpi-edge-node.taile6a422.ts.net/api/:path*` a
-   `https://api.agendapro.co/api/:path*` en `Desarrollo/frontend/vercel.json` y
-   desplegar. **Este cambio no se aplica en este documento.**
-2. Definir `APP_PLATFORM_RESERVED_HOSTS=api.agendapro.co` para que la API trate
+   `https://18-222-59-94.sslip.io/api/:path*` en `Desarrollo/frontend/vercel.json`
+   y desplegar. `18-222-59-94.sslip.io` es un nombre gratuito que resuelve a la
+   Elastic IP de la instancia y le permite a Caddy obtener el certificado; cuando
+   exista `api.agendapro.co`, se cambia por ese host en `vercel.json` y en
+   `API_DOMAIN`.
+2. Definir `APP_PLATFORM_RESERVED_HOSTS` con el host de la API (hoy `18-222-59-94.sslip.io`) para que la API trate
    ese host como plataforma y no resuelva una clínica. Si se sigue usando el
    host de Tailscale, conservar también ese valor; la variable vacía mantiene el
    valor por defecto (`rpi-edge-node.taile6a422.ts.net`).
