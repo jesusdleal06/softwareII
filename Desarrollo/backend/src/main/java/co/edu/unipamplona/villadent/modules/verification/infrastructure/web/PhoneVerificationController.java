@@ -1,7 +1,10 @@
 package co.edu.unipamplona.villadent.modules.verification.infrastructure.web;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.Clinic;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicWhatsAppCredentials;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.FindClinicBySlugUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
+import co.edu.unipamplona.villadent.modules.verification.application.VerificationMessageBuilder;
 import co.edu.unipamplona.villadent.modules.verification.domain.error.VerificationUnavailableException;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ExchangeVerificationTokenUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.RequestVerificationCodeUseCase;
@@ -28,18 +31,21 @@ public class PhoneVerificationController {
     private final VerificationWebMapper mapper;
     private final ClientIpResolver clientIpResolver;
     private final GetClinicWhatsAppCredentialsUseCase clinicCredentials;
+    private final FindClinicBySlugUseCase clinics;
 
     public PhoneVerificationController(
             RequestVerificationCodeUseCase requestCodeUseCase,
             ExchangeVerificationTokenUseCase exchangeTokenUseCase,
             VerificationWebMapper mapper,
             ClientIpResolver clientIpResolver,
-            GetClinicWhatsAppCredentialsUseCase clinicCredentials) {
+            GetClinicWhatsAppCredentialsUseCase clinicCredentials,
+            FindClinicBySlugUseCase clinics) {
         this.requestCodeUseCase = requestCodeUseCase;
         this.exchangeTokenUseCase = exchangeTokenUseCase;
         this.mapper = mapper;
         this.clientIpResolver = clientIpResolver;
         this.clinicCredentials = clinicCredentials;
+        this.clinics = clinics;
     }
 
     @PostMapping
@@ -47,10 +53,14 @@ public class PhoneVerificationController {
     public StartVerificationResponse requestCode(
             @RequestBody RequestCodeRequest request,
             HttpServletRequest httpRequest) {
-        String businessNumber = businessNumberForCurrentClinic();
+        Long clinicId = TenantContext.requireClinicId();
+        Clinic clinic = clinics.findById(clinicId).orElseThrow(VerificationUnavailableException::new);
+        String businessNumber = businessNumberForClinic(clinicId);
         VerificationChallenge challenge = requestCodeUseCase.request(
                 mapper.toCommand(request, clientIpResolver.resolve(httpRequest)));
-        return mapper.toResponse(challenge, whatsappUrl(businessNumber, challenge.code()));
+        String text = VerificationMessageBuilder.whatsAppText(
+                clinic.shortName(), clinic.name(), challenge.code());
+        return mapper.toResponse(challenge, whatsappUrl(businessNumber, text));
     }
 
     @PostMapping("/{verificationId}/token")
@@ -58,9 +68,9 @@ public class PhoneVerificationController {
         return mapper.toResponse(exchangeTokenUseCase.exchange(verificationId));
     }
 
-    private String businessNumberForCurrentClinic() {
+    private String businessNumberForClinic(Long clinicId) {
         ClinicWhatsAppCredentials clinic = clinicCredentials
-                .forClinic(TenantContext.requireClinicId())
+                .forClinic(clinicId)
                 .orElseThrow(VerificationUnavailableException::new);
         String businessNumber = clinic.businessNumber();
         if (businessNumber == null || businessNumber.isBlank()) {
@@ -69,8 +79,7 @@ public class PhoneVerificationController {
         return businessNumber;
     }
 
-    private String whatsappUrl(String businessNumber, String code) {
-        String text = "Mi código de verificación Villadent es " + code;
+    private String whatsappUrl(String businessNumber, String text) {
         return "https://wa.me/" + businessNumber + "?text="
                 + URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
     }
