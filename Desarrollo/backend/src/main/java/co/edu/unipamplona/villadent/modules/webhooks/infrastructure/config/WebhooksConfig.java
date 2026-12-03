@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.webhooks.infrastructure.config;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.RecordWhatsAppAccountEventUseCase;
 import co.edu.unipamplona.villadent.modules.webhooks.application.WhatsAppWebhookService;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.ClinicPhoneNumberIndex;
+import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.DeliveryStatusHandler;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.InboundMessageHandler;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.WebhookSignatureVerifier;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.WhatsAppInboundMessageReader;
@@ -28,8 +29,9 @@ public class WebhooksConfig {
             ClinicPhoneNumberIndex clinics,
             WhatsAppInboundMessageReader messages,
             RecordWhatsAppAccountEventUseCase accountEvents,
-            InboundMessageHandler handler) {
+            InboundMessageHandler handler,
+            DeliveryStatusHandler deliveryStatuses) {
         return new WhatsAppWebhookService(
-                signatureVerifier, reader, clinics, messages, accountEvents, handler);
+                signatureVerifier, reader, clinics, messages, accountEvents, handler, deliveryStatuses);
     }
 }

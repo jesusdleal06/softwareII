@@ -10,6 +10,9 @@ public interface ReminderRepository {
 
     Optional<Reminder> findById(Long id);
 
+    /** Looks up and locks a send in the current clinic until the receipt transaction commits. */
+    Optional<Reminder> findByWhatsAppMessageIdForUpdate(String messageId);
+
     List<Reminder> findProgrammedByAppointmentId(Long appointmentId);
 
     Optional<Reminder> findLatestByAppointmentId(Long appointmentId);

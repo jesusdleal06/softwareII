@@ -27,8 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
  *       {@code hub.verify_token} matches {@code app.whatsapp.webhook-verify-token}.</li>
  *   <li>{@code POST} carries the events. The signature is checked over the raw
  *       body with the platform app secret, the clinic is resolved by
- *       {@code metadata.phone_number_id} and the answer is 200 without any write,
- *       including when no clinic owns that number (CP-RF14-11).</li>
+ *       {@code metadata.phone_number_id} and unknown clinics are acknowledged
+ *       without making any changes (CP-RF14-11).</li>
  * </ul>
  *
  * <p>The route lives under {@code /api/v1/public/**}, which is anonymous, because
@@ -97,7 +97,7 @@ public class WhatsAppWebhookController {
         WebhookHandling handling = webhook.receive(signature, rawBody);
         return switch (handling.result()) {
             case ACCEPTED -> {
-                log.info("Webhook de WhatsApp de la clínica {} recibido; no se procesa ningún evento todavía.",
+                log.info("Se aceptó un evento del webhook de WhatsApp (clínica: {}).",
                         handling.clinicId());
                 yield ResponseEntity.ok().build();
             }

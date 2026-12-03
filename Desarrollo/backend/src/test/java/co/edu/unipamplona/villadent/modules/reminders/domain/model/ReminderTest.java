@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.reminders.domain.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,47 @@ class ReminderTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 10, 20, 10, 0);
     private static final Long APPOINTMENT_ID = 42L;
+
+    @Test
+    @DisplayName("CP-RF05-10: asynchronous failure preserves the send attempt and cannot be revived")
+    void deliveryFailureDoesNotRetry() {
+        Reminder sent = Reminder.scheduled(APPOINTMENT_ID, ReminderKind.CONFIRMACION, NOW)
+                .sent(NOW, "wamid.unit");
+        Reminder failed = sent.deliveryFailed("131026: Message undeliverable");
+
+        assertThat(failed.status()).isEqualTo(ReminderStatus.FALLIDO);
+        assertThat(failed.attempts()).isEqualTo(1);
+        assertThat(failed.scheduledFor()).isEqualTo(NOW);
+        assertThat(failed.sentAt()).isEqualTo(NOW);
+        assertThat(failed.lastError()).isEqualTo("131026: Message undeliverable");
+        assertThat(failed.whatsAppMessageId()).isEqualTo("wamid.unit");
+        assertThat(failed.delivered(Instant.EPOCH)).isSameAs(failed);
+        assertThat(failed.deliveryFailed("duplicate")).isSameAs(failed);
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: the first delivery timestamp wins without changing send state")
+    void onlyFirstDeliveryCounts() {
+        Reminder sent = Reminder.scheduled(APPOINTMENT_ID, ReminderKind.CONFIRMACION, NOW)
+                .sent(NOW, "wamid.unit");
+        Reminder delivered = sent.delivered(Instant.EPOCH);
+
+        assertThat(delivered.deliveredAt()).isEqualTo(Instant.EPOCH);
+        assertThat(delivered.status()).isEqualTo(ReminderStatus.ENVIADO);
+        assertThat(delivered.delivered(Instant.EPOCH.plusSeconds(1))).isSameAs(delivered);
+        assertThat(sent.delivered(null)).isSameAs(sent);
+    }
+
+    @Test
+    @DisplayName("CP-RF05-10: an asynchronous failure cannot change a pending or cancelled reminder")
+    void onlySentRemindersCanFailDelivery() {
+        Reminder pending = Reminder.scheduled(APPOINTMENT_ID, ReminderKind.CONFIRMACION, NOW);
+        Reminder cancelled = pending.cancelled();
+
+        assertThat(pending.deliveryFailed("failed")).isSameAs(pending);
+        assertThat(cancelled.deliveryFailed("failed")).isSameAs(cancelled);
+        assertThat(cancelled.delivered(Instant.EPOCH)).isSameAs(cancelled);
+    }
 
     @Test
     @DisplayName("A scheduled reminder starts pending, without id, sent time or error")

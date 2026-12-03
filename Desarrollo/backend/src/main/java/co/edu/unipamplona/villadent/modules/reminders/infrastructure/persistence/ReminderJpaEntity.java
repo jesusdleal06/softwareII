@@ -2,7 +2,6 @@ package co.edu.unipamplona.villadent.modules.reminders.infrastructure.persistenc
 
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
-import org.hibernate.annotations.TenantId;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -13,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.TenantId;
 import org.hibernate.annotations.UpdateTimestamp;
 
 @Entity
@@ -49,6 +49,28 @@ public class ReminderJpaEntity {
 
     @Column(name = "ultimo_error")
     private String lastError;
+
+    @Column(name = "id_mensaje_whatsapp", length = 128)
+    private String whatsAppMessageId;
+
+    @Column(name = "fecha_entrega")
+    private Instant deliveredAt;
+
+    public String getWhatsAppMessageId() {
+        return whatsAppMessageId;
+    }
+
+    public void setWhatsAppMessageId(String whatsAppMessageId) {
+        this.whatsAppMessageId = whatsAppMessageId;
+    }
+
+    public Instant getDeliveredAt() {
+        return deliveredAt;
+    }
+
+    public void setDeliveredAt(Instant deliveredAt) {
+        this.deliveredAt = deliveredAt;
+    }
 
     @CreationTimestamp
     @Column(name = "creado_en", nullable = false, updatable = false)

@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.webhooks.infrastructure.web;
 
 import co.edu.unipamplona.villadent.modules.webhooks.domain.model.InboundWhatsAppMessage;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.model.WhatsAppAccountEvent;
+import co.edu.unipamplona.villadent.modules.webhooks.domain.model.WhatsAppDeliveryStatus;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.WhatsAppInboundMessageReader;
 import co.edu.unipamplona.villadent.modules.webhooks.domain.ports.drivens.WhatsAppWebhookReader;
 import java.util.List;
@@ -31,6 +32,11 @@ public class JacksonWhatsAppWebhookReader implements WhatsAppWebhookReader, What
     @Override
     public Optional<WhatsAppAccountEvent> accountEvent(byte[] rawBody) {
         return payload(rawBody).flatMap(WhatsAppWebhookPayload::accountEvent);
+    }
+
+    @Override
+    public List<WhatsAppDeliveryStatus> deliveryStatuses(byte[] rawBody) {
+        return payload(rawBody).map(WhatsAppWebhookPayload::deliveryStatuses).orElseGet(List::of);
     }
 
     @Override

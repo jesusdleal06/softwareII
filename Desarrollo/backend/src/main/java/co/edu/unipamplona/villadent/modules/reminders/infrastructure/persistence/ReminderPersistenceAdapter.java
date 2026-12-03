@@ -34,6 +34,12 @@ public class ReminderPersistenceAdapter implements ReminderRepository {
     }
 
     @Override
+    public Optional<Reminder> findByWhatsAppMessageIdForUpdate(String messageId) {
+        ZoneId zone = settings.zone();
+        return reminders.findByWhatsAppMessageId(messageId).map(entity -> mapper.toDomain(entity, zone));
+    }
+
+    @Override
     public List<Reminder> findProgrammedByAppointmentId(Long appointmentId) {
         ZoneId zone = settings.zone();
         return reminders.findByAppointmentIdAndStatusOrderByIdAsc(

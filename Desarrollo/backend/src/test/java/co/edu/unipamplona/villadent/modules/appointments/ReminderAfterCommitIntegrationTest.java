@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
 import co.edu.unipamplona.villadent.modules.appointments.domain.model.AppointmentOrigin;
-import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase;
 import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase.BookAppointmentCommand;
+import co.edu.unipamplona.villadent.modules.appointments.domain.ports.drivers.BookAppointmentUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
-import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.dentists.domain.model.Dentist;
 import co.edu.unipamplona.villadent.modules.dentists.domain.model.Schedule;
 import co.edu.unipamplona.villadent.modules.dentists.domain.ports.drivens.DentistRepository;
@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -190,15 +191,17 @@ class ReminderAfterCommitIntegrationTest {
         private final DataSource dataSource;
         private final List<ReminderMessage> messages = new CopyOnWriteArrayList<>();
         private final List<Boolean> committed = new CopyOnWriteArrayList<>();
+        private final AtomicLong sequence = new AtomicLong();
 
         CommitCheckingSender(DataSource dataSource) {
             this.dataSource = dataSource;
         }
 
         @Override
-        public void send(ReminderMessage message) {
+        public String send(ReminderMessage message) {
             committed.add(isCommitted(message));
             messages.add(message);
+            return "wamid.commit." + sequence.incrementAndGet();
         }
 
         List<ReminderMessage> messages() {

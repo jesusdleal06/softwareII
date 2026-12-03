@@ -1,8 +1,11 @@
 package co.edu.unipamplona.villadent.modules.webhooks.infrastructure.web;
 
 import co.edu.unipamplona.villadent.modules.webhooks.domain.model.WhatsAppAccountEvent;
+import co.edu.unipamplona.villadent.modules.webhooks.domain.model.WhatsAppDeliveryStatus;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -82,6 +85,28 @@ public record WhatsAppWebhookPayload(List<Entry> entry) {
         return List.copyOf(found);
     }
 
+    public List<WhatsAppDeliveryStatus> deliveryStatuses() {
+        List<WhatsAppDeliveryStatus> receipts = new ArrayList<>();
+        for (Entry one : entry) {
+            if (one == null || one.changes() == null) {
+                continue;
+            }
+            for (Change change : one.changes()) {
+                String phoneNumberId = phoneNumberIdOf(change);
+                if (phoneNumberId == null || phoneNumberId.isBlank() || change.value().statuses() == null) {
+                    continue;
+                }
+                for (Status receipt : change.value().statuses()) {
+                    if (receipt != null && receipt.id() != null && !receipt.id().isBlank()
+                            && receipt.status() != null && !receipt.status().isBlank()) {
+                        receipts.add(receipt.forPhoneNumber(phoneNumberId.trim()));
+                    }
+                }
+            }
+        }
+        return List.copyOf(receipts);
+    }
+
     private static String phoneNumberIdOf(Change change) {
         if (change == null || change.value() == null || change.value().metadata() == null) {
             return null;
@@ -98,7 +123,7 @@ public record WhatsAppWebhookPayload(List<Entry> entry) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Value(Metadata metadata, List<Message> messages, String event) {
+    public record Value(Metadata metadata, List<Message> messages, String event, List<Status> statuses) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -113,6 +138,28 @@ public record WhatsAppWebhookPayload(List<Entry> entry) {
                     && from != null && !from.isBlank()
                     && text != null && text.body() != null;
         }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Status(String id, String status, String timestamp, List<StatusError> errors) {
+
+        WhatsAppDeliveryStatus forPhoneNumber(String phoneNumberId) {
+            StatusError error = errors == null || errors.isEmpty() ? null : errors.getFirst();
+            return new WhatsAppDeliveryStatus(phoneNumberId, id, status, eventTime(),
+                    error == null ? null : error.code(), error == null ? null : error.title());
+        }
+
+        private Instant eventTime() {
+            try {
+                return timestamp == null ? null : Instant.ofEpochSecond(Long.parseLong(timestamp));
+            } catch (NumberFormatException | DateTimeException malformed) {
+                return null;
+            }
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record StatusError(Integer code, String title) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

@@ -45,7 +45,7 @@ import org.springframework.test.web.servlet.MockMvc;
         "app.whatsapp.webhook-verify-token=" + WhatsAppWebhookIntegrationTest.VERIFY_TOKEN
 })
 @AutoConfigureMockMvc
-class WhatsAppWebhookIntegrationTest {
+public class WhatsAppWebhookIntegrationTest {
 
     static final String APP_SECRET = "plataforma-app-secret";
     static final String VERIFY_TOKEN = "token-de-verificacion";
@@ -213,7 +213,7 @@ class WhatsAppWebhookIntegrationTest {
     }
 
     /** The {@code X-Hub-Signature-256} header of Meta: {@code sha256=<hex>}. */
-    static String signatureOf(String secret, String body) {
+    public static String signatureOf(String secret, String body) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(UTF_8), "HmacSHA256"));
