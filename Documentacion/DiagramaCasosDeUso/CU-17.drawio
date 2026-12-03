@@ -37,23 +37,23 @@
         <mxCell id="c17-a-add" edge="1" parent="1" source="c17-aux" style="endArrow=none;html=1;" target="c17-uc-add-dentist">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c17-i-add-dentist" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c17-uc-add-dentist" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c17-i-add-dentist" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c17-uc-add-dentist" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c17-i-add-assistant" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c17-uc-add-assistant" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c17-i-add-assistant" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c17-uc-add-assistant" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c17-i-edit" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c17-uc-edit" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c17-i-edit" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c17-uc-edit" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c17-i-toggle" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c17-uc-toggle" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c17-i-toggle" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c17-uc-toggle" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c17-i-verify" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c17-uc-verify" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c17-i-verify" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c17-uc-verify" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c17-i-mfa" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c17-uc-mfa" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c17-i-mfa" edge="1" parent="1" source="c17-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c17-uc-mfa" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

@@ -31,17 +31,17 @@
         <mxCell id="c16-a-register" edge="1" parent="1" source="c16-aux" style="endArrow=none;html=1;" target="c16-uc-register">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c16-i-register" edge="1" parent="1" source="c16-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c16-uc-register" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c16-i-register" edge="1" parent="1" source="c16-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c16-uc-register" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c16-i-duration" edge="1" parent="1" source="c16-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c16-uc-duration" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c16-i-duration" edge="1" parent="1" source="c16-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c16-uc-duration" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c16-i-dentists" edge="1" parent="1" source="c16-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c16-uc-dentists" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c16-i-dentists" edge="1" parent="1" source="c16-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c16-uc-dentists" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c16-i-toggle" edge="1" parent="1" source="c16-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c16-uc-toggle" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c16-i-toggle" edge="1" parent="1" source="c16-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c16-uc-toggle" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

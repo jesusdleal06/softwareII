@@ -34,14 +34,14 @@
         <mxCell id="c15-a-odont" edge="1" parent="1" source="c15-odont" style="endArrow=none;html=1;" target="c15-uc-photo">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c15-i-edit" edge="1" parent="1" source="c15-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c15-uc-edit" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c15-i-edit" edge="1" parent="1" source="c15-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c15-uc-edit" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c15-i-photo" edge="1" parent="1" source="c15-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c15-uc-photo" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c15-i-photo" edge="1" parent="1" source="c15-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c15-uc-photo" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c15-i-public" edge="1" parent="1" source="c15-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c15-uc-public" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c15-i-public" edge="1" parent="1" source="c15-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c15-uc-public" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

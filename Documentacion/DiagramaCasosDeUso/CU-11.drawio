@@ -29,7 +29,7 @@
           <mxGeometry height="80" width="170" x="530" y="360" as="geometry" />
         </mxCell>
         <mxCell id="c11-uc-staff" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="Dar de alta el primer auxiliar" vertex="1">
-          <mxGeometry height="80" width="170" x="410" y="490" as="geometry" />
+          <mxGeometry height="80" width="170" x="530" y="490" as="geometry" />
         </mxCell>
         <mxCell id="c11-uc-branding" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;" value="Configurar la marca de la clínica" vertex="1">
           <mxGeometry height="80" width="170" x="300" y="490" as="geometry" />
@@ -40,23 +40,23 @@
         <mxCell id="c11-a-clinics" edge="1" parent="1" source="c11-admin" style="endArrow=none;html=1;" target="c11-uc-clinics">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c11-i-clinics" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c11-uc-clinics" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c11-i-clinics" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c11-uc-clinics" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c11-i-domains" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c11-uc-domains" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c11-i-domains" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c11-uc-domains" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c11-i-whatsapp" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c11-uc-whatsapp" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c11-i-whatsapp" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c11-uc-whatsapp" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c11-i-email" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c11-uc-email" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c11-i-email" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c11-uc-email" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c11-i-staff" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c11-uc-staff" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c11-i-staff" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c11-uc-staff" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="c11-i-branding" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;" target="c11-uc-branding" value="&lt;&lt;include&gt;&gt;">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="c11-i-branding" edge="1" parent="1" source="c11-main" style="endArrow=blockThin;dashed=1;html=1;endFill=1;fontSize=10;labelBackgroundColor=#ffffff;" target="c11-uc-branding" value="«include»">
+          <mxGeometry x="-0.72" relative="1" as="geometry" />
         </mxCell>
         <mxCell id="c11-a-meta" edge="1" parent="1" source="c11-meta" style="endArrow=none;html=1;" target="c11-uc-whatsapp">
           <mxGeometry relative="1" as="geometry" />
