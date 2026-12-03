@@ -77,7 +77,24 @@ que el repositorio tenga CI verde antes de configurar la VM.
 | `API_BASE_URL` | secreto | URL pública del API, por ejemplo `https://api.example.com`. |
 | `FRONT_BASE_URL` | secreto | URL pública del frontend en Vercel. |
 
+| `VERCEL_TOKEN` | secreto | Token de Vercel (Account Settings → Tokens) con acceso al proyecto del frontend. |
+| `VERCEL_ORG_ID` | secreto | ID del equipo de Vercel dueño del proyecto (`orgId` en `.vercel/project.json` tras `vercel link`). |
+| `VERCEL_PROJECT_ID` | secreto | ID del proyecto de Vercel del frontend (`projectId` en el mismo archivo). |
+
 `GITHUB_TOKEN` lo provee GitHub; no se configura a mano.
+
+### Frontend en Vercel
+
+El proyecto de Vercel **no** está conectado por Git a este repositorio, así que
+el job `frontend` del workflow `Deploy API` lo publica después de que la CI pasa
+en `main`: sube `Desarrollo/frontend` con `vercel deploy --prod` y Vercel lo
+construye con la configuración del propio proyecto (framework, versión de Node,
+cabeceras y reescrituras de `vercel.json`). Luego comprueba que
+`FRONT_BASE_URL` (o la URL del despliegue, si ese secreto falta) responde 200.
+Si faltan los tres secretos de Vercel, el job se omite con un aviso y la CI
+sigue verde. Un rollback manual del API (con `image_tag`) no vuelve a publicar
+el frontend; para volver a una versión anterior del frontend se usa
+«Promote to Production» sobre un despliegue previo en el panel de Vercel.
 
 Los secretos propios de la aplicación (base de datos, `JWT_SECRET`,
 `APP_CREDENTIALS_KEY`, WhatsApp, correo, Cloudinary…) **no** viven en GitHub.
