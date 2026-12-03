@@ -106,7 +106,7 @@ const EMPTY_HINT =
               (click)="patch({ dentistId: d.id })"
               [class]="
                 cn(
-                  'flex min-h-14 items-center gap-3 rounded-md border bg-card p-4 text-left ' + cardFocus,
+                  'relative flex min-h-14 items-center gap-3 rounded-md border bg-card p-4 text-left ' + cardFocus,
                   active ? optionActive : optionIdle
                 )
               "
@@ -138,9 +138,21 @@ const EMPTY_HINT =
                   <span class="text-xs text-pretty text-muted-foreground">{{ d.description }}</span>
                 }
               </span>
-              @if (active) {
-                <svg lucideCheck class="size-6 shrink-0 text-primary" aria-hidden="true"></svg>
-              }
+              <!--
+                The check is painted over the card's right edge, outside the row layout: it
+                takes no width from the name, so choosing a dentist never re-wraps the text or
+                makes the card taller. Every card keeps it and only reveals it when chosen.
+              -->
+              <svg
+                lucideCheck
+                [class]="
+                  cn(
+                    'absolute top-1/2 right-3 size-5 -translate-y-1/2',
+                    active ? 'text-primary' : 'invisible'
+                  )
+                "
+                aria-hidden="true"
+              ></svg>
             </button>
           }
         </div>
@@ -311,7 +323,7 @@ const EMPTY_HINT =
           @if (procedure(); as p) {
             <p class="text-xs text-muted-foreground">
               Solo se muestran horarios donde caben los {{ p.durationMinutes }} minutos del procedimiento dentro de la
-              jornada.
+              jornada. Las horas van en saltos de {{ p.durationMinutes }} minutos, según la duración del procedimiento.
             </p>
           }
         </div>
