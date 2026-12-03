@@ -32,8 +32,10 @@ interface LandingSection {
       >Saltar al contenido</a
     >
 
-    <header class="sticky top-0 z-10 h-[72px] border-b border-border bg-background">
-      <div class="mx-auto flex h-full w-full max-w-[1200px] items-center justify-between gap-6 px-5 sm:px-6">
+    <header class="sticky top-0 z-10 border-b border-border bg-background">
+      <div
+        class="mx-auto flex min-h-[72px] w-full max-w-[1200px] flex-wrap items-center justify-between gap-x-3 px-5 sm:px-6 lg:flex-nowrap"
+      >
         <a
           href="#inicio"
           class="inline-flex items-center gap-2.5 text-lg font-semibold whitespace-nowrap"
@@ -54,7 +56,10 @@ interface LandingSection {
           />
           <span>AgendaPro</span>
         </a>
-        <nav class="hidden items-center gap-6 sm:flex" aria-label="Navegación principal">
+        <nav
+          class="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 pb-3 lg:order-none lg:w-auto lg:gap-x-6 lg:pb-0 [&_a]:inline-flex [&_a]:min-h-6 [&_a]:items-center"
+          aria-label="Navegación principal"
+        >
           <a href="#que-es" class="text-sm text-muted-foreground hover:text-foreground">Qué es</a>
           <a href="#para-quien" class="text-sm text-muted-foreground hover:text-foreground"
             >Para quién</a
@@ -63,10 +68,15 @@ interface LandingSection {
             >Funciones</a
           >
           <a href="#impacto" class="text-sm text-muted-foreground hover:text-foreground">Impacto</a>
+          <a href="#planes" class="text-sm text-muted-foreground hover:text-foreground">Planes</a>
         </nav>
-        <div class="ml-auto flex items-center gap-1 sm:ml-0">
+        <div class="flex items-center gap-1">
           <app-theme-toggle />
-          <a [href]="demoHref" class="inline-flex min-h-11 items-center justify-center rounded-sm border border-foreground bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Pedir una demostración</a>
+          <a
+            [href]="demoHref"
+            class="inline-flex min-h-11 items-center justify-center rounded-sm border border-foreground bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >Pedir una demostración</a
+          >
         </div>
       </div>
     </header>
@@ -126,7 +136,7 @@ interface LandingSection {
         <section
           [id]="section.id"
           [attr.aria-labelledby]="section.id + '-title'"
-          class="mx-auto w-full max-w-[1200px] border-t border-border px-5 py-12 sm:px-6 sm:py-16"
+          class="mx-auto w-full max-w-[1200px] scroll-mt-40 border-t border-border px-5 py-12 sm:px-6 sm:py-16"
         >
           <div class="mb-8 grid grid-cols-1 items-start gap-2 md:grid-cols-[88px_1fr]">
             <span class="text-xs text-muted-foreground tabular-nums md:pt-1.5">{{
@@ -151,6 +161,23 @@ interface LandingSection {
                 </li>
               }
             </ul>
+            <div class="mt-10 grid min-w-0 gap-6 md:pl-22 lg:grid-cols-2">
+              @for (screenshot of screenshots; track screenshot.src; let first = $first) {
+                <figure class="m-0 min-w-0" [class]="first ? 'lg:col-span-2' : ''">
+                  <img
+                    [src]="screenshot.src"
+                    [alt]="screenshot.alt"
+                    [width]="screenshot.width"
+                    [height]="screenshot.height"
+                    loading="lazy"
+                    class="h-auto w-full rounded-lg border border-border"
+                  />
+                  <figcaption class="mt-2 text-sm text-muted-foreground">
+                    {{ screenshot.caption }}
+                  </figcaption>
+                </figure>
+              }
+            </div>
           } @else {
             <div class="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-12 md:pl-22">
               <p class="m-0 max-w-[500px]">{{ section.body }}</p>
@@ -160,6 +187,44 @@ interface LandingSection {
         </section>
 
         @if (last) {
+          <section
+            id="planes"
+            aria-labelledby="plans-title"
+            class="mx-auto w-full max-w-[1200px] scroll-mt-40 border-t border-border px-5 py-12 sm:px-6 sm:py-16"
+          >
+            <h2 id="plans-title" class="mb-3 text-4xl leading-tight font-medium tracking-tight">
+              Planes
+            </h2>
+            <p class="mb-8 max-w-prose text-muted-foreground">
+              Las mismas funciones para todos los equipos. Elige según cuántos odontólogos atienden.
+            </p>
+            <ul role="list" class="m-0 grid list-none gap-4 p-0 lg:grid-cols-3">
+              @for (plan of plans; track plan.name) {
+                <li class="flex min-w-0 flex-col gap-4 rounded-xl border border-border p-5 sm:p-6">
+                  <div>
+                    <h3 class="mb-1 text-2xl font-medium tracking-tight">{{ plan.name }}</h3>
+                    <p class="text-sm text-muted-foreground">{{ plan.size }}</p>
+                  </div>
+                  <p class="flex-1 border-t border-border pt-4 text-sm leading-relaxed">
+                    Sitio de reservas con nombre, logo, colores y dominio propio; panel del equipo y
+                    agenda sin cruces; confirmaciones y recordatorios por WhatsApp desde el número
+                    de la clínica; verificación del teléfono del paciente, reportes PDF y perfiles
+                    públicos del equipo.
+                  </p>
+                  <a
+                    [href]="plan.demoHref"
+                    class="inline-flex min-h-11 items-center justify-center self-start rounded-sm border border-foreground px-4 py-2.5 text-sm font-medium hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                    >Solicitar demostración</a
+                  >
+                </li>
+              }
+            </ul>
+            <p class="mt-5 max-w-prose text-sm text-muted-foreground">
+              Meta cobra los mensajes de WhatsApp directamente a la cuenta de WhatsApp Business de
+              la clínica.
+            </p>
+          </section>
+
           <section
             id="demostracion"
             aria-labelledby="demo-title"
@@ -197,8 +262,40 @@ interface LandingSection {
 })
 export class ProductLandingPage {
   /** No public form yet: the demonstration is a mail to the product's own address. */
-  protected readonly demoHref =
-    'mailto:hola@agendapro.co?subject=Demostraci%C3%B3n%20AgendaPro';
+  protected readonly demoHref = 'mailto:hola@agendapro.co?subject=Demostraci%C3%B3n%20AgendaPro';
+
+  protected readonly plans = [
+    { name: 'Consultorio', size: '1 odontólogo' },
+    { name: 'Clínica', size: '2 a 5 odontólogos' },
+    { name: 'Clínica plus', size: '6 o más odontólogos' },
+  ].map((plan) => ({
+    ...plan,
+    demoHref: this.demoHref + encodeURIComponent(' — ' + plan.name),
+  }));
+
+  protected readonly screenshots = [
+    {
+      src: '/marketing/booking-site.webp',
+      alt: 'Inicio del sitio de reservas con acceso para agendar una cita',
+      caption: 'Un sitio de reservas con la identidad de tu consultorio.',
+      width: 1280,
+      height: 800,
+    },
+    {
+      src: '/marketing/appointment-slots.webp',
+      alt: 'Selección de procedimiento, odontólogo, fecha y hora de la cita',
+      caption: 'Cada paciente elige un horario disponible.',
+      width: 1280,
+      height: 1363,
+    },
+    {
+      src: '/marketing/staff-agenda.webp',
+      alt: 'Agenda del equipo con el calendario de citas del día',
+      caption: 'El equipo consulta las citas desde su panel.',
+      width: 1280,
+      height: 739,
+    },
+  ];
 
   protected readonly stats = [
     { value: '2 min', label: 'toma reservar una cita en el sitio de la clínica' },
