@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | Borrador para revisión del equipo. No implementado. |
+| Estado | Implementado en `main` (PR #77, migración `V29__whatsapp_embedded_signup.sql`, control de cambios 1.75). Queda pendiente la parte administrativa de Meta (verificación del negocio, App Review, D10) y la prueba manual `CP-RF14-33`. |
 | Fecha | 2026-12-02 |
 | Base | `origin/main` @ `2e13090` |
 | Documentos relacionados | `saas-multi-tenant-spec.md` (AD3, AD6, §5.6, §6, §7), `saas-tareas-dev-b-frontend-integraciones.md` (B11, B13), `meta-tech-provider-guia.md` |
 | Historias | B13 "Embedded Signup de Meta (fase 4 por D3)" |
 
-Este documento especifica cómo cada clínica conecta su propia cuenta de WhatsApp Business (WABA) y su número mediante el Embedded Signup de Meta, operando la plataforma como Tech Provider. No cambia código: define el contrato que la implementación posterior debe cumplir.
+Este documento especifica cómo cada clínica conecta su propia cuenta de WhatsApp Business (WABA) y su número mediante el Embedded Signup de Meta, operando la plataforma como Tech Provider. Se escribió antes de implementar y definió el contrato que la implementación cumple. Donde este documento y el código difieran, manda el código (por ejemplo, el estado `sin_conexion` no se almacena: la ausencia de fila en `credenciales_whatsapp` representa «sin conexión»).
 
 Todas las referencias a documentación de Meta fueron consultadas el **2026-12-02** y se citan con su URL. Lo que no pudo verificarse se marca explícitamente como **supuesto** o **decisión abierta**.
 
