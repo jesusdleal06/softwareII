@@ -8,6 +8,7 @@ function assistant(overrides: Partial<Assistant> = {}): Assistant {
   return {
     id: 'a1',
     name: 'Ana María Rueda',
+    position: 'Auxiliar administrativa',
     description: 'Te recibe en recepción y agenda tu cita.',
     initials: 'AM',
     photoUrl: null,
@@ -34,6 +35,15 @@ describe('AssistantDetailDialog', () => {
 
     expect(body).toContain('Ana María Rueda');
     expect(body).toContain('Te recibe en recepción y agenda tu cita.');
+  });
+
+  // S5: the sheet prints her own cargo, not a fixed «Auxiliar administrativa».
+  it('CP-RF11-18: prints her own position instead of a fixed label', () => {
+    const fixture = render(assistant({ position: 'Recepcionista' }));
+    const body = text(fixture.nativeElement as HTMLElement);
+
+    expect(body).toContain('Recepcionista');
+    expect(body).not.toContain('Auxiliar administrativa');
   });
 
   it('CP-RF11-18: falls back to the initials plate when she has no photo', () => {

@@ -43,6 +43,9 @@ public class AssistantJpaEntity {
     @Column(name = "descripcion", length = 500)
     private String description;
 
+    @Column(name = "cargo", nullable = false, length = 80)
+    private String position;
+
     @Column(name = "id_usuario", nullable = false)
     private Long userId;
 
@@ -119,6 +122,14 @@ public class AssistantJpaEntity {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getPosition() {
+        return position;
+    }
+
+    public void setPosition(String position) {
+        this.position = position;
     }
 
     public Long getUserId() {

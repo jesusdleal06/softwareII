@@ -16,7 +16,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /**
  * V26 sobre una base que ya tiene auxiliares: un nombre de una palabra deja el apellido nulo,
  * uno largo reparte lo de en medio en el segundo nombre y una cuenta desactivada nace con el
- * perfil desactivado (S1, S2).
+ * perfil desactivado (S1, S2). V31 deja a toda auxiliar existente con el cargo por defecto (S1).
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "app.bootstrap-admin.enabled=false")
@@ -24,6 +24,36 @@ class AssistantMigrationBackfillIntegrationTest {
 
     @Autowired JdbcTemplate db;
     @Autowired PostgreSQLContainer postgres;
+
+    @Test
+    @DisplayName("V31: every backfilled assistant starts with the default position")
+    void backfillsDefaultPosition() {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .schemas("probe_position")
+                .target(MigrationVersion.fromVersion("23"))
+                .load()
+                .migrate();
+        db.update("""
+                INSERT INTO probe_position.usuarios (nombre, correo, password_hash, id_rol, id_clinica)
+                SELECT legacy.nombre, legacy.correo, 'unused', role.id_rol, 1
+                FROM (VALUES ('Ana María Pérez Ruiz', 'ana@position.test'),
+                             ('Sara Rueda', 'sara@position.test'),
+                             ('Lucía Gómez Rojas', 'lucia@position.test')) AS legacy (nombre, correo)
+                CROSS JOIN probe_position.roles AS role
+                WHERE role.nombre_rol = 'AUXILIAR'
+                """);
+
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .schemas("probe_position")
+                .target(MigrationVersion.fromVersion("31"))
+                .load()
+                .migrate();
+
+        assertThat(db.queryForList("SELECT cargo FROM probe_position.auxiliares", String.class))
+                .containsExactly("Auxiliar administrativa", "Auxiliar administrativa", "Auxiliar administrativa");
+    }
 
     @Test
     @DisplayName("V26: backfills one-token, five-token and deactivated assistant accounts")

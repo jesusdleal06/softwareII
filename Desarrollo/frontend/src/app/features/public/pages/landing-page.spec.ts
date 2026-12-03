@@ -419,11 +419,14 @@ describe('LandingPage', () => {
     const [withPhoto, noPhoto] = ASSISTANTS;
     const photoCard = cards.find((li) => text(li).includes(withPhoto.name)) as HTMLElement;
     expect(text(photoCard)).toContain(withPhoto.description);
+    // S5: her cargo is its own line under the name.
+    expect(text(photoCard)).toContain(withPhoto.position);
     expect(photoCard.querySelector('img')?.getAttribute('src')).toBe(withPhoto.photoUrl);
     expect(photoCard.querySelector('button')).not.toBeNull();
 
     const inkCard = cards.find((li) => text(li).includes(noPhoto.name)) as HTMLElement;
     expect(text(inkCard)).toContain(noPhoto.description);
+    expect(text(inkCard)).toContain(noPhoto.position);
     expect(inkCard.querySelector('img')).toBeNull();
     expect(text(inkCard)).toContain(noPhoto.initials);
     expect(inkCard.querySelector('button')).not.toBeNull();
@@ -449,6 +452,8 @@ describe('LandingPage', () => {
     expect(text(dialog.querySelector(`#${labelId}`)!)).toBe(withPhoto.name);
     expect(dialog.querySelector('img')?.getAttribute('src')).toBe(withPhoto.photoUrl);
     expect(text(dialog)).toContain(withPhoto.description);
+    // S5: the sheet shows her cargo under the name.
+    expect(text(dialog)).toContain(withPhoto.position);
 
     dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
     fixture.detectChanges();
@@ -466,6 +471,7 @@ describe('LandingPage', () => {
     expect(inkDialog.querySelector('img')).toBeNull();
     expect(text(inkDialog)).toContain(noPhoto.initials);
     expect(text(inkDialog)).toContain(noPhoto.description);
+    expect(text(inkDialog)).toContain(noPhoto.position);
   });
 
   it('CP-RF11-17: keeps «Nuestro equipo» visible when only assistants answer', async () => {

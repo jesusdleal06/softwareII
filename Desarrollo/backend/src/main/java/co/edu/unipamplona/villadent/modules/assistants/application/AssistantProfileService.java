@@ -50,7 +50,7 @@ public class AssistantProfileService implements GetOwnAssistantProfileUseCase, U
     public AssistantResult update(Long userId, ProfileUpdate update) {
         Assistant assistant = ownAssistant(userId).updateProfile(
                 update.firstName(), update.secondName(), update.firstSurname(), update.secondSurname(),
-                update.description());
+                update.position(), update.description());
         return RegisterAssistantService.toResult(assistants.save(assistant));
     }
 

@@ -10,6 +10,9 @@ import java.util.Objects;
 public final class Assistant {
 
     public static final String NAME_REQUIRED = "El nombre de la auxiliar es obligatorio.";
+    public static final String POSITION_REQUIRED = "El cargo es obligatorio.";
+    public static final String POSITION_TOO_LONG = "El cargo no puede superar 80 caracteres.";
+    private static final int MAX_POSITION_LENGTH = 80;
     private static final int MAX_DESCRIPTION_LENGTH = 500;
 
     private final Long id;
@@ -32,15 +35,16 @@ public final class Assistant {
         return new Assistant(id, profile, userId, active);
     }
 
-    /** Staff-managed rename. Keeps the photo and the description intact. */
+    /** Staff-managed rename. Keeps the position, the photo and the description intact. */
     public Assistant changeIdentity(String name) {
         AssistantProfile legacy = AssistantProfile.fromLegacyName(requireName(name));
         return withProfile(new AssistantProfile(legacy.firstName(), legacy.secondName(), legacy.firstSurname(),
-                legacy.secondSurname(), profile.photoUrl(), profile.photoPublicId(), profile.description()));
+                legacy.secondSurname(), profile.photoUrl(), profile.photoPublicId(), profile.description(),
+                profile.position()));
     }
 
     public Assistant updateProfile(String firstName, String secondName, String firstSurname, String secondSurname,
-                                   String description) {
+                                   String position, String description) {
         firstName = require(firstName, "El primer nombre es obligatorio.");
         firstSurname = require(firstSurname, "El primer apellido es obligatorio.");
         if (description != null && description.codePointCount(0, description.length()) > MAX_DESCRIPTION_LENGTH) {
@@ -49,13 +53,18 @@ public final class Assistant {
         if (description == null || description.isBlank()) {
             throw new InvalidAssistantDataException("La descripción es obligatoria.");
         }
+        position = require(position, POSITION_REQUIRED);
+        if (position.codePointCount(0, position.length()) > MAX_POSITION_LENGTH) {
+            throw new InvalidAssistantDataException(POSITION_TOO_LONG);
+        }
         return withProfile(new AssistantProfile(firstName, normalizeOptional(secondName), firstSurname,
-                normalizeOptional(secondSurname), profile.photoUrl(), profile.photoPublicId(), description.strip()));
+                normalizeOptional(secondSurname), profile.photoUrl(), profile.photoPublicId(), description.strip(),
+                position));
     }
 
     public Assistant replacePhoto(String url, String publicId) {
         return withProfile(new AssistantProfile(profile.firstName(), profile.secondName(), profile.firstSurname(),
-                profile.secondSurname(), url, publicId, profile.description()));
+                profile.secondSurname(), url, publicId, profile.description(), profile.position()));
     }
 
     private Assistant withProfile(AssistantProfile updated) {

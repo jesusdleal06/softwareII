@@ -6,8 +6,8 @@ import { Modal } from '../../../shared/ui/modal';
  * Read-only profile of one assistant, opened from her card on the landing page.
  *
  * The native modal owns focus trapping, Esc and the close button; this component
- * only renders the photo (or initials), the name and the description, because an
- * assistant has no specialty and no academic titles.
+ * only renders the photo (or initials), the name, her own position and the description,
+ * because an assistant has no specialty and no academic titles.
  */
 @Component({
   selector: 'app-assistant-detail-dialog',
@@ -31,10 +31,10 @@ import { Modal } from '../../../shared/ui/modal';
               {{ assistant().initials }}
             </span>
           }
-          <p class="text-sm text-muted-foreground">Auxiliar administrativa</p>
+          <p class="text-sm text-muted-foreground">{{ assistant().position }}</p>
         </div>
 
-        @if (assistant().description) {
+        @if (assistant().description && assistant().description !== assistant().position) {
           <p class="text-sm leading-relaxed text-muted-foreground text-pretty">
             {{ assistant().description }}
           </p>

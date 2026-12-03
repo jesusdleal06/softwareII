@@ -27,6 +27,7 @@ const assistantProfile = {
   secondName: null,
   firstSurname: 'Rueda',
   secondSurname: null,
+  position: 'Recepcionista',
   description: 'Te recibe en recepción y agenda tu cita.',
 };
 
