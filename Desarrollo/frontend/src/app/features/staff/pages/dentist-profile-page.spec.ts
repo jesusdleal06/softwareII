@@ -161,14 +161,13 @@ describe('DentistProfilePage', () => {
     );
     const el = await render();
     choosePhoto(el, photo('image/jpeg', 1024));
-    (Array.from(el.querySelectorAll('button')).find((b) => text(b) === 'Subir foto') as HTMLButtonElement).click();
     await settle();
     fixture.detectChanges();
     expect(text(el)).toContain('No pudimos subir la imagen. Intenta de nuevo.');
     expect(el.querySelector('img')?.getAttribute('src')).toBe('https://example.test/laura.jpg');
   });
 
-  it('CP-RF11-06: Guardar cambios sube la foto elegida antes de guardar, sin perderla', async () => {
+  it('CP-RF11-06: subir la foto elegida la conserva en el formulario', async () => {
     store.uploadDentistPhoto.mockResolvedValue({
       ...PROFILE,
       photoUrl: 'https://example.test/elegida.jpg',
@@ -180,6 +179,7 @@ describe('DentistProfilePage', () => {
     });
     const el = await render();
     choosePhoto(el, photo('image/jpeg', 1024));
+    await settle();
     submit(el);
     await settle();
     await settle();

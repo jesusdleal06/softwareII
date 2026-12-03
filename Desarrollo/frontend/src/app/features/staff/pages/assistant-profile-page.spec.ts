@@ -184,14 +184,13 @@ describe('AssistantProfilePage', () => {
     );
     const el = await render();
     choosePhoto(el, photo('image/jpeg', 1024));
-    (Array.from(el.querySelectorAll('button')).find((b) => text(b) === 'Subir foto') as HTMLButtonElement).click();
     await settle();
     fixture.detectChanges();
     expect(text(el)).toContain('No pudimos subir la imagen. Intenta de nuevo.');
     expect(el.querySelector('img')?.getAttribute('src')).toBe(PROFILE.photoUrl);
   });
 
-  it('CP-RF11-13: Guardar cambios sube la foto elegida antes de guardar, sin perderla', async () => {
+  it('CP-RF11-13: subir la foto elegida la conserva y guardar no la pierde', async () => {
     store.uploadAssistantPhoto.mockResolvedValue({
       ...PROFILE,
       photoUrl: 'https://example.test/elegida.jpg',
@@ -203,6 +202,7 @@ describe('AssistantProfilePage', () => {
     });
     const el = await render();
     choosePhoto(el, photo('image/jpeg', 1024));
+    await settle();
     submit(el);
     await settle();
     await settle();
@@ -213,17 +213,18 @@ describe('AssistantProfilePage', () => {
     expect(text(el)).toContain('Guardaste los cambios de tu perfil.');
   });
 
-  it('CP-RF11-13: si la foto elegida falla al subir, no guarda el resto ni pinta la foto', async () => {
+  it('CP-RF11-13: una foto que falla al subir no impide guardar el resto del perfil', async () => {
     store.uploadAssistantPhoto.mockRejectedValue(
       new ApiError(502, null, 'No pudimos subir la imagen. Intenta de nuevo.'),
     );
     const el = await render();
     choosePhoto(el, photo('image/jpeg', 1024));
+    await settle();
     submit(el);
     await settle();
     await settle();
     fixture.detectChanges();
-    expect(store.saveAssistantProfile).not.toHaveBeenCalled();
+    expect(store.saveAssistantProfile).toHaveBeenCalledTimes(1);
     expect(text(el)).toContain('No pudimos subir la imagen. Intenta de nuevo.');
     expect(el.querySelector('img')?.getAttribute('src')).toBe(PROFILE.photoUrl);
   });
@@ -237,7 +238,6 @@ describe('AssistantProfilePage', () => {
     setValue(el, 'perfil-primer-apellido', 'Muelitas');
     setValue(el, 'perfil-descripcion', 'Auxiliar de Doctor Muelitas.');
     choosePhoto(el, photo('image/jpeg', 1024));
-    (Array.from(el.querySelectorAll('button')).find((b) => text(b) === 'Subir foto') as HTMLButtonElement).click();
     await settle();
     fixture.detectChanges();
 
