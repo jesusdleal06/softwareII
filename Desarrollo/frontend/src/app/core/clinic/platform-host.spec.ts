@@ -1,4 +1,4 @@
-import { isPlatformHost, setPlatformHosts } from './platform-host';
+import { isPlatformHost, isProductSiteHost, setPlatformHosts } from './platform-host';
 
 /**
  * The rule mirrors `TenantResolutionFilter#isPlatformHost` of the API:
@@ -18,9 +18,10 @@ describe('isPlatformHost', () => {
     expect(isPlatformHost('admin.localhost')).toBe(true);
   });
 
-  it('recognises the platform domain and its admin host', () => {
-    expect(isPlatformHost('agendapro.co')).toBe(true);
+  it('recognises the admin host of the platform domain, not the domain itself', () => {
     expect(isPlatformHost('admin.agendapro.co')).toBe(true);
+    // The bare platform domain is the product site (CP-RF14-38), not the panel.
+    expect(isPlatformHost('agendapro.co')).toBe(false);
   });
 
   it('normalizes the way ReservedHosts does: case, port and blanks', () => {
@@ -54,8 +55,8 @@ describe('isPlatformHost', () => {
   it('recognises a domain the hardcoded list does not name once the API publishes it', () => {
     setPlatformHosts({ domain: 'clinica.example.com', adminDomain: 'admin.clinica.example.com' });
 
-    expect(isPlatformHost('clinica.example.com')).toBe(true);
     expect(isPlatformHost('admin.clinica.example.com')).toBe(true);
+    expect(isPlatformHost('clinica.example.com')).toBe(false);
     expect(isPlatformHost('Admin.Clinica.Example.com:443')).toBe(true);
 
     // The hosts of the previous deployment stop being the platform on the new one.
@@ -74,7 +75,7 @@ describe('isPlatformHost', () => {
   it('falls back to the hardcoded hosts while the API answer is unknown', () => {
     setPlatformHosts(null);
 
-    expect(isPlatformHost('agendapro.co')).toBe(true);
+    expect(isPlatformHost('agendapro.co')).toBe(false);
     expect(isPlatformHost('admin.agendapro.co')).toBe(true);
     expect(isPlatformHost('admin.localhost')).toBe(true);
     expect(isPlatformHost('localhost')).toBe(false);
@@ -84,7 +85,7 @@ describe('isPlatformHost', () => {
   it('ignores a published value that names no domain: the fallback still applies', () => {
     setPlatformHosts({ domain: '   ', adminDomain: '' });
 
-    expect(isPlatformHost('agendapro.co')).toBe(true);
+    expect(isProductSiteHost('agendapro.co')).toBe(true);
     expect(isPlatformHost('admin.agendapro.co')).toBe(true);
   });
 
@@ -94,5 +95,25 @@ describe('isPlatformHost', () => {
     expect(isPlatformHost('admin.localhost')).toBe(true);
     expect(isPlatformHost('localhost')).toBe(false);
     expect(isPlatformHost('localhost:4200')).toBe(false);
+  });
+});
+
+describe('isProductSiteHost', () => {
+  afterEach(() => setPlatformHosts(null));
+
+  it('CP-RF14-38: the platform domain and its www serve the product site', () => {
+    setPlatformHosts({ domain: 'agendapro-app.me', adminDomain: 'admin.agendapro-app.me' });
+
+    expect(isProductSiteHost('agendapro-app.me')).toBe(true);
+    expect(isProductSiteHost('WWW.AgendaPro-App.me:443')).toBe(true);
+    expect(isProductSiteHost('admin.agendapro-app.me')).toBe(false);
+    expect(isProductSiteHost('villadent.agendapro-app.me')).toBe(false);
+    expect(isProductSiteHost('www.villadent.co')).toBe(false);
+  });
+
+  it('uses the fallback domain while the API answer is unknown', () => {
+    expect(isProductSiteHost('agendapro.co')).toBe(true);
+    expect(isProductSiteHost('www.agendapro.co')).toBe(true);
+    expect(isProductSiteHost('localhost')).toBe(false);
   });
 });

@@ -47,15 +47,18 @@ export function setPlatformHosts(hosts: Partial<PlatformHosts> | null | undefine
 }
 
 /**
- * Whether `hostname` serves the platform panel instead of a clinic site (S8).
+ * Whether `hostname` serves the platform panel instead of a clinic site (S8): the admin
+ * host only. The bare platform domain is the product site (CP-RF14-38, see
+ * `isProductSiteHost`).
  *
  * A platform host has no clinic by design: the API answers `404` with
  * `{"code":"clinic_not_found"}` for `GET /api/v1/public/clinic` there, on purpose, so that
  * 404 must never turn into «Clínica no encontrada.» and the panel and the login must stay
  * reachable. The platform administrator signs in only on this host.
  *
- * The rule mirrors `TenantResolutionFilter#isPlatformHost` of the API, which owns it: the
- * host is `app.platform.domain` or `app.platform.admin-domain`. The spellings come from
+ * The API also treats `app.platform.domain` as a platform host, but the browser never
+ * calls it with that Host: the frontend proxies `/api` to the API's own domain. In the
+ * browser the panel is `app.platform.admin-domain` alone. The spellings come from
  * `GET /api/v1/public/platform`, loaded once at bootstrap, so a deployment that changes
  * the domain is recognised without a rebuild; `FALLBACK_DOMAIN` and `admin.localhost`
  * answer until that request returns and whenever it fails. The spelling normalization is
@@ -68,9 +71,19 @@ export function isPlatformHost(hostname: string): boolean {
   // The bare development host is a clinic site, never the platform panel — even when
   // the API of that stack names `localhost` as its platform domain.
   if (host === LOCAL_DOMAIN) return false;
-  const domain = published?.domain ?? FALLBACK_DOMAIN;
   const adminDomain = published?.adminDomain ?? `${PLATFORM_ADMIN_LABEL}.${FALLBACK_DOMAIN}`;
-  return host === domain || host === adminDomain || host === `${PLATFORM_ADMIN_LABEL}.${LOCAL_DOMAIN}`;
+  return host === adminDomain || host === `${PLATFORM_ADMIN_LABEL}.${LOCAL_DOMAIN}`;
+}
+
+/**
+ * Whether `hostname` serves the product's own site (CP-RF14-38): the platform domain
+ * itself and its `www`. Neither names a clinic, so the site never asks the API for one.
+ */
+export function isProductSiteHost(hostname: string): boolean {
+  const host = normalizeHost(hostname);
+  if (!host) return false;
+  const domain = published?.domain ?? FALLBACK_DOMAIN;
+  return host === domain || host === `www.${domain}`;
 }
 
 /** A single clinic label under the current platform domain or the local stack. */
@@ -89,3 +102,4 @@ function normalizeHost(hostname: string): string | null {
   const withoutPort = portSeparator >= 0 ? trimmed.slice(0, portSeparator) : trimmed;
   return withoutPort || null;
 }
+

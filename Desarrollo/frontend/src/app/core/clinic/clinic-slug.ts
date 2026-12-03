@@ -1,4 +1,4 @@
-import { isPlatformClinicSubdomain, isPlatformHost } from './platform-host';
+import { isPlatformClinicSubdomain, isPlatformHost, isProductSiteHost } from './platform-host';
 
 /** A valid DNS label: `villadent`, `odontologia-sonrisas`. */
 const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
@@ -29,7 +29,8 @@ export function clinicRequestTarget(hostname: string):
   | { host: string }
   | null {
   const host = normalizeHostname(hostname);
-  if (!host.includes('.') || IPV4.test(host) || host.includes(':') || isPlatformHost(host)) {
+  if (!host.includes('.') || IPV4.test(host) || host.includes(':') || isPlatformHost(host)
+    || isProductSiteHost(host)) {
     return null;
   }
   if (isPlatformClinicSubdomain(host)) {

@@ -44,6 +44,8 @@ describe('clinicRequestTarget', () => {
       expect(clinicRequestTarget('villadent.localhost')).toEqual({ slug: 'villadent' });
       expect(clinicRequestTarget('ops.example')).toBeNull();
       expect(clinicRequestTarget('agenda.example.')).toBeNull();
+      // CP-RF14-38: www of the platform domain is the product site, never a clinic.
+      expect(clinicRequestTarget('www.agenda.example')).toBeNull();
     } finally {
       setPlatformHosts(null);
     }

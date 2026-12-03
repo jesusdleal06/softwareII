@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { isPlatformHost, setPlatformHosts } from './platform-host';
+import { isPlatformHost, isProductSiteHost, setPlatformHosts } from './platform-host';
 import { PLATFORM_CONFIG_TIMEOUT_MS, PlatformConfigService } from './platform-config.service';
 
 /** GET /api/v1/public/platform: only the two hosts, no tenant data. */
@@ -33,7 +33,7 @@ describe('PlatformConfigService', () => {
 
     await expect(pending).resolves.toBeUndefined();
     expect(isPlatformHost('admin.clinica.example.com')).toBe(true);
-    expect(isPlatformHost('clinica.example.com')).toBe(true);
+    expect(isProductSiteHost('clinica.example.com')).toBe(true);
     expect(isPlatformHost('admin.agendapro.co')).toBe(false);
     http.verify();
   });
