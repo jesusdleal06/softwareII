@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { LucidePlus } from '@lucide/angular';
 import { ApiError } from '../../../core/api/api-error';
 import { BigButton } from '../../../shared/ui/big-button';
 import { cn } from '../../../shared/ui/class-names';
 import { SelectField, SelectOption, TextField } from '../../../shared/ui/field';
+import { Modal } from '../../../shared/ui/modal';
 import {
   CreateStaffPayload,
   StaffAdminApi,
@@ -19,7 +21,7 @@ const ROLE_OPTIONS: readonly SelectOption[] = [
 /** Admin panel: add, edit, deactivate and reactivate the clinic staff. */
 @Component({
   selector: 'app-admin-staff-page',
-  imports: [BigButton, TextField, SelectField],
+  imports: [BigButton, TextField, SelectField, Modal, LucidePlus],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-6' },
   template: `
@@ -36,8 +38,7 @@ const ROLE_OPTIONS: readonly SelectOption[] = [
       </p>
     }
 
-    <div class="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-      <section class="card flex min-w-0 flex-col gap-4" aria-labelledby="staff-list-title">
+    <section class="card flex min-w-0 flex-col gap-4" aria-labelledby="staff-list-title">
         <h2 id="staff-list-title" class="text-xl font-bold">Equipo</h2>
 
         @if (loading()) {
@@ -153,84 +154,90 @@ const ROLE_OPTIONS: readonly SelectOption[] = [
             </div>
           </div>
         }
+
+        <div class="flex justify-end">
+          <button type="button" appBigButton size="md" (click)="openCreate()">
+            <svg lucidePlus class="size-5" aria-hidden="true"></svg>
+            Agregar personal
+          </button>
+        </div>
       </section>
 
-      <section class="card flex min-w-0 flex-col gap-4" aria-labelledby="staff-form-title">
-        <div class="flex flex-col gap-1">
-          <h2 id="staff-form-title" class="text-xl font-bold">{{ editingId() === null ? 'Agregar personal' : 'Editar personal' }}</h2>
-          <p class="text-xs text-muted-foreground">
-            {{ editingId() === null ? 'La cuenta y su ficha se crean juntas.' : 'Actualiza el nombre, el correo y la especialidad.' }}
-          </p>
-        </div>
-
+      <app-modal
+        [open]="formOpen()"
+        (closed)="closeForm()"
+        [title]="editingId() === null ? 'Agregar personal' : 'Editar personal'"
+        [description]="editingId() === null ? 'La cuenta y su ficha se crean juntas.' : 'Actualiza el nombre, el correo y la especialidad.'"
+        layout="side"
+        widthClass="max-w-[29.16rem]"
+      >
         @if (formError()) {
-          <p role="alert" class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+          <p role="alert" class="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
             {{ formError() }}
           </p>
         }
 
-        <app-text-field
-          data-testid="staff-name"
-          fieldId="staff-name"
-          label="Nombre"
-          [value]="name()"
-          [required]="true"
-          (valueChange)="name.set($event)"
-        />
-        <app-text-field
-          data-testid="staff-email"
-          fieldId="staff-email"
-          label="Correo"
-          type="email"
-          [value]="email()"
-          [required]="true"
-          (valueChange)="email.set($event)"
-        />
-        @if (editingId() === null) {
+        <div class="flex flex-col gap-4">
           <app-text-field
-            data-testid="staff-password"
-            fieldId="staff-password"
-            label="Contraseña"
-            type="password"
-            [value]="password()"
+            data-testid="staff-name"
+            fieldId="staff-name"
+            label="Nombre"
+            [value]="name()"
             [required]="true"
-            (valueChange)="password.set($event)"
+            (valueChange)="name.set($event)"
           />
-          <app-select-field
-            data-testid="staff-role"
-            fieldId="staff-role"
-            label="Rol"
-            [options]="roleOptions"
-            [value]="role()"
-            [required]="true"
-            (valueChange)="setRole($event)"
-          />
-        } @else {
-          <p class="text-sm text-muted-foreground">Rol: {{ roleLabel(role()) }}</p>
-        }
-        @if (isDentist()) {
           <app-text-field
-            data-testid="staff-specialty"
-            fieldId="staff-specialty"
-            label="Especialidad"
-            [value]="specialty()"
+            data-testid="staff-email"
+            fieldId="staff-email"
+            label="Correo"
+            type="email"
+            [value]="email()"
             [required]="true"
-            (valueChange)="specialty.set($event)"
+            (valueChange)="email.set($event)"
           />
-        }
+          @if (editingId() === null) {
+            <app-text-field
+              data-testid="staff-password"
+              fieldId="staff-password"
+              label="Contraseña"
+              type="password"
+              [value]="password()"
+              [required]="true"
+              (valueChange)="password.set($event)"
+            />
+            <app-select-field
+              data-testid="staff-role"
+              fieldId="staff-role"
+              label="Rol"
+              [options]="roleOptions"
+              [value]="role()"
+              [required]="true"
+              (valueChange)="setRole($event)"
+            />
+          } @else {
+            <p class="text-sm text-muted-foreground">Rol: {{ roleLabel(role()) }}</p>
+          }
+          @if (isDentist()) {
+            <app-text-field
+              data-testid="staff-specialty"
+              fieldId="staff-specialty"
+              label="Especialidad"
+              [value]="specialty()"
+              [required]="true"
+              (valueChange)="specialty.set($event)"
+            />
+          }
 
-        <div class="flex flex-wrap gap-2">
-          <button type="button" appBigButton size="md" (click)="submit()" [disabled]="saving()">
-            {{ saving() ? 'Guardando…' : editingId() === null ? 'Agregar' : 'Guardar cambios' }}
-          </button>
-          @if (editingId() !== null) {
-            <button type="button" appBigButton variant="secondary" size="md" (click)="resetForm()">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" appBigButton size="md" (click)="submit()" [disabled]="saving()">
+              {{ saving() ? 'Guardando…' : editingId() === null ? 'Agregar' : 'Guardar cambios' }}
+            </button>
+            <button type="button" appBigButton variant="secondary" size="md" (click)="closeForm()">
               Cancelar
             </button>
-          }
+          </div>
         </div>
-      </section>
-    </div>
+      </app-modal>
   `,
 })
 export class AdminStaffPage {
@@ -244,6 +251,7 @@ export class AdminStaffPage {
   readonly formError = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly pending = signal<{ member: StaffMember; active: boolean } | null>(null);
+  readonly formOpen = signal(false);
 
   readonly editingId = signal<number | null>(null);
   readonly name = signal('');
@@ -284,6 +292,7 @@ export class AdminStaffPage {
     this.password.set('');
     this.formError.set(null);
     this.pending.set(null);
+    this.formOpen.set(true);
   }
 
   resetForm(): void {
@@ -294,6 +303,16 @@ export class AdminStaffPage {
     this.role.set('AUXILIAR');
     this.specialty.set('');
     this.formError.set(null);
+  }
+
+  openCreate(): void {
+    this.resetForm();
+    this.formOpen.set(true);
+  }
+
+  closeForm(): void {
+    this.formOpen.set(false);
+    this.resetForm();
   }
 
   async submit(): Promise<void> {
@@ -336,7 +355,7 @@ export class AdminStaffPage {
         await this.api.update(this.editingId() as number, payload);
         this.notice.set('Se guardaron los cambios.');
       }
-      this.resetForm();
+      this.closeForm();
       await this.load();
     } catch (error) {
       this.formError.set(this.messageOf(error));
