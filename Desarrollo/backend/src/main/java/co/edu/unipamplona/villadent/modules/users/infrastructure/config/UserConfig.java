@@ -28,6 +28,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.ClinicMai
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationSecrets;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationSender;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationTokenRepository;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationUrlProvider;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.MfaChallengeTokens;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.MfaStore;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
@@ -185,10 +186,9 @@ public class UserConfig {
     public EmailVerificationSender emailVerificationSender(
             SmtpEmailClient smtpEmailClient,
             EffectiveMailbox effectiveMailbox,
-            @Value("${app.email.verification-url:http://localhost:4200/verificar-correo}")
-            String confirmationUrl) {
+            EmailVerificationUrlProvider verificationUrlProvider) {
         return new SmtpEmailVerificationSender(
-                smtpEmailClient, effectiveMailbox, confirmationUrl);
+                smtpEmailClient, effectiveMailbox, verificationUrlProvider);
     }
 
     @Bean
