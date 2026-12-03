@@ -1,8 +1,7 @@
 name: Deploy API
 
-# Deploys the backend image (linux/arm64) to the AWS Free plan EC2 VM
-# only after CI succeeds on main. A manual workflow_dispatch with an existing
-# image tag performs a rollback.
+# Publishes the backend image (linux/arm64) for the VM to pull after CI
+# succeeds on main. An existing tag can be deployed via optional SSH.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -65,41 +64,9 @@ jobs:
           ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
 
-      # Secrets are not available when a run comes from a fork or before the
-      # owner configures them. In that case the deploy is skipped with a clear
-      # message; CI itself is never failed by a missing deployment secret.
-      - name: Check deployment configuration
-        id: config
-        if: steps.freshness.outputs.stale != 'true'
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          API_BASE_URL: ${{ secrets.API_BASE_URL }}
-          FRONT_BASE_URL: ${{ secrets.FRONT_BASE_URL }}
-        run: |
-          missing=()
-          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY \
-                      DEPLOY_KNOWN_HOSTS API_BASE_URL FRONT_BASE_URL; do
-            if [ -z "${!name:-}" ]; then
-              missing+=("$name")
-            fi
-          done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::warning::Deployment skipped. Missing secrets: ${missing[*]}. Configure them to enable CD; see Desarrollo/docs/pipeline-ci-cd.md."
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Report skipped deployment
-        if: steps.config.outputs.configured == 'false'
-        run: echo "Deployment skipped because one or more required secrets are not configured."
-
       - name: Resolve image and tag
         id: image
-        if: steps.config.outputs.configured == 'true'
+        if: steps.freshness.outputs.stale != 'true'
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}/api"
           requested="${REQUESTED_TAG}"
@@ -121,11 +88,11 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
-        if: steps.config.outputs.configured == 'true' && steps.image.outputs.build == 'true'
+        if: steps.image.outputs.build == 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
-        if: steps.config.outputs.configured == 'true' && steps.image.outputs.build == 'true'
+        if: steps.image.outputs.build == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -133,7 +100,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push ARM64 API image
-        if: steps.config.outputs.configured == 'true' && steps.image.outputs.build == 'true'
+        if: steps.image.outputs.build == 'true'
         uses: docker/build-push-action@v6
         with:
           context: Desarrollo/backend
@@ -143,8 +110,36 @@ jobs:
           tags: |
             ${{ steps.image.outputs.image }}:${{ steps.image.outputs.tag }}
             ${{ steps.image.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.revision=${{ env.RELEASE_SHA }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Check deployment configuration
+        id: config
+        if: steps.freshness.outputs.stale != 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          FRONT_BASE_URL: ${{ secrets.FRONT_BASE_URL }}
+        run: |
+          missing=()
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY \
+                      DEPLOY_KNOWN_HOSTS API_BASE_URL FRONT_BASE_URL; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::notice::Optional SSH deployment skipped. Missing secrets: ${missing[*]}. The VM pulls the image itself; see Desarrollo/docs/pipeline-ci-cd.md."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Prepare SSH access
         if: steps.config.outputs.configured == 'true'
@@ -195,9 +190,7 @@ jobs:
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "cd /opt/agendapro && ./deploy.sh ${{ steps.image.outputs.tag }}"
 
-      # Contract with Desarrollo/deploy/smoke-test.sh (owned by the deployment
-      # guide): <api-base-url> <front-base-url> <report-path>. Keep this call in
-      # exactly one place so the argument order is aligned at merge time.
+      # Contract with smoke-test.sh: <api-base-url> <front-base-url> <report-path>.
       - name: Smoke test production
         id: smoke
         if: steps.config.outputs.configured == 'true'

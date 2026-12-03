@@ -5,8 +5,7 @@
 El repositorio tiene integración continua en cada Pull Request y en cada _push_
 a `main`, y un despliegue continuo que publica el API en la VM **AWS EC2 t4g.small** (Free plan, ARM64, Ubuntu 24.04, `us-east-2`) solo cuando la CI de `main`
 termina en verde. La misma VM ejecuta el API y PostgreSQL 16 en Docker; el
-frontend sigue desplegándose en Vercel mediante su integración con Git y el
-pipeline no lo toca.
+frontend sigue publicándose en Vercel mediante el job `frontend`, sin cambios.
 
 Las pruebas son el requisito de entrada del despliegue: si `./gradlew check`, las
 pruebas del frontend, el build con su verificación de CSP o la suite E2E fallan,
@@ -33,9 +32,9 @@ flowchart LR
   CI2 -->|verde| D[deploy.yml]
   D --> E[Build Dockerfile.prod<br/>linux/arm64 en runner arm]
   E --> F[Push a GHCR<br/>sha-xxxx y latest]
-  F --> G[SSH a la VM EC2]
+  F --> G[La VM consulta GHCR cada 5 min]
   G --> H[deploy.sh: snapshot pg_dump<br/>pull, compose up, healthcheck]
-  H -->|sano| I[Smoke test contra producción]
+  H -->|sano| I[Smoke test si hay dos URL configuradas]
   H -->|no sano| R[Rollback de la etiqueta<br/>anterior del API]
   I -->|falla| R
   I -->|pasa| OK[Despliegue completado]
@@ -63,9 +62,8 @@ Playwright y `test-results` se publican como artefacto `playwright-report`.
 
 ## Secretos y variables de GitHub
 
-El job de despliegue usa **secretos de repositorio**. Si falta uno, el job no
-falla la CI: se detiene con un aviso claro que indica cuáles faltan. Eso permite
-que el repositorio tenga CI verde antes de configurar la VM.
+Publicar la imagen en GHCR no requiere secretos SSH. Si faltan, Actions
+avisa y omite solo la vía SSH opcional; la VM descarga la imagen por su cuenta.
 
 | Nombre | Tipo | Uso |
 | --- | --- | --- |
@@ -110,11 +108,10 @@ leen con `--env-file` y `env_file`; nunca se copian al repositorio.
 
 ### Visibilidad del paquete en GHCR
 
-La imagen se publica en `ghcr.io/<owner>/<repo>/api`. Con un repositorio
-público, la opción más simple es hacer el paquete **público** para que la VM lo
-descargue sin credenciales. Si se prefiere mantenerlo privado, hay que crear un
-token de solo lectura (`read:packages`) y hacer `docker login` en la VM; el
-pipeline no lo hace por usted.
+**Una sola vez, después de la primera publicación:** el propietario debe
+hacer público el paquete `softwareii/api` en GHCR (**Package settings → Change
+visibility**). Si lo mantiene privado, debe ejecutar `sudo docker login ghcr.io`
+en la VM con un token `read:packages`; el timer se ejecuta como root.
 
 ### Runner ARM64
 
@@ -132,19 +129,16 @@ no de administración, así que estas acciones deben hacerse con una cuenta con
 permisos de administrador:
 
 1. **Habilitar Actions** si está deshabilitado: Settings → Actions → General.
-2. **Crear los seis secretos** de la tabla anterior: Settings → Secrets and
-   variables → Actions → New repository secret.
+2. **Configurar los secretos de Vercel** si se publica el frontend desde Actions.
+   Los secretos del despliegue SSH no se requieren para el despliegue por descarga.
 3. **Crear el entorno `production`**: Settings → Environments → New environment.
    Opcionalmente agregar *required reviewers* para aprobar cada despliegue.
 4. **Proteger `main`** con una regla de rama que exija los checks de CI
    (`Backend (Gradle check)`, `Frontend (unit, build, CSP)` y
    `End-to-end (Docker Compose + Playwright)`) antes de fusionar.
 5. **Visibilidad del paquete** en GHCR (público, o token de lectura en la VM).
-6. **Conservar la restricción SSH a un `/32`**. El runner hospedado estándar
-   no tiene una IPv4 fija autorizada. Mientras no exista un runner de confianza
-   con esa salida, deja los secretos de despliegue sin configurar y ejecuta
-   `./deploy.sh <tag>` desde la IPv4 del operador. No abras el puerto 22 a
-   Internet. Véase la [referencia de runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+6. **Conservar la restricción SSH a la red del operador**. Deja los secretos
+   SSH sin configurar cuando uses el timer. No abras el puerto 22 a Internet.
 
 7. **DNS**: apuntar el dominio de `API_DOMAIN` a la IP pública de la VM para que
    Caddy obtenga el certificado TLS.
@@ -164,18 +158,15 @@ permisos de administrador:
    `sudo`. Es idempotente: instala Docker y Compose, crea `/opt/agendapro` con
    `state/`, `backups/`, `api.env` y `db.env`, añade swap de 2 GB, abre
    22/80/443 en `iptables` y las persiste con `netfilter-persistent`, activa
-   actualizaciones de seguridad e instala el timer diario de backup.
-3. Completar `/opt/agendapro/db.env` (contraseñas de PostgreSQL y de los roles
-   `agendapro_app` y `agendapro_platform`), `/opt/agendapro/api.env` (secretos de
-   la aplicación) y `/opt/agendapro/.env` (`API_IMAGE` y `API_DOMAIN`).
-4. Ejecuta `./deploy.sh <tag>` desde la IP autorizada una vez que exista la
-   imagen en GHCR. El workflow manual del API solo admite `refs/heads/main`;
-   el disparo automático omite el despliegue si el SHA de CI ya no es la
-   punta de `main`. El job de Vercel no cambia.
-
-El pipeline copia `deploy.sh`, `backup-db.sh`, `init-db.sh`,
-`docker-compose.prod.yml` y `Caddyfile` a `/opt/agendapro/` en cada ejecución;
-no es necesario editarlos a mano en la VM.
+   actualizaciones de seguridad y habilita los timers de backup y despliegue.
+3. Copiar a `/opt/agendapro/` los archivos `auto-deploy.sh`, `deploy.sh`,
+   `smoke-test.sh`, `backup-db.sh`, `init-db.sh`,
+   `docker-compose.prod.yml` y `Caddyfile` de `Desarrollo/deploy/`,
+   conservando el permiso de ejecución de los scripts. Actualizarlos en la VM
+   cuando cambien; el timer solo descarga imágenes.
+4. Completar `db.env` y `api.env` con los secretos de la aplicación, y configurar
+   `API_IMAGE` y `API_DOMAIN` en `.env` al final. Para activar el smoke test,
+   configurar también `SMOKE_API_URL` y `SMOKE_FRONT_URL`.
 
 ### Base de datos en la VM
 
@@ -220,17 +211,21 @@ tablas protegidas, antes de registrar la nueva etiqueta.
 
 ## Despliegue y rollback
 
-- **Automático**: al fusionar a `main`, la CI corre y, si termina en verde, el
-  workflow `Deploy API` construye `Desarrollo/backend/Dockerfile.prod` para
-  `linux/arm64`, publica `sha-<corto>` y `latest` en GHCR, copia los archivos de
-  despliegue, ejecuta `deploy.sh <tag>` y luego el smoke test.
-- **Manual / rollback**: Actions → `Deploy API` → Run workflow, con
-  `image_tag` igual a una etiqueta existente (por ejemplo una `sha-` anterior).
-  Un `image_tag` vacío vuelve a construir desde el commit actual.
-- **Rollback automático**: si el healthcheck tras el despliegue o el smoke test
-  falla, la VM vuelve a la etiqueta anterior **del API** y el workflow termina
-  en error. La base de datos no se toca: el rollback no la borra ni la restaura.
-- **Rollback manual en la VM**: `cd /opt/agendapro && ./deploy.sh --rollback`.
+- **Automático**: tras una CI exitosa para la punta de `main`, Actions publica
+  las etiquetas ARM64 `sha-<corto>` y `latest` en GHCR. El timer de la VM
+  consulta `latest` cada cinco minutos y pasa a `deploy.sh` la etiqueta derivada
+  de la revisión. El script verifica la salud del API; la VM también ejecuta el
+  smoke test si se configuraron ambas URL. Ante un fallo intenta restaurar la
+  etiqueta anterior si existe, sin restaurar la base de datos.
+- **Diagnóstico y reintento**: consultar `sudo journalctl -u agendapro-auto-deploy`.
+  Corregido el problema, eliminar `/opt/agendapro/state/failed_tag` para volver a
+  probar la etiqueta si ya no es la activa. Si el rollback falló, revisar el
+  estado de la VM antes de reactivar el despliegue.
+- **Manual**: en Actions, una ejecución desde `main` con `image_tag` vacío
+  vuelve a construir la imagen; una etiqueta existente solo usa la vía SSH
+  opcional. Si necesitas fijar temporalmente otra versión en la VM, detén
+  primero el timer y espera a que el servicio termine; de lo contrario,
+  el siguiente ciclo puede volver a aplicar `latest`.
 
 `deploy.sh` guarda la etiqueta sana actual en `state/current_tag` y la anterior
 en `state/previous_tag`, y solo cambia `API_TAG` en `.env`.
@@ -254,8 +249,7 @@ en `state/previous_tag`, y solo cambia `API_TAG` en `.env`.
 - La versión de Node del frontend no está fijada en el repositorio (no hay
   `.nvmrc` ni `engines`); el pipeline usa Node 24, compatible con Angular 22 y
   pnpm 11.
-- El smoke test es `Desarrollo/deploy/smoke-test.sh` y pertenece a la guía de
-  despliegue en otra rama. El pipeline lo invoca una sola vez con la firma
+- El smoke test `Desarrollo/deploy/smoke-test.sh` usa la firma
   `<api-base-url> <front-base-url> <report-path>`.
 - Los workflows no pueden ejecutarse desde este entorno porque no se hace push;
   la validación local se limita a `actionlint`, `shellcheck`, `docker compose

@@ -11,7 +11,7 @@
 #   - a 2 GiB swap file if there is no active swap
 #   - iptables ACCEPT rules for 22/80/443, persisted by netfilter-persistent
 #   - unattended security upgrades
-#   - a daily pg_dump systemd timer (backup-db.sh comes from the deploy workflow)
+#   - systemd timers for daily backups and registry polling
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -20,7 +20,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 APP_DIR="${APP_DIR:-/opt/agendapro}"
-DEFAULT_IMAGE="ghcr.io/jesusdleal06/softwareii/api"
+DEFAULT_IMAGE="ghcr.io/josuerangel2005/softwareii/api"
 DEPLOY_USER="${SUDO_USER:-root}"
 
 export DEBIAN_FRONTEND=noninteractive
@@ -79,6 +79,8 @@ if [ ! -f "$APP_DIR/.env" ]; then
 			printf 'API_DOMAIN=\n'
 			printf '# Managed automatically by deploy.sh.\n'
 			printf 'API_TAG=\n'
+			printf '# Optional public URLs for post-deploy smoke checks.\n'
+			printf 'SMOKE_API_URL=\nSMOKE_FRONT_URL=\n'
 		} > "$APP_DIR/.env"
 	)
 fi
@@ -169,13 +171,43 @@ RandomizedDelaySec=15m
 WantedBy=timers.target
 UNIT
 
+# --- Pull-based API deployment (systemd timer) -------------------------------
+cat > /etc/systemd/system/agendapro-auto-deploy.service <<UNIT
+[Unit]
+Description=Deploy the latest AgendaPro API image from GHCR
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Environment="APP_DIR=$APP_DIR"
+ExecCondition=/usr/bin/test -x "$APP_DIR/auto-deploy.sh"
+ExecStart="$APP_DIR/auto-deploy.sh"
+UNIT
+
+cat > /etc/systemd/system/agendapro-auto-deploy.timer <<'UNIT'
+[Unit]
+Description=Check GHCR for a new AgendaPro API image every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
 systemctl daemon-reload
-systemctl enable --now agendapro-backup.timer
+systemctl enable --now agendapro-backup.timer agendapro-auto-deploy.timer
 
 # --- Unattended security upgrades -----------------------------------------
 systemctl enable --now unattended-upgrades
 
 printf '\nBootstrap complete.\n'
-printf 'Next: fill %s/db.env and %s/api.env, and %s/.env (API_IMAGE, API_DOMAIN), then run deploy.sh <tag>.\n' \
+printf 'Next: fill %s/db.env and %s/api.env, and %s/.env (API_IMAGE, API_DOMAIN) and install the deployment files for the pull timer.\n' \
 	"$APP_DIR" "$APP_DIR" "$APP_DIR"
 printf 'Verify the EC2 security group restricts SSH to the authorized IPv4 /32.\n'
