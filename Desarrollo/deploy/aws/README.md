@@ -49,6 +49,25 @@ Usa la salida `SshCommand` con la clave del operador y sigue la
 [guía de producción](../../docs/despliegue-produccion.md). Solo esa IPv4
 tiene acceso SSH; no lo abras a Internet para conectar el runner hospedado.
 
+## Despliegue automático del API
+
+Instala los archivos de despliegue y configura la VM según la
+[guía del pipeline](../../docs/pipeline-ci-cd.md#configuración-única-de-la-vm).
+Cuando pasa la CI en `main`, Actions publica la imagen ARM64 en GHCR sin SSH.
+La VM consulta el registro cada cinco minutos; `deploy.sh` verifica la salud
+del API y el timer ejecuta el smoke test si se han configurado ambas URL.
+Si una comprobación falla, se intenta volver a la etiqueta anterior si existe.
+
+**Una sola vez, después de la primera publicación:** el propietario debe hacer
+público el paquete `softwareii/api` (**Package settings → Change visibility**) o
+autenticar a root en la VM con `sudo docker login ghcr.io` y un token
+`read:packages`.
+
+Consulta los logs con `sudo journalctl -u agendapro-auto-deploy`. Después de
+corregir un fallo, elimina `/opt/agendapro/state/failed_tag` para reintentar la
+etiqueta en el próximo ciclo. No habilites la vía SSH de Actions en paralelo
+con el timer.
+
 ## Costo
 
 Objetivo: **USD 0 de desembolso**, solo bajo Free plan confirmado y mientras
