@@ -23,6 +23,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.RestClientResponseException;
 
 class WhatsAppReminderSenderTest {
 
@@ -54,6 +55,20 @@ class WhatsAppReminderSenderTest {
         return "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
+    private String startFailingServer(int status, String response) throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
     private ReminderMessage message() {
         return new ReminderMessage(
                 ReminderKind.RECORDATORIO,
@@ -74,9 +89,16 @@ class WhatsAppReminderSenderTest {
                 CLINIC_ID, phoneNumberId, "573001234567", token, template, null, null, language, true)));
     }
 
+    /** A sender wired with a no-op reconnection marker; these tests never hit Meta auth errors. */
+    private static WhatsAppReminderSender sender(
+            String url, GetClinicWhatsAppCredentialsUseCase credentials) {
+        return new WhatsAppReminderSender(url, credentials, clinicId -> {
+        });
+    }
+
     @Test
     void aClinicWithoutCredentialsIsUnconfigured() {
-        var sender = new WhatsAppReminderSender("http://localhost:1", withoutCredentials());
+        var sender = sender("http://localhost:1", withoutCredentials());
 
         assertThatThrownBy(() -> sender.send(message()))
                 .isInstanceOf(ReminderDeliveryException.class)
@@ -85,7 +107,7 @@ class WhatsAppReminderSenderTest {
 
     @Test
     void aBlankTemplateNameIsUnconfigured() {
-        var sender = new WhatsAppReminderSender(
+        var sender = sender(
                 "http://localhost:1", credentials("token", "123", " ", "es"));
 
         assertThatThrownBy(() -> sender.send(message()))
@@ -95,7 +117,7 @@ class WhatsAppReminderSenderTest {
 
     @Test
     void aMissingTemplateLanguageIsUnconfigured() {
-        var sender = new WhatsAppReminderSender(
+        var sender = sender(
                 "http://localhost:1", credentials("token", "123", "reminder", null));
 
         assertThatThrownBy(() -> sender.send(message()))
@@ -107,7 +129,7 @@ class WhatsAppReminderSenderTest {
     void aConfiguredSenderPostsTheTemplate() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
         String url = startServer(body);
-        var sender = new WhatsAppReminderSender(url, credentials("token", "123", "reminder", "es"));
+        var sender = sender(url, credentials("token", "123", "reminder", "es"));
 
         sender.send(message());
 
@@ -119,7 +141,7 @@ class WhatsAppReminderSenderTest {
     @DisplayName("CP-RF05-01: the URL button carries only the manage token, not a whole URL")
     void theUrlButtonCarriesOnlyTheToken() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
-        var sender = new WhatsAppReminderSender(
+        var sender = sender(
                 startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(message());
@@ -134,7 +156,7 @@ class WhatsAppReminderSenderTest {
     @DisplayName("CP-RF05-01: the body shows the date and time as the in-app WhatsApp preview does")
     void theBodyUsesThePreviewFormats() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
-        var sender = new WhatsAppReminderSender(
+        var sender = sender(
                 startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(message());
@@ -147,7 +169,7 @@ class WhatsAppReminderSenderTest {
     @Test
     void afternoonTimesUseTheTwelveHourClock() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
-        var sender = new WhatsAppReminderSender(
+        var sender = sender(
                 startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(new ReminderMessage(
@@ -163,7 +185,7 @@ class WhatsAppReminderSenderTest {
     @DisplayName("CP-RF05-01: sends the patient phone in international format with the Colombian code")
     void sendsThePhoneWithTheColombianCountryCode() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
-        var sender = new WhatsAppReminderSender(
+        var sender = sender(
                 startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(message());
@@ -174,7 +196,7 @@ class WhatsAppReminderSenderTest {
     @Test
     void keepsAPhoneThatIsAlreadyInInternationalFormat() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
-        var sender = new WhatsAppReminderSender(
+        var sender = sender(
                 startServer(body), credentials("token", "123", "reminder", "es"));
 
         sender.send(new ReminderMessage(
@@ -190,7 +212,7 @@ class WhatsAppReminderSenderTest {
     void nullNamesBecomeEmptyParameters() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
         String url = startServer(body);
-        var sender = new WhatsAppReminderSender(url, credentials("token", "123", "reminder", "es"));
+        var sender = sender(url, credentials("token", "123", "reminder", "es"));
 
         sender.send(new ReminderMessage(
                 ReminderKind.RECORDATORIO,
@@ -206,7 +228,7 @@ class WhatsAppReminderSenderTest {
         AtomicReference<String> body = new AtomicReference<>();
         String url = startServer(body);
         FakeCredentials clinicCredentials = credentials("token-old", "111", "recordatorio_old", "es");
-        var sender = new WhatsAppReminderSender(url, clinicCredentials);
+        var sender = sender(url, clinicCredentials);
 
         sender.send(message());
         clinicCredentials.replaceWith(
@@ -220,7 +242,7 @@ class WhatsAppReminderSenderTest {
 
     @Test
     void sendingWithoutAClinicFails() {
-        var sender = new WhatsAppReminderSender(
+        var sender = sender(
                 "http://localhost:1", credentials("token", "123", "reminder", "es"));
 
         TenantContext.clear();
@@ -228,6 +250,35 @@ class WhatsAppReminderSenderTest {
         assertThatThrownBy(() -> sender.send(message()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("No hay una clínica en el contexto.");
+    }
+
+    @Test
+    @DisplayName("CP-RF14-36: an authentication error marks the clinic and the send keeps failing")
+    void anAuthenticationErrorMarksTheClinicForReconnection() throws Exception {
+        String url = startFailingServer(401, """
+                {"error":{"message":"Invalid OAuth access token","type":"OAuthException",
+                 "code":190,"fbtrace_id":"test"}}""");
+        AtomicInteger marked = new AtomicInteger(-1);
+        var sender = new WhatsAppReminderSender(url, credentials("token", "123", "reminder", "es"),
+                clinicId -> marked.set((int) clinicId));
+
+        assertThatThrownBy(() -> sender.send(message()))
+                .isInstanceOf(RestClientResponseException.class);
+        assertThat(marked.get()).isEqualTo((int) CLINIC_ID);
+    }
+
+    @Test
+    void anotherApiErrorDoesNotMarkTheClinicForReconnection() throws Exception {
+        String url = startFailingServer(400, """
+                {"error":{"message":"Invalid parameter","type":"GraphMethodException",
+                 "code":100,"fbtrace_id":"test"}}""");
+        AtomicInteger marked = new AtomicInteger(-1);
+        var sender = new WhatsAppReminderSender(url, credentials("token", "123", "reminder", "es"),
+                clinicId -> marked.set((int) clinicId));
+
+        assertThatThrownBy(() -> sender.send(message()))
+                .isInstanceOf(RestClientResponseException.class);
+        assertThat(marked.get()).isEqualTo(-1);
     }
 
     /**

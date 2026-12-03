@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.clinics.infrastructure.persistence;
 
+import co.edu.unipamplona.villadent.modules.clinics.domain.error.WhatsAppSignupException;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppSignupConnection;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.WhatsAppSignupIntent;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.WhatsAppSignupRepository;
@@ -102,11 +103,18 @@ public class WhatsAppSignupJdbcAdapter implements WhatsAppSignupRepository {
     @Override
     public void completeIntent(UUID intentId, Instant usedAt, WhatsAppSignupConnection connection, long updatedBy) {
         transactions.executeWithoutResult(status -> {
-            jdbc.update("""
+            int markedUsed = jdbc.update("""
                     update intenciones_embedded_signup
                        set usado_en = ?
                      where id = ? and usado_en is null
                     """, timestamp(usedAt), intentId);
+            if (markedUsed == 0) {
+                // Another completion won the race: the intent was already consumed.
+                throw new WhatsAppSignupException(
+                        "EMBEDDED_SIGNUP_INTENT_USED",
+                        "Esta conexión ya se completó. Actualiza la página para ver el estado.",
+                        409);
+            }
             jdbc.update("""
                     insert into credenciales_whatsapp
                         (id_clinica, phone_number_id, numero_negocio, token_cifrado, pin_cifrado, waba_id,

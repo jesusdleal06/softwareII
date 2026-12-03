@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -188,6 +189,70 @@ class WhatsAppEmbeddedSignupIntegrationTest {
     }
 
     @Test
+    @DisplayName("CP-RF14-26: a concurrent second completion of the same intent is rejected and changes nothing")
+    void concurrentSecondCompletionIsRejected() throws Exception {
+        Intent intent = startClinicIntent(tokenA);
+        // Simulate the race: another completion marks the intent used after this request
+        // already loaded it but before it reaches completeIntent in the repository.
+        meta.duringRegister(() -> platformDb.update(
+                "update intenciones_embedded_signup set usado_en = now() where id = ?",
+                UUID.fromString(intent.id())));
+
+        completeRaw(tokenA, intent.id(), intent.state(), uniqueWaba(), uniquePhone(), "123456")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMBEDDED_SIGNUP_INTENT_USED"))
+                .andExpect(jsonPath("$.detail")
+                        .value("Esta conexión ya se completó. Actualiza la página para ver el estado."));
+
+        Integer credentials = platformDb.queryForObject(
+                "select count(*) from credenciales_whatsapp where id_clinica = ?",
+                Integer.class, clinicA);
+        assertThat(credentials).isZero();
+    }
+
+    @Test
+    @DisplayName("S2 §D13: manual credentials replace an embedded connection and its metadata")
+    void manualCredentialsReplaceEmbeddedConnectionMetadata() throws Exception {
+        Intent intent = startClinicIntent(tokenA);
+        complete(tokenA, intent, uniqueWaba(), uniquePhone(), "123456");
+        assertThat(platformDb.queryForObject(
+                "select origen from credenciales_whatsapp where id_clinica = ?",
+                String.class, clinicA)).isEqualTo("embedded");
+
+        String manualPhone = uniquePhone();
+        mockMvc.perform(put(PLATFORM_CLINIC, clinicA)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(platformToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"phoneNumberId":"%s","businessNumber":"573001112233",
+                                 "token":"EAAB-manual","reminderTemplate":"recordatorio_cita"}
+                                """.formatted(manualPhone)))
+                .andExpect(status().isOk());
+
+        assertThat(platformDb.queryForMap(
+                """
+                select origen, waba_id, pin_cifrado, estado_conexion, phone_number_id,
+                       desconectado_en, motivo_desconexion
+                  from credenciales_whatsapp where id_clinica = ?
+                """, clinicA))
+                .containsEntry("origen", "manual")
+                .containsEntry("estado_conexion", "conectado_sin_plantillas")
+                .containsEntry("phone_number_id", manualPhone);
+        assertThat(platformDb.queryForObject(
+                "select waba_id from credenciales_whatsapp where id_clinica = ?",
+                String.class, clinicA)).isNull();
+        assertThat(platformDb.queryForObject(
+                "select pin_cifrado from credenciales_whatsapp where id_clinica = ?",
+                byte[].class, clinicA)).isNull();
+        assertThat(platformDb.queryForObject(
+                "select desconectado_en from credenciales_whatsapp where id_clinica = ?",
+                java.sql.Timestamp.class, clinicA)).isNull();
+        assertThat(platformDb.queryForObject(
+                "select motivo_desconexion from credenciales_whatsapp where id_clinica = ?",
+                String.class, clinicA)).isNull();
+    }
+
+    @Test
     @DisplayName("CP-RF14-30: PARTNER_APP_UNINSTALLED deja la conexión en desconectado")
     void partnerAppUninstalledDisconnects() throws Exception {
         Intent intent = startClinicIntent(tokenA);
@@ -361,13 +426,19 @@ class WhatsAppEmbeddedSignupIntegrationTest {
 
     static final class FakeMetaClient implements WhatsAppEmbeddedSignupClient {
         private boolean pinInvalid;
+        private Runnable duringRegister;
 
         void reset() {
             pinInvalid = false;
+            duringRegister = null;
         }
 
         void pinInvalid() {
             pinInvalid = true;
+        }
+
+        void duringRegister(Runnable hook) {
+            duringRegister = hook;
         }
 
         @Override
@@ -381,6 +452,9 @@ class WhatsAppEmbeddedSignupIntegrationTest {
 
         @Override
         public void registerPhone(String accessToken, String phoneNumberId, String pin, MetaSignupConfig config) {
+            if (duringRegister != null) {
+                duringRegister.run();
+            }
             if (pinInvalid) {
                 throw new MetaSignupException("PIN inválido", true);
             }

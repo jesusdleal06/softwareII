@@ -2,12 +2,14 @@ package co.edu.unipamplona.villadent.modules.clinics.infrastructure.config;
 
 import co.edu.unipamplona.villadent.modules.clinics.application.CompleteWhatsAppEmbeddedSignupService;
 import co.edu.unipamplona.villadent.modules.clinics.application.GetWhatsAppConnectionStatusService;
+import co.edu.unipamplona.villadent.modules.clinics.application.MarkWhatsAppReconnectionRequiredService;
 import co.edu.unipamplona.villadent.modules.clinics.application.RecordWhatsAppAccountEventService;
 import co.edu.unipamplona.villadent.modules.clinics.application.StartWhatsAppEmbeddedSignupService;
 import co.edu.unipamplona.villadent.modules.clinics.application.UpdateWhatsAppTemplatesService;
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.MetaSignupConfig;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.CompleteWhatsAppEmbeddedSignupUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetWhatsAppConnectionStatusUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.MarkWhatsAppReconnectionRequiredUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.RecordWhatsAppAccountEventUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.StartWhatsAppEmbeddedSignupUseCase;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.UpdateWhatsAppTemplatesUseCase;
@@ -83,5 +85,12 @@ public class WhatsAppSignupConfig {
             WhatsAppSignupRepository repository,
             Clock clock) {
         return new RecordWhatsAppAccountEventService(repository, clock);
+    }
+
+    @Bean
+    public MarkWhatsAppReconnectionRequiredUseCase markWhatsAppReconnectionRequiredUseCase(
+            WhatsAppSignupRepository repository,
+            Clock clock) {
+        return new MarkWhatsAppReconnectionRequiredService(repository, clock);
     }
 }

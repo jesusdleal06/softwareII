@@ -2,12 +2,14 @@ package co.edu.unipamplona.villadent.modules.reminders.infrastructure.whatsapp;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicWhatsAppCredentials;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.MarkWhatsAppReconnectionRequiredUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.error.ReminderDeliveryException;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderMessage;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderSender;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import co.edu.unipamplona.villadent.shared.whatsapp.InternationalPhoneFormatter;
+import co.edu.unipamplona.villadent.shared.whatsapp.MetaAuthenticationErrors;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 /**
  * Sends the reminder through the WhatsApp account of the clinic of the current work.
@@ -33,18 +36,22 @@ public class WhatsAppReminderSender implements ReminderSender {
 
     private final RestClient restClient;
     private final GetClinicWhatsAppCredentialsUseCase clinicCredentials;
+    private final MarkWhatsAppReconnectionRequiredUseCase reconnection;
 
     public WhatsAppReminderSender(
             String apiUrl,
-            GetClinicWhatsAppCredentialsUseCase clinicCredentials) {
+            GetClinicWhatsAppCredentialsUseCase clinicCredentials,
+            MarkWhatsAppReconnectionRequiredUseCase reconnection) {
         this.restClient = RestClient.builder().baseUrl(apiUrl).build();
         this.clinicCredentials = clinicCredentials;
+        this.reconnection = reconnection;
     }
 
     @Override
     public void send(ReminderMessage message) {
+        long clinicId = TenantContext.requireClinicId();
         ClinicWhatsAppCredentials clinic = clinicCredentials
-                .forClinic(TenantContext.requireClinicId())
+                .forClinic(clinicId)
                 .orElseThrow(() -> new ReminderDeliveryException(NOT_CONFIGURED));
         String templateName = message.kind() == ReminderKind.CONFIRMACION
                 ? clinic.confirmationTemplate()
@@ -76,13 +83,21 @@ public class WhatsAppReminderSender implements ReminderSender {
                         "name", templateName,
                         "language", Map.of("code", language),
                         "components", components));
-        restClient.post()
-                .uri("/{phoneNumberId}/messages", clinic.phoneNumberId())
-                .header("Authorization", "Bearer " + clinic.token())
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(payload)
-                .retrieve()
-                .toBodilessEntity();
+        try {
+            restClient.post()
+                    .uri("/{phoneNumberId}/messages", clinic.phoneNumberId())
+                    .header("Authorization", "Bearer " + clinic.token())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientResponseException failure) {
+            if (MetaAuthenticationErrors.isAuthenticationError(failure)) {
+                // The stored token was revoked or expired: the clinic must reconnect.
+                reconnection.markRequiresReconnection(clinicId);
+            }
+            throw failure;
+        }
     }
 
     private static Map<String, String> text(String value) {

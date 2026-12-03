@@ -259,6 +259,7 @@ Diseño:
 | `WHATSAPP_META_UNAVAILABLE` | 502 | No pudimos comunicarnos con Meta. Intenta de nuevo en unos minutos. |
 | `WHATSAPP_PERMISSION_DENIED` | 403 | No tienes permiso para conectar el WhatsApp de esta clínica. |
 | `WHATSAPP_CLINIC_NOT_FOUND` | 404 | No se encontró la clínica. |
+| `WHATSAPP_NOT_CONNECTED` | 409 | La clínica no tiene WhatsApp conectado. |
 | `WHATSAPP_ALREADY_CONNECTED` | 409 | Esta clínica ya tiene un WhatsApp conectado. Desconéctalo antes de conectar otro. |
 
 Los errores de Meta se traducen a estos códigos; el detalle técnico (código y `fbtrace_id`) va al log, nunca al navegador.
@@ -427,12 +428,12 @@ B13.9 es el camino crítico: la verificación de negocio y el App Review pueden 
 | --- | --- | --- |
 | D6 | **Decidida (2026-12-02):** A (onboarding) + B (panel); B2 no se implementa en B13 | Define pantallas, permisos y esfuerzo de soporte |
 | D7 | **Decidida:** PIN de 6 dígitos en nuestro formulario, cifrado con `CredentialCipher`, nunca devuelto ni registrado; se usa solo en `POST /{phone-number-id}/register` | Sin PIN no se puede `register`; guardarlo cifrado permite reconectar sin pedirlo otra vez |
-| D8 | **Decidida:** las plantillas se registran en WhatsApp Manager; la app solo guarda sus nombres vía `PUT .../whatsapp/templates`. El estado `conectado_sin_plantillas` dura hasta que haya recordatorio, confirmación y verificación | Define si el estado `conectado_sin_plantillas` es transitorio o normal |
-| D9 | **Decidida:** sin refresco proactivo. Ante un error de autenticación de Meta (`OAuthException`/código 190) o un evento de acceso retirado, la conexión pasa a `requiere_reconexion` (o `desconectado` si es `PARTNER_APP_UNINSTALLED`) | Si caduca, hace falta reconexión proactiva o refresco |
+| D8 | **Decidida e implementada:** las plantillas se registran en WhatsApp Manager; la app solo guarda sus nombres vía `PUT .../whatsapp/templates`. El estado `conectado_sin_plantillas` dura hasta que haya recordatorio, confirmación y verificación | Define si el estado `conectado_sin_plantillas` es transitorio o normal |
+| D9 | **Decidida e implementada:** sin refresco proactivo. Ante un error de autenticación de Meta (`OAuthException`/código 190) o un evento de acceso retirado, la conexión pasa a `requiere_reconexion` (o `desconectado` si es `PARTNER_APP_UNINSTALLED`); el envío sigue fallando y no se reintenta | Si caduca, hace falta reconexión proactiva o refresco |
 | D10 | **Abierta:** qué negocio verificado es dueño de la app | Sin entidad legal el proyecto no pasa Business Verification |
 | D11 | **Decidida (2026-12-02):** v4 fija en `extras: { version: "v4", setup: {} }`; migrar a v5 queda como tarea aparte | v5 ya es la última versión y cambia el onboarding por defecto |
-| D12 | **Decidida:** `META_APP_ID`, `META_CONFIG_ID`, `META_GRAPH_VERSION` (por defecto `v23.0`); `app-id`/`config-id` son públicos y el secreto sigue en `APP_WHATSAPP_APP_SECRET` | Deben quedar en el README de despliegue, sin secretos |
-| D13 | **Decidida:** se permite reconectar sobre una conexión existente; la UI confirma y la sustitución queda auditada | Afecta el mensaje `WHATSAPP_ALREADY_CONNECTED` y la UX |
+| D12 | **Decidida e implementada:** `META_APP_ID`, `META_CONFIG_ID`, `META_GRAPH_VERSION` (por defecto `v23.0`); `app-id`/`config-id` son públicos y el secreto sigue en `APP_WHATSAPP_APP_SECRET` | Deben quedar en el README de despliegue, sin secretos |
+| D13 | **Decidida e implementada:** se permite reconectar sobre una conexión existente; la UI confirma y la sustitución queda auditada. Las credenciales manuales guardadas sobre una conexión embedded la reemplazan (`origen='manual'`, sin `waba_id` ni `pin_cifrado`, estado recalculado) | Afecta el mensaje `WHATSAPP_ALREADY_CONNECTED` y la UX |
 
 ## 13. Supuestos
 
