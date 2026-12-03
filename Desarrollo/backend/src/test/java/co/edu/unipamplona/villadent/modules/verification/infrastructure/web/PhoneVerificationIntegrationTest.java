@@ -25,8 +25,11 @@ import co.edu.unipamplona.villadent.modules.verification.domain.model.Verificati
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationCodeRepository;
 import co.edu.unipamplona.villadent.support.CapturingVerificationReplySender;
 import co.edu.unipamplona.villadent.support.PublicBookingTestSupport;
+import co.edu.unipamplona.villadent.support.TenantTestSupport;
 import co.edu.unipamplona.villadent.support.VerificationTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
+import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -50,7 +53,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -99,6 +104,9 @@ class PhoneVerificationIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate db;
 
     private String uniquePhone() {
         return "3" + ThreadLocalRandom.current().nextInt(100_000_000, 1_000_000_000);
@@ -152,6 +160,11 @@ class PhoneVerificationIntegrationTest {
         sendRaw(PublicBookingTestSupport.payload(
                         "57" + phone, "Mi código de verificación Villadent es " + code))
                 .andExpect(status().isOk());
+    }
+
+    private String decodedWhatsAppText(String whatsappUrl) {
+        String rawQuery = URI.create(whatsappUrl).getRawQuery();
+        return URLDecoder.decode(rawQuery.substring("text=".length()), StandardCharsets.UTF_8);
     }
 
     private ResultActions exchange(String verificationId) throws Exception {
@@ -325,7 +338,7 @@ class PhoneVerificationIntegrationTest {
         String code = JsonPath.read(body, "$.code");
         assertThat(JsonPath.<String>read(body, "$.whatsappUrl"))
                 .isEqualTo("https://wa.me/" + PublicBookingTestSupport.BUSINESS_NUMBER
-                        + "?text=Mi%20c%C3%B3digo%20de%20verificaci%C3%B3n%20Villadent%20es%20" + code);
+                        + "?text=Mi%20c%C3%B3digo%20de%20verificaci%C3%B3n%20de%20Villadent%20es%20" + code);
 
         sendCode(phone, code);
 
@@ -343,6 +356,55 @@ class PhoneVerificationIntegrationTest {
                 .andExpect(jsonPath("$.code").isString());
 
         assertThat(occupying(dentist, date)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("CP-RF02-13: the verification message names the clinic where the site is")
+    void verificationMessageNamesTheClinicShortName() throws Exception {
+        TenantTestSupport.createClinic(db, "clinica-demo", "Clínica Demo", "Demo", true);
+        String phoneNumberId = TenantTestSupport.whatsAppNumberId(db, "clinica-demo");
+        String phone = uniquePhone();
+
+        MvcResult started = mockMvc.perform(post(CODE_REQUESTS)
+                        .header("X-Clinic-Slug", "clinica-demo")
+                        .header(HttpHeaders.HOST, "localhost")
+                        .with(request -> {
+                            request.setRemoteAddr(PublicBookingTestSupport.randomIp());
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"%s\"}".formatted(phone)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String body = started.getResponse().getContentAsString();
+        String verificationId = JsonPath.read(body, "$.verificationId");
+        String code = JsonPath.read(body, "$.code");
+        String text = decodedWhatsAppText(JsonPath.read(body, "$.whatsappUrl"));
+
+        assertThat(text).isEqualTo("Mi código de verificación de Demo es " + code);
+        assertThat(text).doesNotContain("Villadent");
+
+        PublicBookingTestSupport.sendMessage(mockMvc, "57" + phone, text, phoneNumberId);
+
+        mockMvc.perform(post(CODE_REQUESTS + "/{verificationId}/token", verificationId)
+                        .header("X-Clinic-Slug", "clinica-demo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verificationToken").isString());
+    }
+
+    @Test
+    @DisplayName("CP-RF02-13: clinic A's verification message keeps naming Villadent")
+    void verificationMessageNamesClinicA() throws Exception {
+        String phone = uniquePhone();
+        MvcResult started = requestCode(phone)
+                .andExpect(status().isCreated())
+                .andReturn();
+        String body = started.getResponse().getContentAsString();
+        String code = JsonPath.read(body, "$.code");
+        String text = decodedWhatsAppText(JsonPath.read(body, "$.whatsappUrl"));
+
+        assertThat(text).isEqualTo("Mi código de verificación de Villadent es " + code);
+        assertThat(text).doesNotContain("Demo");
     }
 
     @Test
