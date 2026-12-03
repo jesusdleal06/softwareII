@@ -20,7 +20,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 APP_DIR="${APP_DIR:-/opt/agendapro}"
-DEFAULT_IMAGE="ghcr.io/josuerangel2005/softwareii/api"
+DEFAULT_IMAGE="ghcr.io/josuerangel2005/agendapro/api"
 DEPLOY_USER="${SUDO_USER:-root}"
 
 export DEBIAN_FRONTEND=noninteractive

@@ -59,7 +59,7 @@ del API y el timer ejecuta el smoke test si se han configurado ambas URL.
 Si una comprobación falla, se intenta volver a la etiqueta anterior si existe.
 
 **Una sola vez, después de la primera publicación:** el propietario debe hacer
-público el paquete `softwareii/api` (**Package settings → Change visibility**) o
+público el paquete `agendapro/api` (**Package settings → Change visibility**) o
 autenticar a root en la VM con `sudo docker login ghcr.io` y un token
 `read:packages`.
 
