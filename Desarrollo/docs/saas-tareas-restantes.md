@@ -125,7 +125,7 @@ Que la configuración por clínica sea la única fuente de WhatsApp y CORS, sin 
 
 ### Riesgo
 
-`Risk: item 5`: toca configuración de despliegue. Un valor faltante en Render detiene el arranque. Coordina el cambio con el despliegue y ten a mano el valor anterior de cada variable.
+`Risk: item 5`: toca configuración de despliegue. Un valor faltante en el servidor de la API detiene el arranque. Coordina el cambio con el despliegue y ten a mano el valor anterior de cada variable.
 
 ---
 

@@ -11,8 +11,12 @@ Para este proyecto alcanza con tres capas: un **smoke test** no destructivo tras
 cada despliegue, la **suite E2E de Playwright** contra un entorno de pruebas
 aislado y las **pruebas de carga k6** que ya existen para RNF04. Las herramientas
 gratuitas cubren el curso; los servicios de pago (Azure Load Testing, navegadores
-en la nube, Playwright Workspaces) son opcionales y se pagan con el crédito de
-estudiante.
+en la nube, Playwright Workspaces) son opcionales y quedan fuera del alcance
+mientras no se active el crédito de estudiante de Azure.
+
+La plataforma de despliegue elegida es **Oracle Cloud Always Free**, porque la
+suscripción de Azure for Students no se pudo activar. El entorno de pruebas vive
+en la misma nube que producción, en una instancia separada.
 
 Nunca se ejecutan pruebas de carga, estrés, volumen o soak contra producción: el
 plan las ubica en el entorno de pruebas y prohíbe pruebas destructivas en
@@ -31,7 +35,18 @@ producción (secciones 4.2 y 8 del plan).
 | Seguridad estática (SAST) | Código y dependencias | Semgrep, Dependency-Check, `pnpm audit` |
 | Compatibilidad | Navegadores y tamaños | Playwright + servicios de navegadores |
 | Resiliencia | Copias, restauración y caídas | Prueba de restauración de PostgreSQL |
-| Observabilidad y costo | Salud, errores, recordatorios, gasto | Azure Monitor / Application Insights |
+| Observabilidad y costo | Salud, errores, recordatorios, gasto | OCI Monitoring, logs de Docker y Caddy |
+
+## Plataforma de despliegue elegida
+
+| Plataforma | Qué ofrece | Por qué se eligió o no |
+| --- | --- | --- |
+| Oracle Cloud Always Free | 2 OCPU / 12 GB Ampere A1, PostgreSQL propio en Docker, 10 TB de salida | **Elegida.** Cabe en 0 USD, no duerme y permite los tres roles de la RLS. |
+| Azure for Students | 100 USD por 12 meses y servicios gratuitos | No se pudo activar la suscripción. Queda como alternativa evaluada (`Desarrollo/docs/despliegue-produccion.md`, anexo). |
+| Heroku Student Pack + Neon | 13 USD/mes durante 24 meses | Postgres Essential solo entrega la credencial `owner`; sin roles adicionales no se puede montar la RLS ([credenciales](https://devcenter.heroku.com/articles/heroku-postgresql-credentials), [planes](https://devcenter.heroku.com/articles/heroku-postgres-plans)). |
+| Render gratuito | Servicio web y Postgres gratuitos | El servicio se duerme a los 15 minutos sin tráfico ([render.com/docs/free](https://render.com/docs/free)); el recordatorio de las 18:00 (RF05) no se ejecutaría. |
+| Google Compute Engine e2-micro | Instancia gratuita en regiones limitadas | 1 GB de RAM compartida para JVM, PostgreSQL y Caddy; la cuota depende de la región y del disco. No se evaluó a fondo. |
+| Raspberry Pi + Tailscale | Hardware propio actual | Depende de la red doméstica y de un túnel; el objetivo es dejar de depender de ella. |
 
 ## Comparativa de herramientas
 
@@ -47,13 +62,13 @@ producción (secciones 4.2 y 8 del plan).
 | BrowserStack | Navegadores reales en la nube | Plan Automate Mobile gratis por un año con el Student Developer Pack ([browserstack.com/github-students](https://www.browserstack.com/github-students), [education.github.com/pack](https://education.github.com/pack)) | Medio: útil para CP-RNF01-02 si se quiere ampliar |
 | LambdaTest / TestMu AI | Navegadores reales en la nube | Plan Live gratis por un año con el pack ([testmuai.com/github-students](https://www.testmuai.com/github-students/), [education.github.com/pack](https://education.github.com/pack)) | Medio: alternativa a BrowserStack |
 | GitHub Actions | Ejecuta smoke, E2E, SAST y k6 en CI | Gratis para repositorios públicos y para runners autoalojados ([facturación](https://docs.github.com/en/actions/concepts/billing-and-usage), [uso incluido](https://docs.github.com/en/billing/reference/product-usage-included)) | Alto: automatiza la evidencia |
-| Azure Monitor / Application Insights | Métricas, logs y alertas | Primeros 5 GB al mes por cuenta de facturación gratis; métricas de plataforma y registro de actividad gratis ([precios](https://azure.microsoft.com/en-us/pricing/details/monitor/), [FAQ](https://learn.microsoft.com/en-us/azure/azure-monitor/app/application-insights-faq)) | Alto: cierra el ciclo de observabilidad |
+| OCI Monitoring y logs de Docker/Caddy | Métricas, logs y alertas | Incluido en Always Free; el agente de Compute Monitoring no genera costo dentro de los límites ([OCI Monitoring](https://docs.oracle.com/en-us/iaas/Content/Monitoring/home.htm), [Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)) | Alto: cierra el ciclo de observabilidad sin costo |
 
 ## Entorno de pruebas en la nube
 
-No se prueba contra producción. Se levanta un **segundo grupo de recursos** de
-Azure (por ejemplo `agendapro-staging`) con su propia VM, su propio PostgreSQL y
-un frontend de vista previa de Vercel. Reglas:
+No se prueba contra producción. Se levanta un **entorno separado en Oracle Cloud**
+—por ejemplo otra instancia Ampere A1 Always Free, o un compartment con su propia
+VM— con su propio PostgreSQL y un frontend de vista previa de Vercel. Reglas:
 
 - Solo datos ficticios y teléfonos del equipo; nunca datos de pacientes reales.
 - El perfil `demo,e2e` solo se activa en este entorno aislado y con acceso
@@ -61,7 +76,8 @@ un frontend de vista previa de Vercel. Reglas:
   emisor en memoria (`Desarrollo/e2e/README.md`). **Nunca en producción.**
 - El smoke test es no destructivo y puede correr también contra producción; las
   pruebas de carga y los escenarios E2E que crean citas, no.
-- El entorno se apaga al terminar para no consumir crédito.
+- La instancia de pruebas se destruye al terminar para no consumir cuota ni
+  arriesgar la recuperación por inactividad.
 
 ## Cómo ejecutar cada prueba
 
@@ -69,11 +85,9 @@ un frontend de vista previa de Vercel. Reglas:
 
 ```bash
 Desarrollo/deploy/smoke-test.sh \
-  --profile deployed \
-  --api https://api.staging.agendapro.co \
-  --web https://staging.agendapro.co \
-  --clinic-slug villadent \
-  --report "/tmp/smoke-$(date +%Y%m%dT%H%M%S).txt"
+  https://api.staging.agendapro.co \
+  https://staging.agendapro.co \
+  "/tmp/smoke-$(date +%Y%m%dT%H%M%S).txt"
 ```
 
 ### E2E con Playwright
@@ -99,7 +113,7 @@ servir el frontend de staging en 4292; si se prefiere evitar esa fragilidad, la
 mejora pendiente es parametrizar `common.js` con variables de entorno.
 
 ```bash
-ssh -N -L 8092:127.0.0.1:8080 azureuser@<IP_STAGING>
+ssh -N -L 8092:127.0.0.1:8080 ubuntu@<IP_STAGING>
 Desarrollo/perf/run.sh CP-RNF04-02
 ```
 
@@ -146,8 +160,10 @@ revisión de `actuator`.
   copian aquí; confirmarlos antes de presupuestar.
 - La vigencia exacta de los planes gratuitos de BrowserStack y LambdaTest se
   confirma en `education.github.com/pack`.
-- El precio de Vercel Pro y el costo de los recursos fuera de la cobertura
-  gratuita de Azure se consultan en las páginas oficiales.
+- El precio de Vercel Pro y el costo de los recursos fuera de Always Free se
+  consultan en las páginas oficiales de Oracle y Vercel.
+- Confirmar la disponibilidad de la forma Ampere A1 en la región elegida al
+  crear la cuenta; es un supuesto de la propuesta.
 - La fecha de retiro de Microsoft Playwright Testing se verificó en la
   documentación de la API; conviene revisarla antes de adoptar Playwright
   Workspaces.

@@ -14,10 +14,14 @@
 #   CP-RNF03-03 CORS rejects unknown origins; frontend sends security headers
 #
 # Usage:
+#   Desarrollo/deploy/smoke-test.sh <api-base> <front-base> <report-path>
 #   Desarrollo/deploy/smoke-test.sh --profile deployed \
 #       --api https://api.example.com --web https://agendapro.co \
 #       --clinic-slug villadent --platform-host agendapro.co \
 #       --report /tmp/smoke-2026-12-03.txt
+#
+# The positional form takes API base, frontend base and report path, in that
+# order. The flag form is kept for compatibility.
 #
 # Options (environment variable in parentheses):
 #   --profile local|deployed   Checks to run (SMOKE_PROFILE, default deployed)
@@ -50,10 +54,11 @@ WEBHOOK_TOKEN="${SMOKE_WEBHOOK_TOKEN:-}"
 REPORT=""
 
 usage() {
-  sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,49p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 }
 
+POSITIONAL=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --profile) PROFILE="${2:-}"; shift 2 ;;
@@ -64,9 +69,20 @@ while [[ $# -gt 0 ]]; do
     --webhook-token) WEBHOOK_TOKEN="${2:-}"; shift 2 ;;
     --report) REPORT="${2:-}"; shift 2 ;;
     -h|--help) usage ;;
-    *) echo "Unknown option: $1" >&2; exit 2 ;;
+    -*) echo "Unknown option: $1" >&2; exit 2 ;;
+    *) POSITIONAL+=("$1"); shift ;;
   esac
 done
+
+if [[ ${#POSITIONAL[@]} -gt 0 ]]; then
+  if [[ ${#POSITIONAL[@]} -ne 3 ]]; then
+    echo "Positional form expects <api-base> <front-base> <report-path>" >&2
+    exit 2
+  fi
+  [[ -n "$API" ]] || API="${POSITIONAL[0]}"
+  [[ -n "$WEB" ]] || WEB="${POSITIONAL[1]}"
+  [[ -n "$REPORT" ]] || REPORT="${POSITIONAL[2]}"
+fi
 
 case "$PROFILE" in
   local|deployed) ;;
