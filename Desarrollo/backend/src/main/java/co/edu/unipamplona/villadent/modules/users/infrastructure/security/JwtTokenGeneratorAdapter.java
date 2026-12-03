@@ -6,6 +6,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TokenGene
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -34,11 +35,13 @@ public class JwtTokenGeneratorAdapter implements TokenGenerator {
         JwtClaimsSet.Builder claimsBuilder = JwtClaimsSet.builder()
                 .issuer(ISSUER)
                 .subject(user.email())
+                .id(UUID.randomUUID().toString())
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)
                 .claim("role", user.role().name())
                 .claim("name", user.name())
-                .claim("userId", user.id());
+                .claim("userId", user.id())
+                .claim("sv", user.sessionVersion());
         if (user.clinicId() != null) {
             claimsBuilder.claim("clinicId", user.clinicId());
         }

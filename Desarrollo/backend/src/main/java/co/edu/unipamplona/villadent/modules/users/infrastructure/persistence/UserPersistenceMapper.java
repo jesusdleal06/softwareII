@@ -21,7 +21,6 @@ public interface UserPersistenceMapper {
     @Mapping(target = "passwordHash", expression = "java(user.passwordHash())")
     @Mapping(target = "active", expression = "java(user.isActive())")
     @Mapping(target = "emailVerifiedAt", expression = "java(user.emailVerifiedAt())")
-    @Mapping(target = "mustChangePassword", expression = "java(user.mustChangePassword())")
     @Mapping(target = "roleId", source = "roleId")
     @Mapping(target = "clinicId", ignore = true)
     @Mapping(target = "mfaSecretCiphertext", ignore = true)
@@ -44,6 +43,6 @@ public interface UserPersistenceMapper {
                 entity.getMfaSecretCiphertext(),
                 entity.getMfaActivatedAt(),
                 entity.getMfaLastStep(),
-                entity.isMustChangePassword());
+                entity.isMustChangePassword(), entity.getSessionVersion());
     }
 }

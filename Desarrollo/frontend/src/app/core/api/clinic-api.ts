@@ -80,6 +80,8 @@ export interface ReportQuery {
  */
 const CLINIC_REJECTION_CODES: ReadonlySet<string> = new Set(['forbidden', 'clinic_inactive']);
 
+export type SessionRejection = 'session' | 'clinic';
+
 /** Thin HTTP client for `/api/v1`. Every failure is normalized to `ApiError`. */
 @Injectable({ providedIn: 'root' })
 export class ClinicApi {
@@ -88,21 +90,38 @@ export class ClinicApi {
   readonly passwordChangeRequired = this.passwordGate.required;
 
   private readonly bearer = signal<string | null>(null);
-  private sessionRejectedHandler: (() => void) | null = null;
+  private pendingPasswordChange: { bearer: string; requests: number; rejection: SessionRejection | null } | null = null;
+  private sessionTokenReplacedHandler: ((token: string) => void) | null = null;
+  private sessionRejectedHandler: ((reason: SessionRejection) => void) | null = null;
 
   setToken(token: string | null): void {
     if (this.bearer() !== token) {
       this.passwordGate.clear();
+      this.pendingPasswordChange = null;
     }
     this.bearer.set(token);
   }
 
   /**
    * Registers the owner of the staff session (S10), so it can close it when the
-   * backend rejects the clinic of the token. The token is dropped here first.
+   * backend rejects the bearer or its clinic. The token is dropped here first.
    */
-  setSessionRejectedHandler(handler: (() => void) | null): void {
+  setSessionRejectedHandler(handler: ((reason: SessionRejection) => void) | null, onTokenReplaced?: (token: string) => void): void {
     this.sessionRejectedHandler = handler;
+    this.sessionTokenReplacedHandler = onTokenReplaced ?? null;
+  }
+
+  rejectBearer(authorization: string, reason: SessionRejection): void {
+    const token = this.bearer();
+    if (token === null || authorization !== `Bearer ${token}`) return;
+    // The password update may already have invalidated this bearer, while its
+    // replacement is still in flight. Close only if that update does not succeed.
+    if (this.pendingPasswordChange?.bearer === token) {
+      this.pendingPasswordChange.rejection = reason;
+      return;
+    }
+    this.setToken(null);
+    this.sessionRejectedHandler?.(reason);
   }
 
   async login(email: string, password: string): Promise<LoginResponseDto> {
@@ -120,12 +139,24 @@ export class ClinicApi {
   }
 
   async changePassword(currentPassword: string, newPassword: string): Promise<void> {
-    const version = this.passwordGate.version;
-    await this.request(
-      this.http.put<void>('/api/v1/auth/password', { currentPassword, newPassword }, { headers: this.auth() }),
-    );
-    if (version === this.passwordGate.version) {
-      this.passwordGate.clear();
+    const previous = this.bearer();
+    const pending = previous === null ? null
+      : (this.pendingPasswordChange ??= { bearer: previous, requests: 0, rejection: null });
+    if (pending) pending.requests++;
+    try {
+      const { token } = await this.request(
+        this.http.put<{ token: string }>('/api/v1/auth/password',
+          { currentPassword, newPassword }, { headers: this.auth() }),
+      );
+      if (previous !== null && this.bearer() === previous) {
+        this.setToken(token);
+        this.sessionTokenReplacedHandler?.(token);
+      }
+    } finally {
+      if (pending && --pending.requests === 0 && this.pendingPasswordChange === pending) {
+        this.pendingPasswordChange = null;
+        if (pending.rejection) this.rejectBearer(`Bearer ${pending.bearer}`, pending.rejection);
+      }
     }
   }
 
@@ -687,13 +718,13 @@ export class ClinicApi {
   }
 
   private async request<T>(request: Observable<T>): Promise<T> {
+    const bearer = this.bearer();
     try {
       return await firstValueFrom(request);
     } catch (error) {
       const apiError = toApiError(error);
-      if (this.isClinicRejection(apiError)) {
-        this.setToken(null);
-        this.sessionRejectedHandler?.();
+      if (bearer !== null && this.isClinicRejection(apiError)) {
+        this.rejectBearer(`Bearer ${bearer}`, 'clinic');
       }
       throw apiError;
     }

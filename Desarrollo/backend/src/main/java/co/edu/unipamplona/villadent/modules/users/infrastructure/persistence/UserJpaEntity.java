@@ -25,7 +25,7 @@ public class UserJpaEntity {
     @Column(name = "correo", nullable = false, unique = true)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "password_hash", nullable = false, updatable = false)
     private String passwordHash;
 
     @Column(name = "id_rol", nullable = false)
@@ -42,8 +42,11 @@ public class UserJpaEntity {
     private Instant emailVerifiedAt;
 
     /** True while a temporary password handed out by the platform must be changed. */
-    @Column(name = "debe_cambiar_password", nullable = false)
+    @Column(name = "debe_cambiar_password", nullable = false, insertable = false, updatable = false)
     private boolean mustChangePassword;
+
+    @Column(name = "version_sesion", nullable = false, insertable = false, updatable = false)
+    private int sessionVersion;
 
     /**
      * Second factor (V23). Read only from Hibernate's point of view: the column is
@@ -128,8 +131,8 @@ public class UserJpaEntity {
         return mustChangePassword;
     }
 
-    public void setMustChangePassword(boolean mustChangePassword) {
-        this.mustChangePassword = mustChangePassword;
+    public int getSessionVersion() {
+        return sessionVersion;
     }
 
     public byte[] getMfaSecretCiphertext() {

@@ -42,6 +42,7 @@ public final class User {
     private final Instant mfaActivatedAt;
     private final Long mfaLastStep;
     private final boolean mustChangePassword;
+    private final int sessionVersion;
 
     public User(Long id, String name, String email, String passwordHash, Role role, boolean active) {
         this(id, name, email, passwordHash, role, active, null, UNKNOWN_VERIFICATION_MOMENT, null, null, null);
@@ -99,6 +100,14 @@ public final class User {
             Instant mfaActivatedAt,
             Long mfaLastStep,
             boolean mustChangePassword) {
+        this(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt,
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep, mustChangePassword, 0);
+    }
+
+    public User(
+            Long id, String name, String email, String passwordHash, Role role, boolean active,
+            Long clinicId, Instant emailVerifiedAt, byte[] mfaSecretCiphertext,
+            Instant mfaActivatedAt, Long mfaLastStep, boolean mustChangePassword, int sessionVersion) {
         this.id = id;
         this.name = requireName(name);
         this.email = normalizeEmail(email);
@@ -111,6 +120,7 @@ public final class User {
         this.mfaActivatedAt = mfaActivatedAt;
         this.mfaLastStep = mfaLastStep;
         this.mustChangePassword = mustChangePassword;
+        this.sessionVersion = sessionVersion;
     }
 
     /** An account born verified: the clinic has no mailbox that could prove the address. */
@@ -146,18 +156,18 @@ public final class User {
 
     public User changeActive(boolean active) {
         return new User(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt,
-                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep, mustChangePassword);
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep, mustChangePassword, sessionVersion);
     }
 
     public User changeIdentity(String name, String email) {
         return new User(id, name, email, passwordHash, role, active, clinicId, emailVerifiedAt,
-                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep, mustChangePassword);
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep, mustChangePassword, sessionVersion);
     }
 
     public User markEmailVerified(Instant verifiedAt) {
         return new User(id, name, email, passwordHash, role, active, clinicId,
                 Objects.requireNonNull(verifiedAt, "verifiedAt is required"),
-                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep, mustChangePassword);
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep, mustChangePassword, sessionVersion);
     }
 
     /**
@@ -165,10 +175,10 @@ public final class User {
      * temporary flag: the account is no longer forced to change anything. The second
      * factor is preserved on purpose: changing the password never weakens the login.
      */
-    public User changePassword(String newPasswordHash) {
+    public User changePassword(String newPasswordHash, int newSessionVersion) {
         return new User(id, name, email, requirePasswordHash(newPasswordHash), role, active,
                 clinicId, emailVerifiedAt, mfaSecretCiphertext, mfaActivatedAt, mfaLastStep,
-                false);
+                false, newSessionVersion);
     }
 
     public static String normalizeEmail(String email) {
@@ -250,6 +260,10 @@ public final class User {
      */
     public boolean mustChangePassword() {
         return mustChangePassword;
+    }
+
+    public int sessionVersion() {
+        return sessionVersion;
     }
 
     public boolean hasMfaSecret() {

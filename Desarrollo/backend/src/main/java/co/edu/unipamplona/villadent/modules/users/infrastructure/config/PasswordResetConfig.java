@@ -11,6 +11,9 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivers.ResetPlat
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.AfterCommitExecutor;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationSecrets;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordUpdate;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TokenGenerator;
+import co.edu.unipamplona.villadent.shared.error.ProblemDetailAuthenticationEntryPoint;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordResetSender;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordResetTokenRepository;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PlatformPasswordReset;
@@ -31,9 +34,6 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class PasswordResetConfig {
 
-    /** Spring Security's chain runs at -100 and tenancy at -90; this one follows both. */
-    private static final int MUST_CHANGE_FILTER_ORDER = -80;
-
     @Bean
     public RequestPasswordResetUseCase requestPasswordResetUseCase(
             UserRepository users,
@@ -47,18 +47,18 @@ public class PasswordResetConfig {
 
     @Bean
     public ResetPasswordUseCase resetPasswordUseCase(
-            UserRepository users,
+            PasswordUpdate passwords,
             PasswordResetTokenRepository tokens,
             EmailVerificationSecrets secrets,
             PasswordHasher passwordHasher,
             Clock clock) {
-        return new ResetPasswordService(users, tokens, secrets, passwordHasher, clock);
+        return new ResetPasswordService(passwords, tokens, secrets, passwordHasher, clock);
     }
 
     @Bean
     public ChangePasswordUseCase changePasswordUseCase(
-            UserRepository users, PasswordHasher passwordHasher) {
-        return new ChangePasswordService(users, passwordHasher);
+            UserRepository users, PasswordHasher passwordHasher, PasswordUpdate passwords, TokenGenerator tokens) {
+        return new ChangePasswordService(users, passwordHasher, passwords, tokens);
     }
 
     @Bean
@@ -92,16 +92,17 @@ public class PasswordResetConfig {
 
     @Bean
     public MustChangePasswordFilter mustChangePasswordFilter(
-            UserRepository users, ObjectMapper objectMapper) {
-        return new MustChangePasswordFilter(users, objectMapper);
+            UserRepository users, ObjectMapper objectMapper, ProblemDetailAuthenticationEntryPoint entryPoint) {
+        return new MustChangePasswordFilter(users, objectMapper, entryPoint);
     }
 
+    /** Registered in the security chain, not as a second servlet filter. */
     @Bean
     public FilterRegistrationBean<MustChangePasswordFilter> mustChangePasswordFilterRegistration(
             MustChangePasswordFilter filter) {
         FilterRegistrationBean<MustChangePasswordFilter> registration =
                 new FilterRegistrationBean<>(filter);
-        registration.setOrder(MUST_CHANGE_FILTER_ORDER);
+        registration.setEnabled(false);
         return registration;
     }
 }

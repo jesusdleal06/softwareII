@@ -6,7 +6,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import co.edu.unipamplona.villadent.TestcontainersConfiguration;
+import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
+import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordHasher;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
 import co.edu.unipamplona.villadent.support.TenantTestSupport;
 import co.edu.unipamplona.villadent.support.VerificationTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
@@ -52,6 +55,7 @@ class TenantProbeIntegrationTest {
     @Autowired JdbcTemplate db;
     @Autowired PasswordHasher hasher;
     @Autowired JwtEncoder jwtEncoder;
+    @Autowired UserRepository users;
 
     long clinicB;
     String tokenA;
@@ -207,10 +211,10 @@ class TenantProbeIntegrationTest {
         assertThat(s).isEqualTo(403);
     }
 
-    String mint(String role, Long clinicId) {
+    String mintLegacyToken(String role, Long clinicId, long userId) {
         JwtClaimsSet.Builder c = JwtClaimsSet.builder().issuer("agendapro").subject("probe@example.test")
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(600))
-                .claim("role", role).claim("name", "Probe").claim("userId", 999_999L);
+                .claim("role", role).claim("name", "Probe").claim("userId", userId);
         if (clinicId != null) {
             c.claim("clinicId", clinicId);
         }
@@ -222,14 +226,16 @@ class TenantProbeIntegrationTest {
     @DisplayName("CP-RF14-05 probe: a staff JWT without clinicId is rejected with 401")
     void staffJwtWithoutClinicIsRejected() throws Exception {
         int s = run("GET /appointments no-clinicId", get("/api/v1/appointments").param("date", workingDay().toString())
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + mint("AUXILIAR", null))).getResponse().getStatus();
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + mintLegacyToken("AUXILIAR", null, userB))).getResponse().getStatus();
         assertThat(s).isEqualTo(401);
     }
 
     @Test
     @DisplayName("CP-RF14-13 probe: a PLATAFORMA JWT cannot use clinic staff endpoints, even with a slug")
     void platformTokenOnClinicEndpoints() throws Exception {
-        String t = "Bearer " + mint("PLATAFORMA", null);
+        User platform = users.save(User.create("Platform administrator",
+                TenantTestSupport.uniqueEmail("platform"), hasher.hash(PASSWORD), Role.PLATAFORMA));
+        String t = "Bearer " + mintLegacyToken("PLATAFORMA", null, platform.id());
         int s1 = run("PLATAFORMA GET /appointments slug=B", get("/api/v1/appointments")
                 .param("date", workingDay().toString()).header(SLUG, B)
                 .header(HttpHeaders.AUTHORIZATION, t)).getResponse().getStatus();

@@ -5,6 +5,7 @@ import co.edu.unipamplona.villadent.shared.e2e.E2eWhatsAppInboundController;
 import co.edu.unipamplona.villadent.shared.error.ProblemDetailAccessDeniedHandler;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.ClinicRepository;
 import co.edu.unipamplona.villadent.shared.error.ProblemDetailAuthenticationEntryPoint;
+import co.edu.unipamplona.villadent.modules.users.infrastructure.security.MustChangePasswordFilter;
 import jakarta.servlet.DispatcherType;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -40,6 +41,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 
@@ -201,7 +203,9 @@ public class SecurityConfig {
             HttpSecurity http,
             ProblemDetailAuthenticationEntryPoint authenticationEntryPoint,
             ProblemDetailAccessDeniedHandler accessDeniedHandler,
-            Environment environment) throws Exception {
+            Environment environment,
+            ObjectProvider<MustChangePasswordFilter> passwordFilter) throws Exception {
+        passwordFilter.ifAvailable(filter -> http.addFilterBefore(filter, AuthorizationFilter.class));
         http
             .csrf(csrf -> csrf.disable())
             .cors(Customizer.withDefaults())
@@ -247,9 +251,9 @@ public class SecurityConfig {
                         .hasAnyRole("AUXILIAR", "ODONTOLOGO")
                     .anyRequest().authenticated();
             })
-            .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt
-                .decoder(jwtDecoder())
-                .jwtAuthenticationConverter(jwtAuthenticationConverter())));
+            .oauth2ResourceServer(oauth2 -> oauth2.authenticationEntryPoint(authenticationEntryPoint)
+                .jwt(jwt -> jwt.decoder(jwtDecoder())
+                    .jwtAuthenticationConverter(jwtAuthenticationConverter())));
         return http.build();
     }
 }
