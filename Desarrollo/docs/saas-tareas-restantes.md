@@ -1,5 +1,7 @@
 # Tareas restantes — especificación para implementar una por una
 
+> **Estado al 2026-12-03: documento histórico.** Las tareas que lista ya están en `main`: A11 (cada envío lee las credenciales de WhatsApp de su clínica con `GetClinicWhatsAppCredentialsUseCase#forClinic`), A14 (`V18__cleanup_legacy_clinic_hours.sql`) y A15 (en `application.properties` solo quedan los ajustes de plataforma `app.whatsapp.*`; el número, el token, las plantillas y el idioma viven cifrados en `credenciales_whatsapp`). Se conserva como registro de cómo se especificaron; no describe trabajo pendiente.
+
 Complemento de [`saas-tareas-dev-a-backend.md`](saas-tareas-dev-a-backend.md) y [`saas-tareas-dev-b-frontend-integraciones.md`](saas-tareas-dev-b-frontend-integraciones.md). Aquellas listan las tareas A y B completas; este documento describe **solo lo que falta**: A11, A14, A15 y el ítem pendiente de la Tarea 0.
 
 Estado de partida verificado el 2026-11-28 sobre `main` en `ecea8c6`: A1–A10, A12 y A13 están terminadas; A11 y A15 están a medias; A14 no existe; la Tarea 0 tiene D0 decidida y el contrato §6.0 sin acordar.
