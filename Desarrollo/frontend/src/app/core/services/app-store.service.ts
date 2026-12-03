@@ -165,6 +165,7 @@ export class AppStore {
           ? {
               ...assistant,
               name: profile.fullName,
+              position: profile.position,
               description: profile.description,
               photoUrl: profile.photoUrl,
             }

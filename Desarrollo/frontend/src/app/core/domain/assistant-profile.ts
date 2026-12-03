@@ -1,15 +1,21 @@
 import { MAX_DESCRIPTION_LENGTH } from './dentist-profile';
 
-/** The four name parts plus the description the assistant publishes. */
+/** Longest cargo the assistant may publish (S2/S4). */
+export const MAX_POSITION_LENGTH = 80;
+
+/** The four name parts, her own position and the description the assistant publishes. */
 export interface AssistantProfileInput {
   firstName: string;
   secondName: string;
   firstSurname: string;
   secondSurname: string;
+  position: string;
   description: string;
 }
 
-export type AssistantProfileErrors = Partial<Record<'firstName' | 'firstSurname' | 'description', string>>;
+export type AssistantProfileErrors = Partial<
+  Record<'firstName' | 'firstSurname' | 'position' | 'description', string>
+>;
 
 /**
  * Client-side rules for the assistant profile form (S2, S4); empty object when valid.
@@ -22,6 +28,12 @@ export function validateAssistantProfile(input: AssistantProfileInput): Assistan
   }
   if (!(input.firstSurname ?? '').trim()) {
     errors.firstSurname = 'El primer apellido es obligatorio.';
+  }
+  const position = (input.position ?? '').trim();
+  if (!position) {
+    errors.position = 'El cargo es obligatorio.';
+  } else if (position.length > MAX_POSITION_LENGTH) {
+    errors.position = 'El cargo no puede superar 80 caracteres.';
   }
   if (!input.description.trim()) {
     errors.description = 'La descripción es obligatoria.';

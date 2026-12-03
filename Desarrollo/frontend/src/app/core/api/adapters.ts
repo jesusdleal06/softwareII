@@ -37,6 +37,9 @@ const ORIGIN: Record<ApiOrigin, AppointmentOrigin> = {
   MANUAL: 'Manual',
 };
 
+/** Position the public card and profile show when the payload does not carry one. */
+const DEFAULT_POSITION = 'Auxiliar administrativa';
+
 export function mapRole(role: 'AUXILIAR' | 'ODONTOLOGO'): Role {
   return role === 'ODONTOLOGO' ? 'Odontóloga' : 'Auxiliar administrativa';
 }
@@ -58,6 +61,7 @@ export function mapAssistant(dto: AssistantDto): Assistant {
   return {
     id: String(dto.id),
     name: dto.name,
+    position: dto.position ?? DEFAULT_POSITION,
     description: dto.description ?? '',
     initials: initials(dto.name),
     photoUrl: dto.photoUrl ?? null,
@@ -91,6 +95,7 @@ export function mapAssistantProfile(dto: AssistantProfileDto): AssistantProfile 
     firstSurname: dto.firstSurname ?? '',
     secondSurname: dto.secondSurname,
     fullName: dto.fullName,
+    position: dto.position ?? DEFAULT_POSITION,
     photoUrl: dto.photoUrl,
     description: dto.description ?? '',
   };

@@ -1,6 +1,8 @@
 export interface Assistant {
   id: string;
   name: string;
+  /** Her own position («Auxiliar administrativa»), shown under her name. */
+  position: string;
   description: string;
   initials: string;
   /** Cloudinary photo URL; null when the assistant has not uploaded one. */
@@ -16,6 +18,7 @@ export interface AssistantProfile {
   secondSurname: string | null;
   fullName: string;
   photoUrl: string | null;
+  position: string;
   description: string;
 }
 
@@ -25,5 +28,6 @@ export interface AssistantProfileForm {
   secondName: string;
   firstSurname: string;
   secondSurname: string;
+  position: string;
   description: string;
 }

@@ -5,6 +5,8 @@ import { vi } from 'vitest';
 import { ApiError } from '../api/api-error';
 import {
   AssistantDto,
+  AssistantProfileDto,
+  AssistantProfilePayload,
   LoginResponseDto,
   ManagedAppointmentDto,
   PublicAppointmentDto,
@@ -105,6 +107,34 @@ function createApi() {
     ),
     dentists: vi.fn(() => Promise.resolve([dentist])),
     assistants: vi.fn(() => Promise.resolve<AssistantDto[]>([])),
+    assistantProfile: vi.fn(() =>
+      Promise.resolve<AssistantProfileDto>({
+        id: 2,
+        firstName: 'Ana',
+        secondName: 'María',
+        firstSurname: 'Rueda',
+        secondSurname: null,
+        fullName: 'Ana María Rueda',
+        position: 'Auxiliar administrativa',
+        photoUrl: null,
+        description: 'Te recibe en recepción.',
+      }),
+    ),
+    saveAssistantProfile: vi.fn((payload: AssistantProfilePayload) =>
+      Promise.resolve<AssistantProfileDto>({
+        id: 2,
+        firstName: payload.firstName,
+        secondName: payload.secondName,
+        firstSurname: payload.firstSurname,
+        secondSurname: payload.secondSurname,
+        fullName: [payload.firstName, payload.secondName, payload.firstSurname, payload.secondSurname]
+          .filter((part): part is string => !!part)
+          .join(' '),
+        position: payload.position,
+        photoUrl: null,
+        description: payload.description,
+      }),
+    ),
     staffDentists: vi.fn(() => Promise.resolve([staffDentist, { ...staffDentist, id: 2, name: 'Dr. Andrés Peña', userId: null }])),
     procedures: vi.fn(() => Promise.resolve([procedure])),
     availability: vi.fn(() => Promise.resolve({ dentistId: 1, procedureId: 1, date: THURSDAY, slots: ['10:00', '10:30'] })),
@@ -187,7 +217,13 @@ describe('AppStore', () => {
   it('loads the assistants of «Nuestro equipo» with the public catalogs', async () => {
     const { store, api } = setup();
     api.assistants.mockResolvedValue([
-      { id: 2, name: 'Ana María Rueda', photoUrl: null, description: 'Te recibe en recepción.' },
+      {
+        id: 2,
+        name: 'Ana María Rueda',
+        position: 'Recepcionista',
+        photoUrl: null,
+        description: 'Te recibe en recepción.',
+      },
     ]);
 
     await store.ensureCatalogs();
@@ -196,11 +232,38 @@ describe('AppStore', () => {
       {
         id: '2',
         name: 'Ana María Rueda',
+        position: 'Recepcionista',
         description: 'Te recibe en recepción.',
         initials: 'AM',
         photoUrl: null,
       },
     ]);
+  });
+
+  // S5: saving her profile refreshes the public card without a reload, cargo included.
+  it('CP-RF11-19: saving the assistant profile refreshes her card with the new position', async () => {
+    const { store, api } = setup();
+    api.assistants.mockResolvedValue([
+      {
+        id: 2,
+        name: 'Ana María Rueda',
+        position: 'Auxiliar administrativa',
+        photoUrl: null,
+        description: 'Te recibe en recepción.',
+      },
+    ]);
+
+    await store.ensureCatalogs();
+    await store.saveAssistantProfile({
+      firstName: 'Ana',
+      secondName: 'María',
+      firstSurname: 'Rueda',
+      secondSurname: null,
+      position: 'Recepcionista',
+      description: 'Te recibe en recepción.',
+    });
+
+    expect(store.assistants()[0].position).toBe('Recepcionista');
   });
 
   // A clinic may have no assistant at all: the empty list is still a finished load.

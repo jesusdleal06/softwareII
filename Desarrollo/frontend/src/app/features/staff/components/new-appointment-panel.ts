@@ -194,7 +194,7 @@ export class NewAppointmentPanel implements OnInit {
     this.errors.set(errors);
     const { dentistId, procedureId, date, time } = this.selection();
     if (!dentistId || !procedureId || !date || !time) {
-      this.warn('Completa odontólogo, procedimiento, día y hora.');
+      this.warn('Completa procedimiento, odontólogo, día y hora.');
       return;
     }
     if (Object.keys(errors).length > 0) return;

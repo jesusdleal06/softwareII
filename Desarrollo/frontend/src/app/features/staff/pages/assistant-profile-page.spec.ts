@@ -14,6 +14,7 @@ const PROFILE: AssistantProfile = {
   secondSurname: null,
   fullName: 'Ana María Rueda',
   photoUrl: 'https://example.test/ana.jpg',
+  position: 'Auxiliar administrativa',
   description: 'Acompaña a los pacientes en recepción y agenda sus citas.',
 };
 
@@ -72,6 +73,8 @@ describe('AssistantProfilePage', () => {
     expect(field(el, 'perfil-segundo-nombre').value).toBe('María');
     expect(field(el, 'perfil-primer-apellido').value).toBe('Rueda');
     expect(field(el, 'perfil-segundo-apellido').value).toBe('');
+    // S4: her own position loads into the «Cargo» field.
+    expect(field(el, 'perfil-cargo').value).toBe(PROFILE.position);
     expect((el.querySelector('#perfil-descripcion') as HTMLTextAreaElement).value).toBe(
       PROFILE.description,
     );
@@ -117,6 +120,25 @@ describe('AssistantProfilePage', () => {
     expect(store.saveAssistantProfile).not.toHaveBeenCalled();
   });
 
+  // S4: the cargo is hers, required, and at most 80 characters.
+  it('CP-RF11-14: blocks saving without a cargo', async () => {
+    const el = await render();
+    setValue(el, 'perfil-cargo', '   ');
+    submit(el);
+    await settle();
+    expect(text(el)).toContain('El cargo es obligatorio.');
+    expect(store.saveAssistantProfile).not.toHaveBeenCalled();
+  });
+
+  it('CP-RF11-14: rejects a cargo over 80 characters', async () => {
+    const el = await render();
+    setValue(el, 'perfil-cargo', 'a'.repeat(81));
+    submit(el);
+    await settle();
+    expect(text(el)).toContain('El cargo no puede superar 80 caracteres.');
+    expect(store.saveAssistantProfile).not.toHaveBeenCalled();
+  });
+
   it('CP-RF11-14: saves the profile sending the optional names as null', async () => {
     const el = await render();
     setValue(el, 'perfil-segundo-nombre', '');
@@ -130,9 +152,30 @@ describe('AssistantProfilePage', () => {
       secondName: null,
       firstSurname: 'Rueda',
       secondSurname: null,
+      position: PROFILE.position,
       description: PROFILE.description,
     });
     expect(text(el)).toContain('Guardaste los cambios de tu perfil.');
+  });
+
+  // S4/S6: the cargo travels in the payload and is published in the live preview.
+  it('CP-RF11-19: saves her cargo in the payload and shows it in the preview', async () => {
+    const el = await render();
+    setValue(el, 'perfil-cargo', 'Recepcionista');
+    submit(el);
+    await settle();
+    await settle();
+    fixture.detectChanges();
+    expect(store.saveAssistantProfile).toHaveBeenCalledWith({
+      firstName: 'Ana',
+      secondName: 'María',
+      firstSurname: 'Rueda',
+      secondSurname: null,
+      position: 'Recepcionista',
+      description: PROFILE.description,
+    });
+    const preview = el.querySelector('[aria-labelledby="perfil-vista-previa"]') as HTMLElement;
+    expect(text(preview)).toContain('Recepcionista');
   });
 
   it('keeps the previous photo and explains a failed upload', async () => {
@@ -216,6 +259,17 @@ describe('AssistantProfilePage', () => {
     fixture.detectChanges();
     expect(text(el.querySelector('#perfil-descripcion-error') as HTMLElement)).toContain(
       'La descripción no puede superar 500 caracteres.',
+    );
+  });
+
+  it('shows a server 400 for the cargo under the cargo field', async () => {
+    store.saveAssistantProfile.mockRejectedValue(new ApiError(400, null, 'El cargo es obligatorio.'));
+    const el = await render();
+    submit(el);
+    await settle();
+    fixture.detectChanges();
+    expect(text(el.querySelector('#perfil-cargo-error') as HTMLElement)).toContain(
+      'El cargo es obligatorio.',
     );
   });
 });

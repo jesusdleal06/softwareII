@@ -154,7 +154,9 @@ describe('ClinicCreateForm', () => {
     let cancelled = 0;
     fixture.componentInstance.cancelForm.subscribe(() => (cancelled += 1));
 
-    const actions = Array.from(el(fixture).querySelectorAll('button')).map((button) => text(button));
+    const actions = Array.from(el(fixture).querySelectorAll('button'))
+      .map((button) => text(button))
+      .filter((label) => label.length > 0);
     expect(actions).toEqual(['Crear clínica', 'Cancelar']);
 
     fill(fixture, VALID);

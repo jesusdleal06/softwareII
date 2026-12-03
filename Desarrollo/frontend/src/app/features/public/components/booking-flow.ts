@@ -28,7 +28,7 @@ import { SlotPicker, SlotSelection } from '../../../shared/booking/slot-picker';
 
 const STEPS = ['Elige tu horario', 'Tus datos', 'Confirma tu cita'] as const;
 const CONFLICT_MESSAGE = 'Este horario acaba de ser ocupado. Por favor elige otro.';
-const INCOMPLETE_MESSAGE = 'Selecciona el odontólogo, el procedimiento, el día y la hora para continuar.';
+const INCOMPLETE_MESSAGE = 'Selecciona el procedimiento, el odontólogo, el día y la hora para continuar.';
 const POLL_INTERVAL_MS = 3000;
 const VERIFICATION_STORAGE_KEY = 'villadent.phone-verification';
 const VERIFICATION_TOKEN_TTL_MS = 15 * 60 * 1000;
@@ -130,7 +130,7 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
             <h1 tabindex="-1" class="text-2xl font-normal tracking-tight text-balance text-foreground">{{ steps[current - 1] }}</h1>
             @switch (current) {
               @case (1) {
-                <p class="page-subtitle">Cada odontólogo tiene su propia agenda.</p>
+                <p class="page-subtitle">Empieza por el procedimiento y elige al odontólogo que lo realiza.</p>
               }
               @case (3) {
                 <p class="page-subtitle">Revisa que todo esté correcto antes de confirmar.</p>
@@ -157,7 +157,7 @@ const EMPTY_SELECTION: SlotSelection = { dentistId: '', procedureId: '', date: '
                   <p id="booking-continue-hint" appAlertMessage>{{ message }}</p>
                 } @else {
                   <p id="booking-continue-hint" class="text-sm text-muted-foreground">
-                    Para continuar, elige odontólogo, procedimiento, día y hora.
+                    Para continuar, elige procedimiento, odontólogo, día y hora.
                   </p>
                 }
               }

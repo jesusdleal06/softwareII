@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { SelectField, SelectOption, TextField } from './field';
@@ -10,6 +10,7 @@ import { SelectField, SelectOption, TextField } from './field';
     <app-text-field fieldId="nombre" label="Nombre" placeholder="Ej: Ana" hint="Escribe tu nombre" />
     <app-text-field fieldId="correo" label="Correo" [required]="true" />
     <app-select-field fieldId="procedimiento" label="Procedimiento" [options]="options" placeholder="Elige" />
+    <app-text-field fieldId="clave" label="Contraseña" type="password" />
   `,
 })
 class Host {
@@ -17,8 +18,10 @@ class Host {
 }
 
 describe('Field primitives', () => {
+  let fixture: ComponentFixture<Host>;
+
   function render(): HTMLElement {
-    const fixture = TestBed.createComponent(Host);
+    fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -76,5 +79,29 @@ describe('Field primitives', () => {
     const options = Array.from(select.querySelectorAll('option')).map((o) => o.textContent?.trim());
     expect(options).toEqual(['Elige', 'Limpieza']);
     expect(select.className).toContain('appearance-none');
+  });
+
+  it('hides a password field and reveals it from the eye button', () => {
+    const el = render();
+    const input = el.querySelector('#clave') as HTMLInputElement;
+    expect(input.type).toBe('password');
+    expect(input.className).toContain('pr-12');
+
+    const toggle = el.querySelector('[aria-label="Mostrar contraseña"]') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe('clave');
+
+    toggle.click();
+    fixture.detectChanges();
+
+    expect((el.querySelector('#clave') as HTMLInputElement).type).toBe('text');
+    const hide = el.querySelector('[aria-label="Ocultar contraseña"]') as HTMLButtonElement;
+    expect(hide.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('adds no eye button to fields that are not passwords', () => {
+    const el = render();
+    const emailField = el.querySelector('#correo')?.closest('app-text-field') as HTMLElement;
+    expect(emailField.querySelector('button')).toBeNull();
   });
 });

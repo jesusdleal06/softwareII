@@ -48,6 +48,7 @@ describe('mapAssistant', () => {
   const ASSISTANT = {
     id: 4,
     name: 'Ana María Rueda',
+    position: 'Recepcionista',
     photoUrl: null,
     description: null,
   };
@@ -56,10 +57,18 @@ describe('mapAssistant', () => {
     expect(mapAssistant(ASSISTANT)).toEqual({
       id: '4',
       name: 'Ana María Rueda',
+      position: 'Recepcionista',
       description: '',
       initials: 'AM',
       photoUrl: null,
     });
+  });
+
+  // S3: an older payload has no `position`; the card must still show a cargo.
+  it('falls back to «Auxiliar administrativa» when the payload has no position', () => {
+    expect(mapAssistant({ ...ASSISTANT, position: undefined }).position).toBe(
+      'Auxiliar administrativa',
+    );
   });
 
   it('keeps the photo and the description of a complete card', () => {
@@ -82,6 +91,7 @@ describe('mapAssistantProfile', () => {
     secondSurname: null,
     fullName: 'Ana Rueda',
     photoUrl: null,
+    position: 'Auxiliar administrativa',
     description: null,
   };
 
@@ -90,6 +100,13 @@ describe('mapAssistantProfile', () => {
     expect(profile.description).toBe('');
     expect(profile.photoUrl).toBeNull();
     expect(profile.fullName).toBe('Ana Rueda');
+    expect(profile.position).toBe('Auxiliar administrativa');
+  });
+
+  it('falls back to «Auxiliar administrativa» when the profile has no position', () => {
+    expect(mapAssistantProfile({ ...MIGRATED, position: undefined }).position).toBe(
+      'Auxiliar administrativa',
+    );
   });
 
   it('maps a single-token legacy name with null first name and surname to empty strings', () => {

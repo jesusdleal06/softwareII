@@ -30,6 +30,7 @@ describe('AdminStaffPage', () => {
   it('CP-RF13-08: asks for the specialty only when the new member is an odontólogo', async () => {
     const fixture = TestBed.createComponent(AdminStaffPage);
     await fixture.componentInstance.load();
+    fixture.componentInstance.openCreate();
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
 

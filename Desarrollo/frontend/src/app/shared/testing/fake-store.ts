@@ -55,6 +55,7 @@ export const ASSISTANTS: Assistant[] = [
   {
     id: 'a1',
     name: 'Ana María Rueda',
+    position: 'Auxiliar administrativa',
     description: 'Te recibe en recepción y agenda tu cita.',
     initials: 'AM',
     photoUrl: 'https://example.test/ana.jpg',
@@ -62,6 +63,7 @@ export const ASSISTANTS: Assistant[] = [
   {
     id: 'a2',
     name: 'Sofía Contreras',
+    position: 'Recepcionista',
     description: 'Acompaña los tratamientos y resuelve tus dudas.',
     initials: 'SC',
     photoUrl: null,
@@ -117,6 +119,7 @@ export function createFakeStore(options: { now?: Date; session?: Session | null;
     secondSurname: null,
     fullName: 'Ana María Rueda',
     photoUrl: 'https://example.test/ana.jpg',
+    position: 'Auxiliar administrativa',
     description: 'Te recibe en recepción y agenda tu cita.',
   };
 
@@ -170,6 +173,7 @@ export function createFakeStore(options: { now?: Date; session?: Session | null;
         fullName: [payload.firstName, payload.secondName, payload.firstSurname, payload.secondSurname]
           .filter((part): part is string => Boolean(part && part.trim()))
           .join(' '),
+        position: payload.position ?? assistantProfile.position,
         description: payload.description,
       };
       return assistantProfile;

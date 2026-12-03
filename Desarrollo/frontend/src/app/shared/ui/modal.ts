@@ -75,6 +75,8 @@ export class Modal {
   readonly description = input<string>();
   readonly layout = input<'center' | 'side'>('center');
   readonly size = input<'sm' | 'md' | 'lg'>('md');
+  /** Overrides the side panel's `max-w-xl`, for panels that need a narrower/fixed width. */
+  readonly widthClass = input<string>();
   /** Emitted when the user asks to close (close button, Esc or backdrop). */
   readonly closed = output<void>();
 
@@ -107,7 +109,7 @@ export class Modal {
       'flex w-full flex-col bg-card',
       this.layout() === 'center' &&
         cn('max-h-[92dvh] rounded-t-xl border border-border sm:rounded-xl', WIDTHS[this.size()]),
-      this.layout() === 'side' && 'h-full max-w-xl border-l border-border',
+      this.layout() === 'side' && cn('h-full border-l border-border', this.widthClass() || 'max-w-xl'),
     ),
   );
 

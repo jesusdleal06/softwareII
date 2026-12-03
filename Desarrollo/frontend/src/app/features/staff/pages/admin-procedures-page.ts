@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { LucidePlus } from '@lucide/angular';
 import { AdminProcedureDto } from '../../../core/api/clinic-api';
 import {
   PROCEDURE_DURATION_RANGE_MESSAGE,
@@ -9,6 +10,7 @@ import { AppStore } from '../../../core/services/app-store.service';
 import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
 import { TextField } from '../../../shared/ui/field';
+import { Modal } from '../../../shared/ui/modal';
 import { DentistMultiSelect } from '../components/dentist-multi-select';
 import { ProceduresAdminApi } from '../data/procedures-admin-api';
 
@@ -26,7 +28,7 @@ export function sanitizeMinutesInput(value: string): string {
 
 @Component({
   selector: 'app-admin-procedures-page',
-  imports: [AlertMessage, BigButton, DentistMultiSelect, TextField],
+  imports: [AlertMessage, BigButton, DentistMultiSelect, TextField, Modal, LucidePlus],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-6' },
   template: `
@@ -60,64 +62,6 @@ export function sanitizeMinutesInput(value: string): string {
         {{ notice() }}
       </p>
     }
-
-    <section class="card flex flex-col gap-4" aria-labelledby="procedimientos-nuevo">
-      <div>
-        <h2 id="procedimientos-nuevo" class="text-base font-semibold text-foreground">
-          Nuevo procedimiento
-        </h2>
-        <p class="mt-0.5 text-sm text-muted-foreground">
-          Todo procedimiento debe tener al menos un odontólogo activo.
-        </p>
-      </div>
-
-      <form class="flex flex-col gap-4" (submit)="save($event)" novalidate>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <app-text-field
-            fieldId="procedimiento-nombre"
-            label="Nombre"
-            inputClass="h-11 sm:h-10"
-            [required]="true"
-            [value]="name()"
-            [error]="nameError() ?? undefined"
-            (valueChange)="setName($event)"
-          />
-          <app-text-field
-            fieldId="procedimiento-duracion"
-            label="Duración (en minutos)"
-            inputClass="h-11 sm:h-10"
-            inputMode="numeric"
-            [required]="true"
-            hint="Escribe los minutos que dura el procedimiento, de 5 a 480."
-            [sanitize]="sanitizeMinutes"
-            [value]="duration()"
-            [error]="durationError() ?? undefined"
-            (valueChange)="setDuration($event)"
-          />
-          <div class="flex flex-col gap-2">
-            <app-dentist-multi-select
-              fieldId="procedimiento-odontologos"
-              [dentists]="dentists()"
-              [selectedIds]="selectedDentistIds()"
-              (selectionChange)="setSelectedDentists($event)"
-            />
-            @if (dentistError()) {
-              <p appAlertMessage>{{ dentistError() }}</p>
-            }
-          </div>
-        </div>
-
-        @if (formError()) {
-          <p appAlertMessage>{{ formError() }}</p>
-        }
-
-        <div class="flex justify-end">
-          <button type="submit" appBigButton size="md" [disabled]="saving()">
-            Guardar procedimiento
-          </button>
-        </div>
-      </form>
-    </section>
 
     <section class="card flex flex-col gap-4" aria-labelledby="procedimientos-lista">
       <div>
@@ -225,7 +169,74 @@ export function sanitizeMinutesInput(value: string): string {
           }
         </ul>
       }
+
+      <div class="flex justify-end">
+        <button type="button" appBigButton size="md" (click)="openCreate()">
+          <svg lucidePlus class="size-5" aria-hidden="true"></svg>
+          Agregar procedimiento
+        </button>
+      </div>
     </section>
+
+    <app-modal
+      [open]="formOpen()"
+      (closed)="closeForm()"
+      title="Nuevo procedimiento"
+      description="Todo procedimiento debe tener al menos un odontólogo activo."
+      layout="side"
+      widthClass="max-w-[29.16rem]"
+    >
+      <form class="flex flex-col gap-4" (submit)="save($event)" novalidate>
+        <div class="flex flex-col gap-4">
+          <app-text-field
+            fieldId="procedimiento-nombre"
+            label="Nombre"
+            inputClass="h-11 sm:h-10"
+            [required]="true"
+            [value]="name()"
+            [error]="nameError() ?? undefined"
+            (valueChange)="setName($event)"
+          />
+          <app-text-field
+            fieldId="procedimiento-duracion"
+            label="Duración (en minutos)"
+            inputClass="h-11 sm:h-10"
+            inputMode="numeric"
+            placeholder="ej: 30"
+            [required]="true"
+            hint="Escribe los minutos que dura el procedimiento, de 5 a 480."
+            [sanitize]="sanitizeMinutes"
+            [value]="duration()"
+            [error]="durationError() ?? undefined"
+            (valueChange)="setDuration($event)"
+          />
+          <div class="flex flex-col gap-2">
+            <app-dentist-multi-select
+              fieldId="procedimiento-odontologos"
+              [dentists]="dentists()"
+              [selectedIds]="selectedDentistIds()"
+              (selectionChange)="setSelectedDentists($event)"
+            />
+            @if (dentistError()) {
+              <p appAlertMessage>{{ dentistError() }}</p>
+            }
+          </div>
+        </div>
+
+        @if (formError()) {
+          <p appAlertMessage>{{ formError() }}</p>
+        }
+
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="submit" appBigButton size="md" [disabled]="saving()">
+            Guardar procedimiento
+          </button>
+          <button type="button" appBigButton variant="secondary" size="md" (click)="closeForm()">
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </app-modal>
   `,
 })
 export class AdminProceduresPage implements OnInit {
@@ -243,12 +254,13 @@ export class AdminProceduresPage implements OnInit {
   protected readonly sanitizeMinutes = sanitizeMinutesInput;
 
   protected readonly name = signal('');
-  protected readonly duration = signal('30');
+  protected readonly duration = signal('');
   protected readonly selectedDentistIds = signal<readonly string[]>([]);
   protected readonly nameError = signal<string | null>(null);
   protected readonly durationError = signal<string | null>(null);
   protected readonly dentistError = signal<string | null>(null);
   protected readonly formError = signal<string | null>(null);
+  readonly formOpen = signal(false);
 
   protected readonly editingId = signal<number | null>(null);
   protected readonly editingDentistIds = signal<readonly string[]>([]);
@@ -283,6 +295,26 @@ export class AdminProceduresPage implements OnInit {
     this.formError.set(null);
   }
 
+  private resetCreateForm(): void {
+    this.name.set('');
+    this.duration.set('');
+    this.selectedDentistIds.set([]);
+    this.nameError.set(null);
+    this.durationError.set(null);
+    this.dentistError.set(null);
+    this.formError.set(null);
+  }
+
+  openCreate(): void {
+    this.resetCreateForm();
+    this.formOpen.set(true);
+  }
+
+  closeForm(): void {
+    this.formOpen.set(false);
+    this.resetCreateForm();
+  }
+
   protected save(event: Event): void {
     event.preventDefault();
     this.notice.set(null);
@@ -309,10 +341,8 @@ export class AdminProceduresPage implements OnInit {
           this.formError.set(this.api.error());
           return;
         }
-        this.name.set('');
-        this.duration.set('30');
-        this.selectedDentistIds.set([]);
         this.notice.set('Procedimiento guardado.');
+        this.closeForm();
       });
   }
 

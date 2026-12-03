@@ -15,6 +15,7 @@ import { AppStore } from '../../../core/services/app-store.service';
 import {
   AssistantProfileErrors,
   MAX_DESCRIPTION_LENGTH,
+  MAX_POSITION_LENGTH,
   composeFullName,
   validateAssistantProfile,
   validateDentistPhoto,
@@ -28,6 +29,7 @@ const EMPTY_FORM: AssistantProfileForm = {
   secondName: '',
   firstSurname: '',
   secondSurname: '',
+  position: '',
   description: '',
 };
 
@@ -35,6 +37,8 @@ const EMPTY_FORM: AssistantProfileForm = {
 const SERVER_FIELD_ERRORS: Record<string, keyof AssistantProfileErrors> = {
   'El primer nombre es obligatorio.': 'firstName',
   'El primer apellido es obligatorio.': 'firstSurname',
+  'El cargo es obligatorio.': 'position',
+  'El cargo no puede superar 80 caracteres.': 'position',
   'La descripción es obligatoria.': 'description',
   'La descripción no puede superar 500 caracteres.': 'description',
 };
@@ -311,6 +315,18 @@ const PHOTO_FAILURE = 'No pudimos subir la imagen. Intenta de nuevo.';
                   Cuéntale a la gente qué haces en la clínica; es lo que leerá en el sitio.
                 </p>
               </div>
+              <app-text-field
+                fieldId="perfil-cargo"
+                label="Cargo"
+                autocomplete="organization-title"
+                inputClass="h-11 sm:h-10"
+                [required]="true"
+                [maxLength]="MAX_POSITION_LENGTH"
+                [value]="form().position"
+                [error]="errors().position"
+                hint="Aparece debajo de tu nombre en «Nuestro equipo»."
+                (valueChange)="patch('position', $event)"
+              />
               <app-textarea-field
                 fieldId="perfil-descripcion"
                 label="Breve descripción"
@@ -384,6 +400,9 @@ const PHOTO_FAILURE = 'No pudimos subir la imagen. Intenta de nuevo.';
               <span class="text-base font-medium leading-tight text-foreground">
                 {{ previewName() || '—' }}
               </span>
+              <span class="text-sm text-muted-foreground">
+                {{ previewPosition() || '—' }}
+              </span>
               <span class="text-sm text-muted-foreground text-pretty">
                 {{ previewDescription() || '—' }}
               </span>
@@ -409,6 +428,7 @@ export class AssistantProfilePage implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly MAX_DESCRIPTION_LENGTH = MAX_DESCRIPTION_LENGTH;
+  protected readonly MAX_POSITION_LENGTH = MAX_POSITION_LENGTH;
   protected readonly descriptionLength = (value: string): number => value.length;
 
   protected readonly loading = signal(true);
@@ -440,7 +460,13 @@ export class AssistantProfilePage implements OnInit {
 
   protected readonly previewDescription = computed(() => this.form().description.trim());
 
-  protected readonly identityLine = computed(() => this.previewName());
+  protected readonly previewPosition = computed(() => this.form().position.trim());
+
+  protected readonly identityLine = computed(() => {
+    const name = this.previewName();
+    const position = this.previewPosition();
+    return [name, position].filter((part) => part.length > 0).join(' · ');
+  });
 
   protected readonly completeness = computed(() => {
     const form = this.form();
@@ -448,6 +474,7 @@ export class AssistantProfilePage implements OnInit {
       (form.firstName ?? '').trim().length > 0 && (form.firstSurname ?? '').trim().length > 0;
     const checks = [
       hasName,
+      this.previewPosition().length > 0,
       this.previewDescription().length > 0,
       !!(this.photoPreview() ?? this.photoUrl()),
     ];
@@ -464,6 +491,7 @@ export class AssistantProfilePage implements OnInit {
     ) {
       missing.push('Tu nombre completo');
     }
+    if (this.previewPosition().length === 0) missing.push('Tu cargo');
     if (this.previewDescription().length === 0) missing.push('Tu presentación');
     if (!(this.photoPreview() ?? this.photoUrl())) missing.push('Tu foto de perfil');
     return missing;
@@ -486,7 +514,7 @@ export class AssistantProfilePage implements OnInit {
   }
 
   protected patch(
-    field: 'firstName' | 'secondName' | 'firstSurname' | 'secondSurname' | 'description',
+    field: 'firstName' | 'secondName' | 'firstSurname' | 'secondSurname' | 'position' | 'description',
     value: string,
   ): void {
     this.form.update((form) => ({ ...form, [field]: value }));
@@ -612,6 +640,7 @@ export class AssistantProfilePage implements OnInit {
       secondName: form.secondName.trim() || null,
       firstSurname: form.firstSurname.trim(),
       secondSurname: form.secondSurname.trim() || null,
+      position: form.position.trim(),
       description: form.description.trim(),
     };
   }
@@ -622,6 +651,7 @@ export class AssistantProfilePage implements OnInit {
       secondName: profile.secondName ?? '',
       firstSurname: profile.firstSurname,
       secondSurname: profile.secondSurname ?? '',
+      position: profile.position,
       description: profile.description,
     };
     this.form.set(form);
@@ -637,6 +667,7 @@ export class AssistantProfilePage implements OnInit {
       secondName: form.secondName.trim(),
       firstSurname: (form.firstSurname ?? '').trim(),
       secondSurname: form.secondSurname.trim(),
+      position: (form.position ?? '').trim(),
       description: form.description.trim(),
     });
   }
