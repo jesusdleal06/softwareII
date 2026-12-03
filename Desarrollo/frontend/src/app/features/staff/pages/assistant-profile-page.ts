@@ -242,11 +242,11 @@ const PHOTO_FAILURE = 'No pudimos subir la imagen. Intenta de nuevo.';
                   <img
                     [src]="photoPreview() ?? photoUrl()"
                     alt="Vista previa de tu foto de perfil"
-                    class="size-20 shrink-0 rounded-full border border-border object-cover"
+                    class="size-[6.75rem] shrink-0 rounded-full border border-border object-cover"
                   />
                 } @else {
                   <span
-                    class="flex size-20 shrink-0 items-center justify-center rounded-full bg-secondary text-xl font-semibold text-secondary-foreground"
+                    class="flex size-[6.75rem] shrink-0 items-center justify-center rounded-full bg-secondary text-2xl font-semibold text-secondary-foreground"
                     aria-hidden="true"
                   >
                     {{ initials() }}
@@ -258,8 +258,11 @@ const PHOTO_FAILURE = 'No pudimos subir la imagen. Intenta de nuevo.';
                     <label
                       for="perfil-foto"
                       class="relative inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-border bg-secondary px-4 text-sm font-medium text-secondary-foreground hover:bg-secondary/80 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-card"
+                      [class.pointer-events-none]="uploading()"
+                      [class.opacity-60]="uploading()"
+                      [attr.aria-disabled]="uploading() ? 'true' : null"
                     >
-                      Elegir foto
+                      {{ uploading() ? 'Subiendo…' : 'Subir foto' }}
                       <input
                         id="perfil-foto"
                         type="file"
@@ -270,25 +273,8 @@ const PHOTO_FAILURE = 'No pudimos subir la imagen. Intenta de nuevo.';
                         (change)="onPhotoSelected($event)"
                       />
                     </label>
-                    @if (chosenPhoto()) {
-                      <span class="min-w-0 truncate text-sm text-muted-foreground">
-                        {{ chosenPhoto()?.name }}
-                      </span>
-                    }
                   </div>
                   <p class="text-xs text-muted-foreground">JPG, PNG o WebP. Máximo 5 MB.</p>
-                  <div>
-                    <button
-                      type="button"
-                      appBigButton
-                      variant="outline"
-                      size="md"
-                      [disabled]="!chosenPhoto() || uploading()"
-                      (click)="uploadPhoto()"
-                    >
-                      {{ uploading() ? 'Subiendo…' : 'Subir foto' }}
-                    </button>
-                  </div>
                   @if (photoError()) {
                     <p
                       id="perfil-foto-error"
@@ -442,7 +428,6 @@ export class AssistantProfilePage implements OnInit {
   protected readonly photoError = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);
   protected readonly submitError = signal<string | null>(null);
-  protected readonly chosenPhoto = signal<File | null>(null);
 
   /** Normalised snapshot of the last persisted form, used only to detect unsaved changes. */
   private readonly savedSnapshot = signal(this.snapshot(EMPTY_FORM));
@@ -521,46 +506,33 @@ export class AssistantProfilePage implements OnInit {
     this.clearError(field);
   }
 
-  protected onPhotoSelected(event: Event): void {
+  /** Reads the chosen file and uploads it right away, so a single button does both. */
+  protected async onPhotoSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) return;
     const error = validateDentistPhoto(file);
     this.photoError.set(error);
     this.notice.set(null);
-    if (!file || error) {
-      this.chosenPhoto.set(null);
+    if (error) {
       this.photoPreview.set(null);
       return;
     }
-    this.chosenPhoto.set(file);
+    this.uploading.set(true);
+    this.submitError.set(null);
     this.photoPreview.set(
       typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : null,
     );
-  }
-
-  async uploadPhoto(): Promise<void> {
-    const file = this.chosenPhoto();
-    if (!file) return;
-    const error = validateDentistPhoto(file);
-    if (error) {
-      this.photoError.set(error);
-      return;
-    }
-    this.uploading.set(true);
-    this.photoError.set(null);
-    this.notice.set(null);
-    this.submitError.set(null);
     try {
       const profile = await this.store.uploadAssistantPhoto(file);
       // Only the photo changed: the fields she is still editing survive the upload, so
       // saving right after it does not drop what she just wrote.
       this.photoUrl.set(profile.photoUrl);
       this.photoPreview.set(null);
-      this.chosenPhoto.set(null);
       this.notice.set('Actualizaste tu foto de perfil.');
     } catch (caught) {
       this.photoPreview.set(null);
-      this.chosenPhoto.set(null);
       this.photoError.set(
         caught instanceof ApiError && caught.status === 502 ? PHOTO_FAILURE : (caught as Error).message,
       );
@@ -583,7 +555,6 @@ export class AssistantProfilePage implements OnInit {
     }
     this.saving.set(true);
     try {
-      if (!(await this.uploadChosenPhoto())) return;
       const saved = await this.store.saveAssistantProfile(this.toPayload(form));
       this.applyProfile(saved);
       this.notice.set('Guardaste los cambios de tu perfil.');
@@ -603,34 +574,6 @@ export class AssistantProfilePage implements OnInit {
       }
     } finally {
       this.saving.set(false);
-    }
-  }
-
-  /**
-   * Publishes the photo she chose but has not uploaded yet, so pressing «Guardar cambios»
-   * never discards it. Returns false when the upload failed: the rest is not saved.
-   */
-  private async uploadChosenPhoto(): Promise<boolean> {
-    const file = this.chosenPhoto();
-    if (!file) return true;
-    this.uploading.set(true);
-    this.photoError.set(null);
-    try {
-      const profile = await this.store.uploadAssistantPhoto(file);
-      this.photoUrl.set(profile.photoUrl);
-      this.photoPreview.set(null);
-      this.chosenPhoto.set(null);
-      return true;
-    } catch (caught) {
-      this.photoPreview.set(null);
-      this.chosenPhoto.set(null);
-      this.photoError.set(
-        caught instanceof ApiError && caught.status === 502 ? PHOTO_FAILURE : (caught as Error).message,
-      );
-      this.focusFirstInvalid();
-      return false;
-    } finally {
-      this.uploading.set(false);
     }
   }
 
@@ -658,7 +601,6 @@ export class AssistantProfilePage implements OnInit {
     this.savedSnapshot.set(this.snapshot(form));
     this.photoUrl.set(profile.photoUrl);
     this.photoPreview.set(null);
-    this.chosenPhoto.set(null);
   }
 
   private snapshot(form: AssistantProfileForm): string {
