@@ -381,6 +381,31 @@ class EmailVerificationIntegrationTest {
     }
 
     @Test
+    @DisplayName("S5: changing the email without a mailbox keeps the account verified")
+    void changingTheEmailWithoutAMailboxKeepsTheVerification() throws Exception {
+        withoutMailbox();
+        String bearer = "Bearer " + token(auxiliar());
+        String email = uniqueEmail("cambio-sin-buzon");
+        MvcResult created = createStaff(bearer, email).andExpect(status().isCreated()).andReturn();
+        Integer id = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+
+        String next = uniqueEmail("cambio-sin-buzon-nuevo");
+        mockMvc.perform(put("/api/v1/staff/{id}", id)
+                        .header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Persona de prueba","email":"%s"}
+                                """.formatted(next)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(next))
+                .andExpect(jsonPath("$.emailVerified").value(true));
+
+        assertThat(isVerified(next)).isTrue();
+        assertThat(transport.count()).as("no mail leaves without a mailbox").isZero();
+        loginAttempt(next).andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty());
+    }
+
+    @Test
     @DisplayName("S5: an unknown token answers 400 and a blank one is a validation error")
     void unknownAndBlankTokensAnswerBadRequest() throws Exception {
         mockMvc.perform(post("/api/v1/auth/verify-email")

@@ -30,8 +30,11 @@ class FakeStaffAdminApi {
   members: StaffMember[] = [];
   createError: unknown = null;
   updateError: unknown = null;
+  resendError: unknown = null;
   readonly list = vi.fn(async (): Promise<StaffMember[]> => this.members);
-  readonly resendVerification = vi.fn(async (_id: number): Promise<void> => undefined);
+  readonly resendVerification = vi.fn(async (_id: number): Promise<void> => {
+    if (this.resendError) throw this.resendError;
+  });
 
   async create(): Promise<StaffMember> {
     if (this.createError) throw this.createError;
@@ -161,5 +164,40 @@ describe('AdminStaffPage', () => {
         'Usa «Reenviar verificación».',
     );
     expect(page.formOpen()).toBe(false);
+  });
+
+  // S3: a verified account needs no action; the badge and the resend are only for pending ones.
+  it('a verified account gets neither the badge nor the resend', async () => {
+    api.members = [VERIFIED];
+    const fixture = TestBed.createComponent(AdminStaffPage);
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(text(element)).not.toContain('Pendiente de verificación');
+    expect(text(element)).not.toContain('Reenviar verificación');
+  });
+
+  it('reports the backend message when the resend is refused', async () => {
+    api.members = [PENDING];
+    api.resendError = new ApiError(
+      409,
+      'EMAIL_ALREADY_VERIFIED',
+      'El correo de este usuario ya está verificado.',
+    );
+    const fixture = TestBed.createComponent(AdminStaffPage);
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const resend = Array.from(element.querySelectorAll('button')).find(button =>
+      text(button).includes('Reenviar verificación'),
+    ) as HTMLButtonElement;
+    resend.click();
+    await settle();
+    fixture.detectChanges();
+
+    expect(text(element)).toContain('El correo de este usuario ya está verificado.');
+    expect(text(element)).not.toContain('Reenviamos la verificación');
   });
 });

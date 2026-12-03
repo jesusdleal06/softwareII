@@ -13,6 +13,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.StandardEnvironment;
 
 /**
  * S6: the confirmation link points at the site of the clinic that owns the account. The
@@ -63,6 +64,19 @@ class ClinicEmailVerificationUrlProviderTest {
 
         assertThat(provider.confirmationUrlFor(CLINIC_ID))
                 .isEqualTo("https://villadent.agendapro.co/verificar-correo");
+    }
+
+    @Test
+    @DisplayName("Production ignores the override with a real Spring Environment")
+    void productionIgnoresTheOverrideForReal() {
+        when(clinics.findPrimaryDomain(CLINIC_ID)).thenReturn(Optional.of("citas.villadent.co"));
+        StandardEnvironment production = new StandardEnvironment();
+        production.setActiveProfiles("prod");
+        ClinicEmailVerificationUrlProvider provider = new ClinicEmailVerificationUrlProvider(
+                clinics, production, "http://localhost:4291/verificar-correo", "agendapro.co");
+
+        assertThat(provider.confirmationUrlFor(CLINIC_ID))
+                .isEqualTo("https://citas.villadent.co/verificar-correo");
     }
 
     @Test
