@@ -73,10 +73,11 @@ window.FB = {
 
 test('CP-RF14-32: shows the cancel copy after cancelling in the Meta window', async ({ page }) => {
   // The e2e stack has no seeded PLATAFORMA account (its bootstrap requires MFA), so the
-  // platform session is injected. `AppStore` reads `sessionStorage` under this key.
-  await page.addInitScript(() => {
+  // platform session is injected where `AppStore` reads it.
+  // The key follows `sessionStorageKey`: the first label of the host, `admin` here.
+  await page.addInitScript((key) => {
     window.sessionStorage.setItem(
-      'agendapro-session:default',
+      key,
       JSON.stringify({
         email: 'plataforma@agendapro.co',
         name: 'Administrador de plataforma',
@@ -85,7 +86,7 @@ test('CP-RF14-32: shows the cancel copy after cancelling in the Meta window', as
         token: 'e2e-platform-token',
       }),
     );
-  });
+  }, `agendapro-session:${platformUrl.hostname.split('.')[0]}`);
 
   await page.route('**/api/v1/platform/clinics', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([CLINIC]) }),
