@@ -1,10 +1,15 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LucideLockKeyhole, LucideTriangleAlert } from '@lucide/angular';
+import { toApiError } from '../../../core/api/api-error';
 import { landingPathFor } from '../../../core/guards/staff-access';
 import { AppStore } from '../../../core/services/app-store.service';
 import { BigButton } from '../../../shared/ui/big-button';
 import { TextField } from '../../../shared/ui/field';
+
+/** S2: a pending account cannot enter; the way out is a new link from an administrator. */
+const PENDING_EMAIL_HINT =
+  'Pide a la administradora de tu clínica que reenvíe la invitación.';
 
 /** Staff login (container): validates, logs in through the store and goes to the role screen. */
 @Component({
@@ -98,7 +103,13 @@ export class LoginForm {
         return;
       }
       await this.router.navigateByUrl(landingPathFor(session));
-    } catch {
+    } catch (error) {
+      const failure = toApiError(error);
+      if (failure.status === 403 && failure.code === 'EMAIL_NOT_VERIFIED') {
+        const detail = failure.message.trim().replace(/\.$/, '');
+        this.error.set(detail ? `${detail}. ${PENDING_EMAIL_HINT}` : PENDING_EMAIL_HINT);
+        return;
+      }
       this.error.set('No pudimos conectar con el servidor. Intenta de nuevo.');
     } finally {
       this.loading.set(false);
