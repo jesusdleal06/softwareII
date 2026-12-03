@@ -26,6 +26,9 @@ CURRENT_TAG_FILE="$STATE_DIR/current_tag"
 PREVIOUS_TAG_FILE="$STATE_DIR/previous_tag"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/actuator/health}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-240}"
+# always (default): pull the tag from the registry. never: use an image already
+# present on the VM (for example one built on it before the registry has it).
+DEPLOY_PULL="${DEPLOY_PULL:-always}"
 DEFAULT_IMAGE="ghcr.io/jesusdleal06/softwareii/api"
 
 usage() {
@@ -152,7 +155,11 @@ deploy_tag() {
 	if [ "$snapshot" = snapshot ]; then
 		snapshot_db "$tag" || return 1
 	fi
-	docker pull "${IMAGE}:${tag}" || return 1
+	if [ "$DEPLOY_PULL" = never ]; then
+		docker image inspect "${IMAGE}:${tag}" > /dev/null || return 1
+	else
+		docker pull "${IMAGE}:${tag}" || return 1
+	fi
 	set_tag "$tag" || return 1
 	tag_switched=true
 	compose up -d --remove-orphans || return 1

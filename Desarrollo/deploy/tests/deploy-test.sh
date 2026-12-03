@@ -11,7 +11,10 @@ cat > "$scratch/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 set -eu
 if [[ $1 == pull ]]; then
-  [[ $SCENARIO != pull || $2 != example/api:new ]]
+  [[ $SCENARIO != pull && $SCENARIO != local-* ]] || exit 97
+  [[ $2 != example/api:new || $SCENARIO != pull ]]
+elif [[ $1 == image ]]; then
+  [[ $SCENARIO != local-missing ]]
 elif [[ $1 == inspect ]]; then
   tag=$(sed -n 's/^API_TAG=//p' "$APP_DIR/.env")
   if [[ $SCENARIO == wrong-image && $tag == new ]]; then tag=old; fi
@@ -40,7 +43,7 @@ printf '#!/usr/bin/env bash\nexit 0\n' > "$scratch/bin/curl"
 chmod +x "$scratch/bin/"*
 export PATH="$scratch/bin:$PATH"
 failures=0
-for scenario in pull wrong-image up dump happy first rollback; do
+for scenario in pull wrong-image up dump happy first rollback local-missing local-present; do
   export SCENARIO="$scenario" APP_DIR="$scratch/$scenario"
   mkdir -p "$APP_DIR/state"
   touch "$APP_DIR/docker-compose.prod.yml" "$APP_DIR/db.env"
@@ -52,6 +55,7 @@ for scenario in pull wrong-image up dump happy first rollback; do
     args=(--rollback)
   fi
   status=0
+  if [[ $scenario == local-* ]]; then export DEPLOY_PULL=never; else unset DEPLOY_PULL; fi
   bash "$deploy" "${args[@]}" > "$APP_DIR/output" 2>&1 || status=$?
   current=$(cat "$APP_DIR/state/current_tag" 2>/dev/null || true)
   previous=$(cat "$APP_DIR/state/previous_tag" 2>/dev/null || true)
@@ -60,6 +64,7 @@ for scenario in pull wrong-image up dump happy first rollback; do
     happy) expected_status=0 expected_current=new expected_previous=old ;;
     first) expected_status=0 expected_current=new ;;
     rollback) expected_status=0 expected_current=older expected_previous=old ;;
+    local-present) expected_status=0 expected_current=new expected_previous=old ;;
   esac
   ok=true
   if [[ $status != "$expected_status" || $current != "$expected_current" || $previous != "$expected_previous" ]]; then
