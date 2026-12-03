@@ -15,7 +15,7 @@ actualices al plan de pago.
    con un correo del equipo y habilita las alertas de Free Tier. Una alerta no
    bloquea recursos ni garantiza cero cargos.
 2. Confirma que existen el perfil CLI y el par de claves `agendapro` en
-   `us-east-2`. Usa tu IPv4 pública con máscara `/32` para SSH.
+   `us-east-2`. Usa tu IPv4 pública con máscara `/32` para SSH; si tu proveedor cambia la IP de salida en cada conexión, usa el bloque `/24` que la contiene (la plantilla acepta de `/24` a `/32`).
 3. Desde la raíz del repositorio, busca la última AMI compatible publicada por
    [Canonical](https://ubuntu.com/aws/docs/aws-how-to/instances/find-ubuntu-images/).
    La AMI es regional y se pasa por `ImageId`, sin depender de permisos SSM.

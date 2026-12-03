@@ -6,8 +6,8 @@ Parameters:
     Description: Existing EC2 key pair in the deployment region.
   SshCidr:
     Type: String
-    Description: Trusted operator IPv4 address in CIDR notation (/32).
-    AllowedPattern: '([0-9]{1,3}\.){3}[0-9]{1,3}/32'
+    Description: Trusted operator IPv4 range in CIDR notation, /24 to /32 (use /24 when the ISP rotates the egress address).
+    AllowedPattern: '([0-9]{1,3}\.){3}[0-9]{1,3}/(2[4-9]|3[0-2])'
   ImageId:
     Type: AWS::EC2::Image::Id
     Description: Canonical Ubuntu 24.04 AMI in this region, matching the instance architecture.
