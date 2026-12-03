@@ -2,6 +2,8 @@
 
 > **Nombre del Producto:** **Villadent AgendaPro**
 
+[![CI](https://github.com/jesusdleal06/softwareII/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jesusdleal06/softwareII/actions/workflows/ci.yml)
+
 Sistema web para la digitalización del agendamiento, gestión de agendas por profesional y recordatorios automáticos vía WhatsApp para el Centro Odontológico Villadent. Proyecto académico de Ingeniería de Software II - Universidad de Pamplona.
 
 ---
@@ -56,6 +58,20 @@ proyecto/
 ├── Documentacion/    # Requisitos, arquitectura y manuales
 └── README.md
 ```
+
+## Integración y Despliegue Continuo (CI/CD)
+
+- **CI** (`.github/workflows/ci.yml`): en cada Pull Request y en cada push a
+  `main` corre en paralelo el backend (`./gradlew check` con Testcontainers,
+  ArchUnit y JaCoCo), el frontend (`pnpm test --watch=false`, `pnpm build`,
+  `pnpm verify:csp`) y la suite E2E con Docker Compose y Playwright.
+- **CD** (`.github/workflows/deploy.yml`): cuando la CI de `main` termina en
+  verde, construye la imagen de producción, la publica en GHCR y la despliega
+  en la VM de Azure con healthcheck, smoke test y rollback automático.
+- El frontend continúa desplegándose en Vercel mediante su integración con Git.
+
+Detalles, secretos requeridos y pasos de configuración en
+[`Desarrollo/docs/pipeline-ci-cd.md`](Desarrollo/docs/pipeline-ci-cd.md).
 
 ## Flujo de Trabajo (Git)
 

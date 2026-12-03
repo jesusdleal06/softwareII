@@ -1,0 +1,57 @@
+name: agendapro
+
+# Production stack for the Azure VM: the API plus a Caddy reverse proxy that
+# terminates TLS automatically. Application secrets are NOT here; the api
+# service reads them from /opt/agendapro/api.env (root-only on the VM).
+services:
+  api:
+    image: "${API_IMAGE:-ghcr.io/jesusdleal06/softwareii/api}:${API_TAG:?set API_TAG in /opt/agendapro/.env}"
+    env_file:
+      - "${API_ENV_FILE:-/opt/agendapro/api.env}"
+    restart: unless-stopped
+    # Bound to loopback: only Caddy (same network) and local health checks
+    # reach the API. Caddy still talks to api:8080 over the `edge` network.
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - edge
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: "${API_DOMAIN:?set API_DOMAIN in /opt/agendapro/.env}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - edge
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  edge:
