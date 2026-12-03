@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, Directive, input, output } from '@angular/core';
-import { LucideCircleAlert } from '@lucide/angular';
+import { ChangeDetectionStrategy, Component, computed, Directive, input, output, signal } from '@angular/core';
+import { LucideCircleAlert, LucideEye, LucideEyeOff } from '@lucide/angular';
 import { cn, mergeClasses } from './class-names';
 
 /**
@@ -59,29 +59,49 @@ const MESSAGES = `
 /**
  * Text input with label, hint and error (prototype `TextField`).
  * `sanitize` rewrites the typed text (and the input) before `valueChange` emits.
+ * A `password` field reveals its text with the eye button, the same control as the
+ * staff login, so every password input in the template shares one implementation.
  */
 @Component({
   selector: 'app-text-field',
-  imports: [LucideCircleAlert],
+  imports: [LucideCircleAlert, LucideEye, LucideEyeOff],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col' },
   template: `
     <label [for]="fieldId()" [class]="labelClass()">{{ label() }}</label>
-    <input
-      [id]="fieldId()"
-      [type]="type()"
-      [value]="value()"
-      [attr.required]="required() || null"
-      [attr.aria-required]="required() ? 'true' : null"
-      [attr.placeholder]="placeholder() ?? null"
-      [attr.autocomplete]="autocomplete() ?? null"
-      [attr.inputmode]="inputMode() ?? null"
-      [attr.maxlength]="maxLength() ?? null"
-      [attr.aria-invalid]="!!error()"
-      [attr.aria-describedby]="describedBy()"
-      [class]="controlClass()"
-      (input)="onInput($event)"
-    />
+    <div [class.relative]="isPassword()">
+      <input
+        [id]="fieldId()"
+        [type]="resolvedType()"
+        [value]="value()"
+        [attr.required]="required() || null"
+        [attr.aria-required]="required() ? 'true' : null"
+        [attr.placeholder]="placeholder() ?? null"
+        [attr.autocomplete]="autocomplete() ?? null"
+        [attr.inputmode]="inputMode() ?? null"
+        [attr.maxlength]="maxLength() ?? null"
+        [attr.aria-invalid]="!!error()"
+        [attr.aria-describedby]="describedBy()"
+        [class]="controlClass()"
+        (input)="onInput($event)"
+      />
+      @if (isPassword()) {
+        <button
+          type="button"
+          (click)="revealed.set(!revealed())"
+          [attr.aria-label]="revealed() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+          [attr.aria-pressed]="revealed()"
+          [attr.aria-controls]="fieldId()"
+          class="absolute right-0 bottom-0 flex size-10 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors select-none hover:bg-secondary hover:text-foreground active:translate-y-px focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+        >
+          @if (revealed()) {
+            <svg lucideEyeOff class="size-4" aria-hidden="true"></svg>
+          } @else {
+            <svg lucideEye class="size-4" aria-hidden="true"></svg>
+          }
+        </button>
+      }
+    </div>
     ${MESSAGES}
   `,
 })
@@ -95,8 +115,21 @@ export class TextField extends FieldBase {
   readonly sanitize = input<(value: string) => string>();
   readonly valueChange = output<string>();
 
+  protected readonly revealed = signal(false);
+  protected readonly isPassword = computed(() => this.type() === 'password');
+  protected readonly resolvedType = computed(() =>
+    this.isPassword() && this.revealed() ? 'text' : this.type(),
+  );
+
   protected readonly controlClass = computed(() =>
-    mergeClasses(cn(CONTROL_BASE, this.error() ? 'border-destructive' : 'border-input'), this.inputClass()),
+    mergeClasses(
+      cn(
+        CONTROL_BASE,
+        this.isPassword() && 'pr-12',
+        this.error() ? 'border-destructive' : 'border-input',
+      ),
+      this.inputClass(),
+    ),
   );
 
   protected onInput(event: Event): void {
