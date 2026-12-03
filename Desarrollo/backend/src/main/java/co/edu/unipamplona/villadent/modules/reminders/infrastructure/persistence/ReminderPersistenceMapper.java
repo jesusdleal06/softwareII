@@ -22,6 +22,8 @@ public interface ReminderPersistenceMapper {
     @Mapping(target = "status", expression = "java(reminder.status())")
     @Mapping(target = "attempts", expression = "java(reminder.attempts())")
     @Mapping(target = "lastError", expression = "java(reminder.lastError())")
+    @Mapping(target = "whatsAppMessageId", expression = "java(reminder.whatsAppMessageId())")
+    @Mapping(target = "deliveredAt", expression = "java(reminder.deliveredAt())")
     void updateEntity(Reminder reminder, @MappingTarget ReminderJpaEntity entity, @Context ZoneId zone);
 
     @Mapping(target = "id", source = "entity.id")
@@ -33,6 +35,8 @@ public interface ReminderPersistenceMapper {
     @Mapping(target = "attempts", source = "entity.attempts")
     @Mapping(target = "lastError", source = "entity.lastError")
     @Mapping(target = "sent", ignore = true)
+    @Mapping(target = "delivered", ignore = true)
+    @Mapping(target = "deliveryFailed", ignore = true)
     Reminder toDomain(ReminderJpaEntity entity, @Context ZoneId zone);
 
     default Instant toInstant(LocalDateTime value, ZoneId zone) {

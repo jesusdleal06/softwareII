@@ -81,7 +81,7 @@ public class ReminderDeliveryService {
             manageUrl = link.url();
             manageToken = link.token();
         }
-        sender.send(new ReminderMessage(
+        String messageId = sender.send(new ReminderMessage(
                 reminder.kind(),
                 view.patientName(),
                 view.patientPhone(),
@@ -91,6 +91,6 @@ public class ReminderDeliveryService {
                 view.procedureName(),
                 manageUrl,
                 manageToken));
-        reminders.save(reminder.sent(now));
+        reminders.save(reminder.sent(now, messageId));
     }
 }

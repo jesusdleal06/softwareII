@@ -2,11 +2,11 @@
 
 > Documento de explicación del cambio de alcance. No es una guía de instalación ni un contrato de API; es el relato técnico y de negocio de qué había, qué se decidió, qué cambió en la base de datos y qué implica para quien ya conocía Villadent.
 >
-> Fecha de lectura del repositorio: 2026-12-03. Rama base: `main` en `732b13c`.
+> Fecha de lectura del repositorio: 2026-12-03. Rama base: `main` en `b0c44af`.
 
 ## 1. Resumen
 
-Villadent era un sistema de agenda para **una sola clínica odontológica**: una base de datos, un conjunto de usuarios, un número de WhatsApp y una marca. AgendaPro es el mismo producto convertido en un **SaaS multi-clínica**: un solo despliegue atiende a varias clínicas, cada una con sus datos aislados, su horario, su zona horaria, su marca, su dominio y sus credenciales de WhatsApp y correo. Villadent dejó de ser “el sistema” y pasó a ser la **clínica 1**, el primer inquilino; su operación sigue funcionando, pero ahora comparte aplicación con otras clínicas. El cambio se hizo sin reescribir el producto: se añadió `id_clinica` a las tablas, se aisló cada fila con RLS de PostgreSQL, se resolvió la clínica por host o cabecera, y se construyeron la administración de plataforma, el onboarding y la conexión de WhatsApp por clínica (fuentes: `Desarrollo/docs/saas-multi-tenant-spec.md`; `Desarrollo/backend/src/main/resources/db/migration/V10__clinics.sql` a `V31__assistant_position.sql`; `Desarrollo/backend/README.md`).
+Villadent era un sistema de agenda para **una sola clínica odontológica**: una base de datos, un conjunto de usuarios, un número de WhatsApp y una marca. AgendaPro es el mismo producto convertido en un **SaaS multi-clínica**: un solo despliegue atiende a varias clínicas, cada una con sus datos aislados, su horario, su zona horaria, su marca, su dominio y sus credenciales de WhatsApp y correo. Villadent dejó de ser “el sistema” y pasó a ser la **clínica 1**, el primer inquilino; su operación sigue funcionando, pero ahora comparte aplicación con otras clínicas. El cambio se hizo sin reescribir el producto: se añadió `id_clinica` a las tablas, se aisló cada fila con RLS de PostgreSQL, se resolvió la clínica por host o cabecera, y se construyeron la administración de plataforma, el onboarding y la conexión de WhatsApp por clínica (fuentes: `Desarrollo/docs/saas-multi-tenant-spec.md`; `Desarrollo/backend/src/main/resources/db/migration/V10__clinics.sql` a `V32__reminder_delivery_status.sql`; `Desarrollo/backend/README.md`).
 
 ## 2. Punto de partida: Villadent de una sola clínica
 
@@ -148,7 +148,7 @@ Los hosts de despliegue están documentados en `Desarrollo/docs/despliegue-dns.m
 
 ## 5. Cambios en la base de datos
 
-### 5.1. Migraciones V10–V31
+### 5.1. Migraciones V10–V32
 
 | Migración | Qué añade o cambia | Por qué / consecuencia |
 | --- | --- | --- |
@@ -174,6 +174,7 @@ Los hosts de despliegue están documentados en `Desarrollo/docs/despliegue-dns.m
 | `V29__whatsapp_embedded_signup.sql` | Amplía `credenciales_whatsapp` con WABA, origen, estado de conexión, fechas, motivo, PIN cifrado y auditoría; crea `intenciones_embedded_signup`. | Conexión de WhatsApp por clínica con Embedded Signup y reconexión. |
 | `V30__staff_session_version.sql` | Añade `usuarios.version_sesion`. | Revocar todas las sesiones al cambiar la contraseña. |
 | `V31__assistant_position.sql` | Añade `auxiliares.cargo` con valor por defecto “Auxiliar administrativa”. | El perfil público del auxiliar muestra su cargo. |
+| `V32__reminder_delivery_status.sql` | Añade `recordatorios.id_mensaje_whatsapp` (único por clínica cuando existe) y `recordatorios.fecha_entrega`. | El sistema guarda el identificador que devuelve WhatsApp y registra la entrega o el fallo que Meta informa después por el webhook (`CP-RF05-10`). |
 
 Fuente: cada archivo en `Desarrollo/backend/src/main/resources/db/migration/`.
 
@@ -190,7 +191,7 @@ Fuentes: `V12__row_level_security.sql`; `Desarrollo/backend/README.md` §“Role
 
 ## 6. Modelo de datos actual
 
-El siguiente diagrama resume las tablas principales **después de V31**. Se deriva de las migraciones, no de memoria. Las tablas de verificación y de intenciones también llevan `id_clinica`; se muestran sus relaciones para que el aislamiento sea visible.
+El siguiente diagrama resume las tablas principales **después de V32**. Se deriva de las migraciones, no de memoria. Las tablas de verificación y de intenciones también llevan `id_clinica`; se muestran sus relaciones para que el aislamiento sea visible.
 
 ```mermaid
 erDiagram
@@ -383,6 +384,8 @@ erDiagram
         timestamptz fecha_envio
         varchar estado_envio
         int intentos
+        varchar id_mensaje_whatsapp
+        timestamptz fecha_entrega
     }
     REPORTES_GENERADOS {
         bigint id PK
@@ -466,7 +469,7 @@ erDiagram
 | `procedimiento_odontologos` | Qué odontólogo puede realizar qué procedimiento. |
 | `pacientes` | Paciente por clínica, identificado por teléfono único dentro de la clínica. |
 | `citas` | Cita con código por clínica, estado, origen y token de gestión; la restricción `citas_sin_cruce` impide solapamientos por odontólogo. |
-| `recordatorios` | Mensajes de confirmación o recordatorio por cita, con estado de envío e intentos. |
+| `recordatorios` | Mensajes de confirmación o recordatorio por cita, con estado de envío e intentos, identificador del mensaje en WhatsApp y hora de entrega. |
 | `reportes_generados` | Historial de reportes PDF guardados en Cloudinary. |
 | `codigos_verificacion` | Códigos de verificación de teléfono; el modo vigente es entrante por WhatsApp. |
 | `tokens_verificacion` | Tokens de un solo uso asociados a la verificación de teléfono. |
@@ -497,7 +500,7 @@ La tabla agrupa por capacidad y enlaza con el requisito y los casos del plan cua
 | Aislamiento verificable | RLS forzado, roles separados, pruebas de catálogo y de filas cero sin clínica. | RF14 | `CP-RF14-15`, `CP-RF14-16` |
 | Sesión revocable | `version_sesion` y claim `sv`; el cambio de contraseña cierra las demás sesiones. | RF15 | Control de cambios 1.76 |
 
-Fuentes: `Desarrollo/docs/saas-multi-tenant-spec.md`; `Desarrollo/docs/saas-contrato-6.0.md`; `Documentacion/pruebas/Actividad módulo 2_Plan de pruebas.docx`; migraciones V10–V31; pruebas en `Desarrollo/backend/src/test` y `Desarrollo/frontend/src`.
+Fuentes: `Desarrollo/docs/saas-multi-tenant-spec.md`; `Desarrollo/docs/saas-contrato-6.0.md`; `Documentacion/pruebas/Actividad módulo 2_Plan de pruebas.docx`; migraciones V10–V32; pruebas en `Desarrollo/backend/src/test` y `Desarrollo/frontend/src`.
 
 ## 8. Cambios importantes de comportamiento para quien conocía Villadent
 
@@ -556,7 +559,7 @@ Villadent es el **primer cliente, piloto y caso de referencia**. Su operación p
 
 ### 9.8. Métricas para saber si el modelo funciona
 
-Clínicas activas, MRR, churn, citas por clínica, tasa de ausencias y tasa de entrega de recordatorios. La última se vuelve medible con el trabajo en curso de estado de entrega (`CP-RF05-10`, rama `feat/whatsapp-delivery-status`); hasta que eso esté en `main`, no se puede afirmar que exista en producción (ver sección 12).
+Clínicas activas, MRR, churn, citas por clínica, tasa de ausencias y tasa de entrega de recordatorios. La última es medible desde que el sistema registra el estado de entrega que informa WhatsApp (`CP-RF05-10`, `V32__reminder_delivery_status.sql`, ver sección 12); falta probarlo contra la API real de Meta.
 
 ## 10. Operación y despliegue
 
@@ -629,12 +632,12 @@ Crear clínicas, activarlas o desactivarlas, asignar dominio propio, configurar 
 15. **Token de Meta de 60 días sin renovación proactiva.** Un error de autenticación lleva a `requiere_reconexion`; la clínica debe reconectar (fuente: `b13-embedded-signup-spec.md` D9; `V29`).
 16. **Cabecera de estado `sin_conexion`.** La especificación B13 la menciona, pero el `CHECK` de V29 no la incluye; la ausencia de fila representa “sin conexión”. Es una diferencia de vocabulario, no un estado almacenable (fuentes: `b13-embedded-signup-spec.md`; `V29`).
 
-## 12. En curso (no está en `main` al 2026-12-03)
+## 12. Cambios integrados el 2026-12-03
 
-Estos trabajos existen en ramas y no deben presentarse como parte del producto desplegado:
+No queda trabajo en curso sobre este tema. Los dos cambios que estaban en ramas ya están en `main`:
 
-- **El mensaje de verificación nombra la clínica.** Rama `fix/verification-clinic-name`; caso `CP-RF02-13`. Aún no está en `main`.
-- **Registro del estado de entrega que informa WhatsApp.** Rama `feat/whatsapp-delivery-status`; caso `CP-RF05-10`; incluye una migración `V32`. Aún no está en `main`; por eso la sección 9.8 dice que la métrica de entrega será medible cuando esto se integre.
+- **El mensaje de verificación nombra la clínica.** El texto que el paciente envía por WhatsApp dice «Mi código de verificación de <nombre corto> es <código>», con el nombre corto de la clínica del sitio (o su nombre completo si no tiene nombre corto), en lugar de «Villadent» para todas. Caso `CP-RF02-13`; control de cambios 1.82 (fuente: `modules/verification/application/VerificationMessageBuilder.java`).
+- **Registro del estado de entrega que informa WhatsApp.** El recordatorio guarda el identificador del mensaje; `delivered`/`read` registran la hora de entrega, `failed` pasa el envío de `ENVIADO` a `FALLIDO` con el código y el título del error, sin reintento, y ningún aviso retrocede un estado ni toca otra clínica. Caso `CP-RF05-10`; migración `V32`; control de cambios 1.83. Límites conocidos: un aviso que llega antes de guardar el identificador no se asocia, y aún no se probó contra la API real de Meta (fuentes: `V32__reminder_delivery_status.sql`; `modules/reminders/application/RecordReminderDeliveryService.java`; `Desarrollo/backend/README.md`).
 
 ## 13. Glosario
 
@@ -670,7 +673,7 @@ Estos trabajos existen en ramas y no deben presentarse como parte del producto d
 - `Desarrollo/docs/meta-tech-provider-guia.md` — pasos administrativos pendientes en Meta.
 - `Desarrollo/docs/saas-tareas-restantes.md` y `spec-mejoras-2-identidad-y-datos.md` — trabajo pendiente y plan de identidad.
 - `Desarrollo/backend/README.md` — operación, roles de base de datos, variables y resolución de login.
-- `Desarrollo/backend/src/main/resources/db/migration/V1__initial_schema.sql` a `V31__assistant_position.sql` — modelo real.
+- `Desarrollo/backend/src/main/resources/db/migration/V1__initial_schema.sql` a `V32__reminder_delivery_status.sql` — modelo real.
 - `Documentacion/pruebas/Actividad módulo 2_Tabla Control de cambios y versiones.docx` — historia de decisiones y fechas.
 - `Documentacion/pruebas/Actividad módulo 2_Plan de pruebas.docx` — requisitos RF01–RF15 y casos CP-RFxx-nn.
 - `CLAUDE.md` — reglas del proyecto y política de pruebas.

@@ -475,6 +475,18 @@ El conteo vive **en memoria de cada instancia** y no en la base: la disponibilid
 
 Los dos límites salen de configuración: `app.verification.max-codes-per-phone-per-hour` (por defecto `3`) y `app.verification.max-codes-per-ip-per-hour` (por defecto `10`). El perfil `e2e` los sube a `1000` porque la suite agenda muchas veces desde una sola IP; en producción se dejan los valores por defecto.
 
+**WhatsApp webhook events.** The signed webhook handles inbound verification text,
+`account_update` events, and delivery receipts for confirmations and reminders.
+A successful send stores the WhatsApp message ID. The first `delivered` or `read`
+receipt records Meta's timestamp and leaves the message `ENVIADO`. A `failed`
+receipt for an `ENVIADO` message changes it to `FALLIDO` and shows Meta's error in
+the existing reminder status, without a retry. A later delivery receipt cannot
+reverse a failure. `sent` receipts and unknown or other-clinic message IDs have
+no effect. Processing failures for delivery receipts are logged and acknowledged;
+the existing verification error handling is unchanged. A receipt can only be
+matched once its send ID has been committed. Sends made before this change or
+accepted without a usable ID cannot be matched.
+
 **Configuración en Meta:** la app debe estar en modo *Live* y tener una URL de política de privacidad. El webhook se configura en Meta con la URL pública `https://<backend>/api/v1/public/whatsapp/webhook` y el valor de `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN`; se suscribe el campo `messages` y la app se suscribe a la WABA. Las peticiones llegan firmadas con `X-Hub-Signature-256` usando el app secret (`APP_WHATSAPP_APP_SECRET`); sin firma válida el backend responde `401` y no procesa nada. **Orden de despliegue:** configura el webhook y las tres variables antes de desplegar este cambio, porque el agendamiento público deja de funcionar si el paciente no puede verificar su celular.
 
 Bajo el perfil `e2e` no se llama a Meta: `POST /api/v1/e2e/whatsapp/inbound` con `{"phone":"3143625362","text":"Mi código de verificación Villadent es 482913"}` alimenta el mismo manejador de entrada sin verificar la firma, para las pruebas de extremo a extremo.

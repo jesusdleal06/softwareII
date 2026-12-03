@@ -7,8 +7,8 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.SaveCli
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.Reminder;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderKind;
 import co.edu.unipamplona.villadent.modules.reminders.domain.model.ReminderStatus;
-import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
 import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivens.ReminderRepository;
+import co.edu.unipamplona.villadent.modules.reminders.domain.ports.drivers.SendDueRemindersUseCase;
 import co.edu.unipamplona.villadent.shared.tenancy.TenantContext;
 import co.edu.unipamplona.villadent.support.TenantTestSupport;
 import com.jayway.jsonpath.JsonPath;
@@ -133,6 +133,8 @@ class WhatsAppReminderSenderClinicIntegrationTest {
                 .containsExactly("recordatorio_a", "recordatorio_b");
         assertThat(status(clinicA, reminderA)).isEqualTo(ReminderStatus.ENVIADO);
         assertThat(status(clinicB, reminderB)).isEqualTo(ReminderStatus.ENVIADO);
+        assertThat(of(clinicA, reminderA).whatsAppMessageId()).isEqualTo("wamid.test.1");
+        assertThat(of(clinicB, reminderB).whatsAppMessageId()).isEqualTo("wamid.test.1");
     }
 
     @Test
@@ -159,6 +161,8 @@ class WhatsAppReminderSenderClinicIntegrationTest {
                 .containsExactly("es", "es_MX");
         assertThat(status(clinicB, firstReminder)).isEqualTo(ReminderStatus.ENVIADO);
         assertThat(status(clinicB, secondReminder)).isEqualTo(ReminderStatus.ENVIADO);
+        assertThat(of(clinicB, firstReminder).whatsAppMessageId()).isEqualTo("wamid.test.1");
+        assertThat(of(clinicB, secondReminder).whatsAppMessageId()).isEqualTo("wamid.test.2");
     }
 
     @Test
@@ -299,9 +303,10 @@ class WhatsAppReminderSenderClinicIntegrationTest {
 
         private void handle(HttpExchange exchange) throws IOException {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            String path = exchange.getRequestURI().getPath();
             requests.add(new WhatsAppRequest(
                     exchange.getRequestMethod(),
-                    exchange.getRequestURI().getPath(),
+                    path,
                     exchange.getRequestHeaders().getFirst("Authorization"),
                     body));
             byte[] response;
@@ -314,7 +319,9 @@ class WhatsAppReminderSenderClinicIntegrationTest {
                         .getBytes(StandardCharsets.UTF_8);
             } else {
                 status = 200;
-                response = "{\"messages\":[{\"id\":\"wamid.test\"}]}".getBytes(StandardCharsets.UTF_8);
+                long requestNumber = requests.stream().filter(request -> request.path().equals(path)).count();
+                response = "{\"messages\":[{\"id\":\"wamid.test.%d\"}]}"
+                        .formatted(requestNumber).getBytes(StandardCharsets.UTF_8);
             }
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, response.length);
