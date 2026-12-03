@@ -1,4 +1,5 @@
-# Security checks
+# Pruebas de seguridad
 
-- [Static analysis and dependency audits](sast/README.md) — CP-RNF03-04.
-- [Passive ZAP baseline](zap/README.md) — passive web and API checks.
+- [Análisis estático y de dependencias](sast/README.md) — CP-RNF03-04.
+- [Escaneo pasivo con ZAP](zap/README.md) — frontend y API en un stack aislado.
+- [Evidencias registradas](../../Documentacion/pruebas/evidencias-no-funcionales/README.md).

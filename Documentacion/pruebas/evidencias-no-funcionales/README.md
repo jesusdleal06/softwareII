@@ -4,7 +4,7 @@
 desarrollo, stack Docker aislado `villadent-perf` (frontend 4292, API 8092,
 PostgreSQL 5447). Backend en modo de desarrollo (`bootRun`, perfiles
 `demo,e2e`), frontend de desarrollo y PostgreSQL 17 en memoria. Solo se usaron
-datos ficticios. Las cifras no representan un despliegue ni un SLA.
+datos ficticios. Las cifras son evidencia histórica de esa ejecución, no resultados del código actual, de un despliegue ni de un SLA. Para reproducir las pruebas, consulta las guías de [rendimiento](../../../Desarrollo/perf/README.md), [seguridad](../../../Desarrollo/security/README.md) y [monitoreo](../../../scripts/monitor/README.md).
 
 ## Rendimiento — S1
 
@@ -126,7 +126,7 @@ esa compilación ([HTML](rnf03-03-baseline-frontend-prod-headers.html),
 ## Disponibilidad — S3
 
 **PASS de la prueba local del monitor; disponibilidad real pendiente.** Se
-ejecutó `health-monitor.sh http://127.0.0.1:8092/actuator/health 5` durante dos
+ejecutó `health-monitor.sh "$HEALTH_URL" 5` durante dos
 minutos, con un reloj simulado dentro del horario de atención y peticiones
 reales a la API. `summary.sh monitor-smoke.csv` registró 24/24 respuestas 200
 (100 %; latencia máxima de 4,167 ms). Fuera del horario, la ejecución con el

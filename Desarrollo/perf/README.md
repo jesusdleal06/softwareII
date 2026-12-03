@@ -1,8 +1,8 @@
 # Run the isolated performance cases
 
 Use Bash, Docker with Compose, curl, and Python 3 on a Linux host. k6 runs in
-Docker with host networking. These commands target only the test stack on
-8092/5447/4292. Start with a fresh database: the booking cases reserve
+Docker with host networking. These commands target only the [isolated test stack](../e2e/README.md#segundo-stack-sin-playwright) on
+8092/5447/4292, with Mailpit on 8026. Start with a fresh database: the booking cases reserve
 deterministic, nonoverlapping date ranges and should not be repeated on the
 same database. Do not run load cases concurrently.
 
@@ -11,7 +11,7 @@ From the repository root:
 ```bash
 (
   set -e
-  export E2E_API_PORT=8092 E2E_DB_PORT=5447 E2E_WEB_PORT=4292
+  export E2E_API_PORT=8092 E2E_DB_PORT=5447 E2E_WEB_PORT=4292 E2E_MAILPIT_PORT=8026
   compose=(docker compose -f Desarrollo/e2e/docker-compose.yml -p villadent-perf)
   trap '"${compose[@]}" down -v' EXIT
   trap 'exit 130' INT
@@ -32,7 +32,7 @@ Replace the last line with the case to run:
 | CP-RNF04-06 | `soak` | Five users, 2 h by default; p95 for each 10-minute window and container memory sampled each minute. |
 
 The runner writes JSON/text summaries and supplemental evidence under
-`Documentacion/pruebas/evidencias-no-funcionales/`. Copy or rename the existing
+[the evidence directory](../../Documentacion/pruebas/evidencias-no-funcionales/README.md). Copy or rename the existing
 soak files before running the full soak if you also want to retain its smoke
 evidence. For a short smoke only, use
 `SOAK_DURATION=3m Desarrollo/perf/run.sh soak`. For the full case, run the
