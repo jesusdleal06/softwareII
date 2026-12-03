@@ -29,12 +29,20 @@ public final class TenantTestSupport {
     }
 
     public static long createClinic(JdbcTemplate db, String slug, String name, boolean active) {
+        return createClinic(db, slug, name, name, active);
+    }
+
+    public static long createClinic(
+            JdbcTemplate db, String slug, String name, String shortName, boolean active) {
         Long id = db.queryForObject("""
                 INSERT INTO clinicas (slug, nombre, nombre_corto, activa)
                 VALUES (?, ?, ?, ?)
-                ON CONFLICT (slug) DO UPDATE SET nombre = EXCLUDED.nombre, activa = EXCLUDED.activa
+                ON CONFLICT (slug) DO UPDATE SET
+                    nombre = EXCLUDED.nombre,
+                    nombre_corto = EXCLUDED.nombre_corto,
+                    activa = EXCLUDED.activa
                 RETURNING id_clinica
-                """, Long.class, slug, name, name, active);
+                """, Long.class, slug, name, shortName, active);
         db.update("""
                 INSERT INTO configuracion_clinica (id_clinica) VALUES (?)
                 ON CONFLICT (id_clinica) DO NOTHING
@@ -162,7 +170,7 @@ public final class TenantTestSupport {
         return "pnid-" + digest.substring(0, 24);
     }
 
-    private static String whatsAppNumberId(JdbcTemplate db, String clinicSlug) {
+    public static String whatsAppNumberId(JdbcTemplate db, String clinicSlug) {
         Long clinicId = db.queryForObject(
                 "SELECT id_clinica FROM clinicas WHERE slug = ?", Long.class, clinicSlug);
         List<String> existing = db.queryForList(
