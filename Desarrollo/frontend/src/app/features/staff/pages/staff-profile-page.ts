@@ -19,10 +19,12 @@ import { DentistProfilePage } from './dentist-profile-page';
     } @else {
       <app-assistant-profile-page />
     }
-    <section class="card mt-6 flex flex-col gap-4" aria-labelledby="change-password-title">
-      <h2 id="change-password-title" class="card-title">Cambiar contraseña</h2>
-      <app-change-password-form class="block max-w-md" />
-    </section>
+    <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <section class="card flex flex-col gap-4" aria-labelledby="change-password-title">
+        <h2 id="change-password-title" class="card-title">Cambiar contraseña</h2>
+        <app-change-password-form class="block max-w-md" />
+      </section>
+    </div>
   `,
 })
 export class StaffProfilePage {
