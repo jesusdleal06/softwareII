@@ -120,7 +120,7 @@ jobs:
       # `pnpm --dir ../frontend e2e`, so the browsers must be installed here.
       - name: Install Playwright browsers
         working-directory: Desarrollo/frontend
-        run: pnpm exec playwright install --with-deps chromium firefox
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
 
       - name: Run E2E suite
         run: ./Desarrollo/e2e/run.sh
