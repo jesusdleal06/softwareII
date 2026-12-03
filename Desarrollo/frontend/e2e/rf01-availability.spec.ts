@@ -73,8 +73,8 @@ test('CP-RF01-02: warns when the dentist has no schedule that day and lets the u
   ]);
 
   await page.goto('/agendar');
-  await selectDentistInPicker(page, otherDayDentist);
   await selectProcedureInPicker(page, target.procedure);
+  await selectDentistInPicker(page, otherDayDentist);
   await selectDayInPicker(page, target.date);
 
   await expect(
