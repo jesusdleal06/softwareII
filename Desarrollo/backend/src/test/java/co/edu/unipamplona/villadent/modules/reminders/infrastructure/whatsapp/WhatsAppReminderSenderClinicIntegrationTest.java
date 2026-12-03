@@ -175,6 +175,23 @@ class WhatsAppReminderSenderClinicIntegrationTest {
         assertThat(failed.lastError()).contains("WhatsApp no está configurado.");
     }
 
+    @Test
+    @DisplayName("CP-RF14-36: an expired Meta token moves the clinic to requiere_reconexion")
+    void anExpiredMetaTokenMovesTheClinicToReconnectionRequired() {
+        long clinicB = newClinic("Clínica con token vencido");
+        String phoneNumberId = uniquePhoneNumberId();
+        saveCredentials(clinicB, phoneNumberId, "token-vencido", "recordatorio_b", "es");
+        long reminderId = seedDueReminder(clinicB);
+        WHATSAPP.failWithExpiredToken();
+
+        TenantContext.runWith(clinicB, sendDueReminders::sendDue);
+
+        assertThat(status(clinicB, reminderId)).isNotEqualTo(ReminderStatus.ENVIADO);
+        assertThat(jdbcTemplate.queryForObject(
+                "select estado_conexion from credenciales_whatsapp where id_clinica = ?",
+                String.class, clinicB)).isEqualTo("requiere_reconexion");
+    }
+
     private long newClinic(String name) {
         return TenantTestSupport.createClinic(
                 jdbcTemplate, "recordatorio-" + UUID.randomUUID(), name, true);
@@ -236,6 +253,7 @@ class WhatsAppReminderSenderClinicIntegrationTest {
 
         private final HttpServer server;
         private final List<WhatsAppRequest> requests = new CopyOnWriteArrayList<>();
+        private volatile boolean failExpired;
 
         private WhatsAppStub(HttpServer server) {
             this.server = server;
@@ -263,6 +281,11 @@ class WhatsAppReminderSenderClinicIntegrationTest {
 
         void clear() {
             requests.clear();
+            failExpired = false;
+        }
+
+        void failWithExpiredToken() {
+            failExpired = true;
         }
 
         List<WhatsAppRequest> requests() {
@@ -281,9 +304,20 @@ class WhatsAppReminderSenderClinicIntegrationTest {
                     exchange.getRequestURI().getPath(),
                     exchange.getRequestHeaders().getFirst("Authorization"),
                     body));
-            byte[] response = "{\"messages\":[{\"id\":\"wamid.test\"}]}".getBytes(StandardCharsets.UTF_8);
+            byte[] response;
+            int status;
+            if (failExpired) {
+                status = 401;
+                response = """
+                        {"error":{"message":"Invalid OAuth access token","type":"OAuthException",
+                         "code":190,"fbtrace_id":"test"}}"""
+                        .getBytes(StandardCharsets.UTF_8);
+            } else {
+                status = 200;
+                response = "{\"messages\":[{\"id\":\"wamid.test\"}]}".getBytes(StandardCharsets.UTF_8);
+            }
             exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, response.length);
+            exchange.sendResponseHeaders(status, response.length);
             exchange.getResponseBody().write(response);
             exchange.close();
         }

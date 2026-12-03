@@ -44,6 +44,15 @@ describe('DentistMultiSelect', () => {
     expect(root.querySelector('[role="listbox"]')).toBeNull();
   });
 
+  it('CP-RNF02-02: names the field with its label and the text it shows', () => {
+    const root = render();
+    // axe rule label-content-name-mismatch: the visible summary must be part of the
+    // accessible name, so the field is labelled by the legend and by itself.
+    expect(trigger(root).getAttribute('aria-labelledby')).toBe(
+      'procedimiento-odontologos-label procedimiento-odontologos',
+    );
+  });
+
   it('opens a list with every dentist and a check on the marked ones', () => {
     const root = render(['d1']);
     open(root);

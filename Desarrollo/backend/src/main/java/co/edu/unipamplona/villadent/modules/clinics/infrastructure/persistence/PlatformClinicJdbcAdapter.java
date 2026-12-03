@@ -288,12 +288,17 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
 
     @Override
     public void saveCredentials(long clinicId, WhatsAppCredentials credentials, Long createdBy) {
+        String state = hasText(credentials.reminderTemplate())
+                && hasText(credentials.confirmationTemplate())
+                && hasText(credentials.verificationTemplate())
+                ? "conectado" : "conectado_sin_plantillas";
         transactions.executeWithoutResult(status -> jdbc.update("""
                 insert into credenciales_whatsapp
                     (id_clinica, phone_number_id, numero_negocio, token_cifrado,
                      plantilla_recordatorio, plantilla_verificacion, plantilla_confirmacion,
-                     idioma_plantilla, activo, creado_por)
-                values (?, ?, ?, ?, ?, ?, ?, ?, true, ?)
+                     idioma_plantilla, origen, waba_id, pin_cifrado, estado_conexion,
+                     conectado_en, actualizado_por, actualizado_en, activo, creado_por)
+                values (?, ?, ?, ?, ?, ?, ?, ?, 'manual', null, null, ?, now(), ?, now(), true, ?)
                 on conflict (id_clinica) do update set
                     phone_number_id = excluded.phone_number_id,
                     numero_negocio = excluded.numero_negocio,
@@ -302,12 +307,25 @@ public class PlatformClinicJdbcAdapter implements PlatformClinicRepository {
                     plantilla_verificacion = excluded.plantilla_verificacion,
                     plantilla_confirmacion = excluded.plantilla_confirmacion,
                     idioma_plantilla = excluded.idioma_plantilla,
+                    origen = 'manual',
+                    waba_id = null,
+                    pin_cifrado = null,
+                    estado_conexion = excluded.estado_conexion,
+                    conectado_en = excluded.conectado_en,
+                    desconectado_en = null,
+                    motivo_desconexion = null,
+                    actualizado_por = excluded.actualizado_por,
+                    actualizado_en = excluded.actualizado_en,
                     activo = true,
                     creado_por = coalesce(credenciales_whatsapp.creado_por, excluded.creado_por)
                 """, clinicId, credentials.phoneNumberId(), credentials.businessNumber(),
                 credentials.encryptedToken(), credentials.reminderTemplate(),
                 credentials.verificationTemplate(), credentials.confirmationTemplate(),
-                credentials.language(), createdBy));
+                credentials.language(), state, createdBy, createdBy));
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     @Override

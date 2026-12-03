@@ -25,6 +25,7 @@ import { ClinicCreateForm } from '../components/clinic-create-form';
 import { ClinicStaffSection } from '../components/clinic-staff-section';
 import { ClinicEmailForm } from '../components/clinic-email-form';
 import { ClinicWhatsAppForm } from '../components/clinic-whatsapp-form';
+import { WhatsAppConnectPanel } from '../../../shared/ui/whatsapp-connect-panel';
 import { PAGE_HOST, clinicSiteUrl } from '../platform-host';
 
 const LOAD_ERROR = 'No pudimos cargar las clínicas. Intenta de nuevo.';
@@ -44,6 +45,7 @@ const DOMAIN_SAVED = 'Guardamos el dominio propio de la clínica.';
   imports: [
     ClinicCreateForm,
     ClinicWhatsAppForm,
+    WhatsAppConnectPanel,
     ClinicEmailForm,
     ClinicStaffSection,
     TextField,
@@ -297,7 +299,8 @@ const DOMAIN_SAVED = 'Guardamos el dominio propio de la clínica.';
               }
 
               @if (whatsAppFor() === clinic.id) {
-                <div [id]="'whatsapp-form-' + clinic.id">
+                <div [id]="'whatsapp-form-' + clinic.id" class="flex flex-col gap-4">
+                  <app-whatsapp-connect-panel mode="platform" [clinicId]="clinic.id" />
                   <app-clinic-whatsapp-form
                     [clinicName]="clinic.name"
                     [saving]="busyClinic() === clinic.id"

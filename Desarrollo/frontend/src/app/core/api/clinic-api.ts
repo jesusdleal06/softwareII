@@ -17,6 +17,8 @@ import {
   DentistDto,
   DentistProfileDto,
   DentistProfilePayload,
+  EmbeddedSignupCompletionPayload,
+  EmbeddedSignupIntentDto,
   EmailVerificationDto,
   LoginResponseDto,
   ManagedAppointmentDto,
@@ -31,6 +33,8 @@ import {
   ReportHistoryDto,
   StaffAppointmentDto,
   UpdateClinicSettingsPayload,
+  WhatsAppStatusDto,
+  WhatsAppTemplatesPayload,
 } from './api.types';
 
 export interface BookAppointmentPayload {
@@ -566,6 +570,99 @@ export class ClinicApi {
   async saveClinicEmail(id: number, payload: ClinicEmailPayload): Promise<ClinicEmailDto> {
     return this.request(
       this.http.put<ClinicEmailDto>(`/api/v1/platform/clinics/${id}/email`, payload, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /**
+   * Status of the clinic's own WhatsApp connection (B13). The clinic comes from the JWT;
+   * the answer never includes the token or the PIN.
+   */
+  async clinicWhatsAppStatus(): Promise<WhatsAppStatusDto> {
+    return this.request(
+      this.http.get<WhatsAppStatusDto>('/api/v1/clinic/whatsapp/status', {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /** Creates the single-use embedded-signup intent that the browser hands to Meta (B13). */
+  async createWhatsAppSignupIntent(): Promise<EmbeddedSignupIntentDto> {
+    return this.request(
+      this.http.post<EmbeddedSignupIntentDto>(
+        '/api/v1/clinic/whatsapp/embedded-signup-intents',
+        {},
+        { headers: this.auth() },
+      ),
+    );
+  }
+
+  /** Sends the Meta code plus the PIN; answers the resulting WhatsApp status (B13). */
+  async completeWhatsAppSignup(
+    payload: EmbeddedSignupCompletionPayload,
+  ): Promise<WhatsAppStatusDto> {
+    return this.request(
+      this.http.post<WhatsAppStatusDto>(
+        '/api/v1/clinic/whatsapp/embedded-signup-completions',
+        payload,
+        { headers: this.auth() },
+      ),
+    );
+  }
+
+  /** Stores the template names of the clinic without resending the token (B13). */
+  async saveClinicWhatsAppTemplates(
+    payload: WhatsAppTemplatesPayload,
+  ): Promise<WhatsAppStatusDto> {
+    return this.request(
+      this.http.put<WhatsAppStatusDto>('/api/v1/clinic/whatsapp/templates', payload, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /** Status of one clinic's WhatsApp connection from the platform panel (B13). */
+  async platformWhatsAppStatus(id: number): Promise<WhatsAppStatusDto> {
+    return this.request(
+      this.http.get<WhatsAppStatusDto>(`/api/v1/platform/clinics/${id}/whatsapp`, {
+        headers: this.auth(),
+      }),
+    );
+  }
+
+  /** Creates an embedded-signup intent for a clinic from the platform panel (B13). */
+  async createPlatformWhatsAppSignupIntent(id: number): Promise<EmbeddedSignupIntentDto> {
+    return this.request(
+      this.http.post<EmbeddedSignupIntentDto>(
+        `/api/v1/platform/clinics/${id}/whatsapp/embedded-signup-intents`,
+        {},
+        { headers: this.auth() },
+      ),
+    );
+  }
+
+  /** Completes an embedded signup for a clinic from the platform panel (B13). */
+  async completePlatformWhatsAppSignup(
+    id: number,
+    payload: EmbeddedSignupCompletionPayload,
+  ): Promise<WhatsAppStatusDto> {
+    return this.request(
+      this.http.post<WhatsAppStatusDto>(
+        `/api/v1/platform/clinics/${id}/whatsapp/embedded-signup-completions`,
+        payload,
+        { headers: this.auth() },
+      ),
+    );
+  }
+
+  /** Stores the template names of a clinic from the platform panel (B13). */
+  async savePlatformWhatsAppTemplates(
+    id: number,
+    payload: WhatsAppTemplatesPayload,
+  ): Promise<WhatsAppStatusDto> {
+    return this.request(
+      this.http.put<WhatsAppStatusDto>(`/api/v1/platform/clinics/${id}/whatsapp/templates`, payload, {
         headers: this.auth(),
       }),
     );
