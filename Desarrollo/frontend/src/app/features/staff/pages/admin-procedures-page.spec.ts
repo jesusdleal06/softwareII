@@ -53,10 +53,19 @@ function typeIntoName(root: HTMLElement, value: string): void {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function toggleDentist(root: HTMLElement): void {
-  const checkbox = root.querySelector<HTMLInputElement>('fieldset input[type="checkbox"]');
-  if (!checkbox) throw new Error('Dentist checkbox not found');
-  checkbox.click();
+function typeIntoDuration(root: HTMLElement, value: string): void {
+  const input = root.querySelector<HTMLInputElement>('#procedimiento-duracion');
+  if (!input) throw new Error('Duration input not found');
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function dentistField(root: HTMLElement): HTMLButtonElement {
+  return root.querySelector<HTMLButtonElement>('#procedimiento-odontologos') as HTMLButtonElement;
+}
+
+function dentistOptions(root: HTMLElement): HTMLButtonElement[] {
+  return Array.from(root.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]'));
 }
 
 describe('AdminProceduresPage', () => {
@@ -79,6 +88,17 @@ describe('AdminProceduresPage', () => {
     await settle();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
+  }
+
+  /** Opens the dentist field and marks the doctor at that position of the list. */
+  function toggleDentist(root: HTMLElement, index = 0): void {
+    if (!root.querySelector('#procedimiento-odontologos-list')) {
+      dentistField(root).click();
+      fixture.detectChanges();
+    }
+    const option = dentistOptions(root)[index];
+    if (!option) throw new Error('Dentist option not found');
+    option.click();
   }
 
   it('CP-RF12-08: blocks saving a procedure without a name or a dentist', async () => {
@@ -113,5 +133,113 @@ describe('AdminProceduresPage', () => {
 
     expect(harness.calls.create).toHaveLength(1);
     expect(harness.calls.create[0]).toMatchObject({ name: 'Blanqueamiento', durationMinutes: 30 });
+  });
+
+  // The dentists are a multi-select input list: the field opens a panel where whole rows
+  // are marked with a check, and a procedure can be performed by several doctors.
+  it('CP-RF12-01: the dentist list marks several doctors at once', async () => {
+    const root = await render();
+
+    // Closed by default: the field is what opens the list.
+    expect(dentistOptions(root)).toHaveLength(0);
+    dentistField(root).click();
+    fixture.detectChanges();
+
+    const listbox = root.querySelector('#procedimiento-odontologos-list');
+    expect(listbox?.getAttribute('aria-multiselectable')).toBe('true');
+    expect(dentistOptions(root)).toHaveLength(3);
+
+    typeIntoName(root, 'Blanqueamiento');
+    toggleDentist(root, 0);
+    fixture.detectChanges();
+    toggleDentist(root, 1);
+    fixture.detectChanges();
+
+    expect(dentistOptions(root)[0].getAttribute('aria-selected')).toBe('true');
+    expect(dentistOptions(root)[1].getAttribute('aria-selected')).toBe('true');
+    expect(dentistOptions(root)[2].getAttribute('aria-selected')).toBe('false');
+
+    submit(root);
+    await settle();
+    fixture.detectChanges();
+
+    expect(harness.calls.create).toHaveLength(1);
+    const payload = harness.calls.create[0] as { dentistIds: number[] };
+    expect(payload.dentistIds).toHaveLength(2);
+
+    // Saving cleared the selection, and the open list still marks a doctor again.
+    toggleDentist(root, 0);
+    fixture.detectChanges();
+    expect(dentistOptions(root)[0].getAttribute('aria-selected')).toBe('true');
+  });
+
+  // The duration is no longer a fixed menu of 30/45/60/90: the auxiliary writes the
+  // minutes, and the label says so.
+  it('CP-RF12-02: labels the field as «Duración (en minutos)» and saves the typed minutes', async () => {
+    const root = await render();
+
+    expect(text(root)).toContain('Duración (en minutos)');
+    const input = root.querySelector<HTMLInputElement>('#procedimiento-duracion');
+    expect(input?.inputMode).toBe('numeric');
+
+    typeIntoName(root, 'Revisión');
+    typeIntoDuration(root, '20');
+    toggleDentist(root);
+    fixture.detectChanges();
+    submit(root);
+    await settle();
+    fixture.detectChanges();
+
+    expect(harness.calls.create).toHaveLength(1);
+    expect(harness.calls.create[0]).toMatchObject({ name: 'Revisión', durationMinutes: 20 });
+  });
+
+  it('CP-RF12-02: the duration field only accepts digits, never text', async () => {
+    const root = await render();
+    const input = root.querySelector<HTMLInputElement>('#procedimiento-duracion');
+    if (!input) throw new Error('Duration input not found');
+
+    typeIntoDuration(root, '45abc');
+    fixture.detectChanges();
+    expect(input.value).toBe('45');
+
+    typeIntoDuration(root, '12a3.5');
+    fixture.detectChanges();
+    expect(input.value).toBe('1235');
+
+    typeIntoDuration(root, 'abc');
+    fixture.detectChanges();
+    expect(input.value).toBe('');
+
+    typeIntoName(root, 'Revisión');
+    toggleDentist(root);
+    fixture.detectChanges();
+    submit(root);
+    fixture.detectChanges();
+
+    expect(text(root)).toContain('Escribe la duración en minutos.');
+    expect(harness.calls.create).toHaveLength(0);
+  });
+
+  it('CP-RF12-02: rejects a duration outside 5 to 480 minutes', async () => {
+    const root = await render();
+
+    typeIntoName(root, 'Revisión');
+    toggleDentist(root);
+    fixture.detectChanges();
+
+    for (const duration of ['', '4', '481']) {
+      typeIntoDuration(root, duration);
+      fixture.detectChanges();
+      submit(root);
+      fixture.detectChanges();
+
+      expect(text(root)).toContain(
+        duration === ''
+          ? 'Escribe la duración en minutos.'
+          : 'La duración del procedimiento debe estar entre 5 y 480 minutos.',
+      );
+      expect(harness.calls.create).toHaveLength(0);
+    }
   });
 });
