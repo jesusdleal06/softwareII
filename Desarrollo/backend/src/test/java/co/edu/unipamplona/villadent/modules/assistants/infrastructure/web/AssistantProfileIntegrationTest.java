@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -225,6 +226,39 @@ class AssistantProfileIntegrationTest {
         mvc.perform(get(PUBLIC)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == " + legacyAssistantId + ")].position")
                         .value(contains("Auxiliar administrativa")));
+    }
+
+    @Test
+    @DisplayName("CP-RF11-19: a staff rename and a photo upload keep her position")
+    void renameAndPhotoKeepPosition() throws Exception {
+        update().andExpect(status().isOk()).andExpect(jsonPath("$.position").value("Recepcionista"));
+
+        mvc.perform(put("/api/v1/staff/" + userId).with(as("AUXILIAR"))
+                        .contentType("application/json")
+                        .content("{\"name\":\"Laura María Peña Ortiz\",\"email\":\"laura@example.test\"}"))
+                .andExpect(status().isOk());
+        assertThat(db.queryForObject("SELECT cargo FROM auxiliares WHERE id_usuario=?", String.class, userId))
+                .isEqualTo("Recepcionista");
+
+        upload(jpeg(16)).andExpect(status().isOk()).andExpect(jsonPath("$.position").value("Recepcionista"));
+        assertThat(db.queryForObject("SELECT cargo FROM auxiliares WHERE id_usuario=?", String.class, userId))
+                .isEqualTo("Recepcionista");
+    }
+
+    @Test
+    @DisplayName("CP-RF11-19: an auxiliar added from «Personal» starts with the default position")
+    void staffRegistrationStartsWithDefaultPosition() throws Exception {
+        mvc.perform(post("/api/v1/staff").with(as("AUXILIAR")).contentType("application/json")
+                        .content("""
+                                {"name":"Sofía Contreras Gómez","email":"sofia@example.test",
+                                 "password":"ClaveSegura123!","role":"AUXILIAR"}
+                                """))
+                .andExpect(status().isCreated());
+
+        assertThat(db.queryForList("""
+                SELECT a.cargo FROM auxiliares a JOIN usuarios u ON u.id_usuario = a.id_usuario
+                WHERE u.correo = 'sofia@example.test'
+                """, String.class)).containsExactly("Auxiliar administrativa");
     }
 
     @Test
