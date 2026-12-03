@@ -23,8 +23,8 @@ que añadir una clínica no toca ese archivo.
 | `rewrites` de `frontend/vercel.json` | repositorio | `/api/:path*` → `https://rpi-edge-node.taile6a422.ts.net/api/:path*` (el proxy hacia la API) y caída de cualquier ruta a `/index.html`. |
 | Encabezados de `frontend/vercel.json` | repositorio | CSP y cabeceras de seguridad, idénticas para todos los hosts (§6.2). |
 | Dominios del proyecto | panel de Vercel | qué hosts sirven la aplicación y con qué certificado. |
-| `X-Clinic-Slug` | `frontend/src/app/core/clinic/clinic-slug.interceptor.ts` | cabecera con el slug derivado de `location.hostname`; es lo que identifica la clínica en las llamadas `/api/v1/**`. |
-| Resolución de la clínica | backend, `shared/tenancy/TenantResolutionFilter.java` | cabecera `X-Clinic-Slug`; si falta, `Host` en `dominios_clinica` con `verificado = true`; si tampoco, `{etiqueta}.{app.platform.domain}`. |
+| `X-Clinic-Slug` / `X-Clinic-Host` | `frontend/src/app/core/clinic/clinic-slug.interceptor.ts` | en `{slug}.{dominio de plataforma}` envía `X-Clinic-Slug` con el slug; en un dominio propio envía `X-Clinic-Host` con el host exacto. Es lo que identifica la clínica en las llamadas `/api/v1/**`. |
+| Resolución de la clínica | backend, `shared/tenancy/TenantResolutionFilter.java` | cabecera `X-Clinic-Slug`; si no, `X-Clinic-Host` solo si coincide exactamente con un dominio verificado de una clínica activa; si no hay cabecera, el `Host` de la petición. |
 | Propiedades de plataforma | backend, `application.properties` | `app.platform.domain=agendapro.co`, `app.platform.admin-domain=admin.agendapro.co`, `app.platform.reserved-hosts=rpi-edge-node.taile6a422.ts.net`. |
 
 ## Hosts de una instalación
@@ -120,8 +120,8 @@ de comprobar Vercel: no hay una prueba automática de DNS en el backend.
 El navegador habla siempre con el mismo origen: `/api/:path*` lo reescribe el proxy de Vercel
 hacia `rpi-edge-node.taile6a422.ts.net`, así que **la API no ve el host de la clínica en el
 `Host`** (ve el del proxy, que está en `app.platform.reserved-hosts`). La clínica viaja en la
-cabecera `X-Clinic-Slug`, que el interceptor del frontend calcula desde `location.hostname` y
-que el `rewrite` reenvía. No hace falta CORS por clínica mientras el frontend use el
+cabecera `X-Clinic-Slug` (subdominios de la plataforma) o `X-Clinic-Host` (dominios propios),
+que el interceptor del frontend calcula desde `location.hostname` y que el `rewrite` reenvía. No hace falta CORS por clínica mientras el frontend use el
 `rewrite`; el backend además añade en caliente los dominios verificados a los orígenes CORS
 permitidos (`SecurityConfig#corsConfigurationSource`).
 
@@ -132,8 +132,8 @@ honra cuando la petición llega del proxy —la única ruta por la que el navega
 las cabeceras— y el backend, además, solo la reescribe sobre el `Host` con el mecanismo de
 Spring (`server.forward-headers-strategy=framework`). Hoy **no está activado** en
 `application.properties` ni hay un filtro que lea `X-Forwarded-Host`: es deuda del backend
-(§7), no del frontend, y el alta de dominios funciona sin él porque el slug viaja en
-`X-Clinic-Slug`. Ver §6.
+(§7), no del frontend, y el alta de dominios funciona sin él porque la clínica viaja en
+`X-Clinic-Slug` o `X-Clinic-Host`. Ver §6.
 
 ## 5. Comprobaciones
 
@@ -168,16 +168,15 @@ clínica por defecto de desarrollo.
 **Backend (especificación §7, sin implementar todavía; no lo arregla el frontend):**
 
 - `server.forward-headers-strategy=framework` y el filtro que solo acepta `X-Forwarded-Host`
-  del proxy. Hasta entonces la API se orienta por `X-Clinic-Slug` y por el `Host` que le
-  reenvía el proxy.
+  del proxy. Hasta entonces la API se orienta por `X-Clinic-Slug`, `X-Clinic-Host` y por el
+  `Host` que le reenvía el proxy.
 - Vaciar `APP_DEFAULT_CLINIC_SLUG` en producción antes de que entre la segunda clínica: con
   el respaldo puesto, una petición pública sin slug y con `Host` desconocido sigue cayendo en
   Villadent.
-- La primera etiqueta del host propio tiene que coincidir con el `slug` de la clínica. El
-  interceptor envía `X-Clinic-Slug` con esa etiqueta y el backend la prefiere al `Host`: en
-  `clinica.com` para la clínica `sanrafael` la API respondería 404 `clinic_not_found` aunque
-  el dominio esté verificado. Decidir entre resolver primero por dominio verificado o hacer
-  que el interceptor calle cuando el host no es `{slug}.{app.platform.domain}`.
+- ~~La primera etiqueta del host propio tiene que coincidir con el `slug` de la clínica.~~
+  Resuelto: en un dominio propio el interceptor ya no envía `X-Clinic-Slug` sino
+  `X-Clinic-Host` con el host exacto, y el backend lo acepta solo si es un dominio verificado
+  de una clínica activa (`CP-RF14-20`, `CP-RF14-21`). `clinica.com` funciona para `sanrafael`.
 
 **Operador:**
 

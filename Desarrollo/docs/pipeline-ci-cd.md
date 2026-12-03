@@ -18,10 +18,9 @@ Todo el flujo está definido en dos archivos:
 - `.github/workflows/ci.yml` — pruebas.
 - `.github/workflows/deploy.yml` — imagen ARM64, GHCR y despliegue a la VM.
 
-La guía de despliegue en Azure (`Desarrollo/docs/despliegue-azure.md`, escrita en
-otra rama) queda **superada** por este objetivo: los recursos ahora se crean en
-la consola de Oracle Cloud. Este documento explica cómo se conecta el pipeline
-con esos recursos.
+Los recursos de Oracle Cloud (cuenta, máquina virtual, red y puertos) se crean
+siguiendo `Desarrollo/docs/despliegue-produccion.md`. Este documento explica cómo
+se conecta el pipeline con esos recursos.
 
 ## Diagrama del flujo
 

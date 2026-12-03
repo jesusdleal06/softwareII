@@ -32,19 +32,22 @@ describe('product landing page', () => {
     expect(text(el)).toContain('24/7');
   });
 
-  it('walks the four sections of the argument in order', () => {
+  it('walks the sections of the argument in order', () => {
     const el = render();
     const headings = Array.from(el.querySelectorAll('h2')).map((h) => h.textContent?.trim() ?? '');
-    expect(headings).toHaveLength(5);
+    expect(headings).toHaveLength(6);
     expect(headings[0]).toContain('Una agenda en línea');
     expect(headings[1]).toContain('Para clínicas que coordinan citas');
     expect(headings[2]).toContain('Las funciones para organizar');
     expect(headings[3]).toContain('Menos coordinación por teléfono');
-    expect(headings[4]).toContain('Veámoslo con los horarios de tu clínica');
+    expect(headings[4]).toBe('Planes');
+    expect(headings[5]).toContain('Veámoslo con los horarios de tu clínica');
   });
 
   it('lists the five features with what each one solves', () => {
-    const items = Array.from(render().querySelectorAll('li h3')).map((h) => h.textContent?.trim());
+    const items = Array.from(render().querySelectorAll('#funciones li h3')).map((h) =>
+      h.textContent?.trim(),
+    );
     expect(items).toEqual([
       'Reserva pública',
       'Recordatorios por WhatsApp',
@@ -57,9 +60,55 @@ describe('product landing page', () => {
   it('navigates to its own sections and offers the demonstration', () => {
     const el = render();
     const hrefs = Array.from(el.querySelectorAll('nav a')).map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(['#que-es', '#para-quien', '#funciones', '#impacto']);
+    expect(hrefs).toEqual(['#que-es', '#para-quien', '#funciones', '#impacto', '#planes']);
     const demo = el.querySelector('a[href^="mailto:hola@agendapro.co"]');
     expect(demo?.textContent).toContain('Pedir una demostración');
+  });
+
+  it('CP-RF14-38: lists three plans with team sizes, inclusions and plan-specific demo links', () => {
+    const plans = Array.from(render().querySelectorAll('#planes ul > li'));
+    const expected = [
+      ['Consultorio', '1 odontólogo'],
+      ['Clínica', '2 a 5 odontólogos'],
+      ['Clínica plus', '6 o más odontólogos'],
+    ];
+    expect(plans).toHaveLength(expected.length);
+    for (const [index, [name, size]] of expected.entries()) {
+      const plan = plans[index];
+      expect(plan.querySelector('h3')?.textContent?.trim()).toBe(name);
+      expect(plan.textContent).toContain(size);
+      expect(plan.textContent).toContain('Sitio de reservas');
+      const link = plan.querySelector('a');
+      expect(link?.textContent?.trim()).toBe('Solicitar demostración');
+      const mail = new URL(link!.href);
+      expect(mail.protocol + mail.pathname).toBe('mailto:hola@agendapro.co');
+      expect(mail.searchParams.get('subject')).toBe('Demostración AgendaPro — ' + name);
+      expect(link!.href).toContain(encodeURIComponent(name));
+    }
+  });
+
+  it('CP-RF14-38: shows plans without displaying prices', () => {
+    const el = render();
+    expect(el.querySelector('#planes')).not.toBeNull();
+    expect(text(el)).not.toMatch(/\$|\bCOP\b|\/mes/i);
+  });
+
+  it('CP-RF14-38: shows product screenshots with descriptive, tenant-neutral alt text', () => {
+    const screenshots = Array.from(
+      render().querySelectorAll<HTMLImageElement>('img[src^="/marketing/"]'),
+    );
+    expect(screenshots.length).toBeGreaterThanOrEqual(3);
+    for (const screenshot of screenshots) {
+      expect(screenshot.alt.trim()).not.toBe('');
+      expect(screenshot.alt).not.toMatch(/villadent|clínica demo|centro odontológico/i);
+      expect(screenshot.getAttribute('loading')).toBe('lazy');
+      expect(screenshot.width).toBeGreaterThan(0);
+      expect(screenshot.height).toBeGreaterThan(0);
+    }
+  });
+
+  it('CP-RF14-38: links to Planes from the main navigation', () => {
+    expect(render().querySelector('nav a[href="#planes"]')?.textContent?.trim()).toBe('Planes');
   });
 
   it('offers the light/dark switch on the product surface too', () => {

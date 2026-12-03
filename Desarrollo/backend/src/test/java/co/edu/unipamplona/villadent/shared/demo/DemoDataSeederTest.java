@@ -83,8 +83,8 @@ class DemoDataSeederTest {
         DentistResult laura = dentist("Laura Villamizar");
         assertThat(laura.profile().firstName()).isEqualTo("Laura");
         assertThat(laura.profile().firstSurname()).isEqualTo("Villamizar");
-        assertThat(laura.profile().academicTitles()).containsExactly("Degree in Dentistry");
-        assertThat(laura.profile().description()).isEqualTo("Demo dentist profile.");
+        assertThat(laura.profile().academicTitles()).containsExactly("Profesional en Odontología");
+        assertThat(laura.profile().description()).isEqualTo("Atiende con cita previa en la clínica.");
         int schedulesBefore = schedules.listByDentist(laura.id()).size();
         assertThat(schedulesBefore).isEqualTo(SHIFTS_PER_DENTIST);
 
