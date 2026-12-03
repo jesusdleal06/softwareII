@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Idempotent deployment for the Villadent AgendaPro API on the production VM
-# (Oracle Cloud Always Free, Ampere A1 / aarch64).
+# (AWS Free plan, EC2 t4g.small / arm64).
 #
 #   ./deploy.sh <tag>        deploy the given image tag
 #   ./deploy.sh --rollback   deploy the previously healthy tag

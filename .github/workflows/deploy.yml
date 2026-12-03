@@ -1,6 +1,6 @@
 name: Deploy API
 
-# Deploys the backend image (linux/arm64) to the Oracle Cloud Always Free VM
+# Deploys the backend image (linux/arm64) to the AWS Free plan EC2 VM
 # only after CI succeeds on main. A manual workflow_dispatch with an existing
 # image tag performs a rollback.
 on:
@@ -26,7 +26,7 @@ concurrency:
 jobs:
   deploy:
     name: Build ARM64 image and deploy to the production VM
-    # The Oracle Cloud Always Free Ampere A1 instance is aarch64, so the image
+    # The EC2 t4g.small instance is arm64, so the image
     # is built natively on GitHub's free arm64 runner (public repositories).
     # If that runner is unavailable, switch to `ubuntu-latest`, add
     # docker/setup-qemu-action@v3 before Buildx and keep the same
