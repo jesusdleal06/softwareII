@@ -62,6 +62,6 @@ public class UpdateStaffService implements UpdateStaffUseCase {
             updateAssistant.updateIdentity(assistant.id(), user.name());
         }
         return new StaffSummary(user.id(), user.name(), user.email(), user.role(), user.active(),
-                dentistId, specialty);
+                dentistId, specialty, user.emailVerified());
     }
 }

@@ -7,5 +7,5 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
  * odontólogo, the linked dentist record.
  */
 public record StaffSummary(Long id, String name, String email, Role role, boolean active,
-                           Long dentistId, String specialty) {
+                           Long dentistId, String specialty, boolean emailVerified) {
 }

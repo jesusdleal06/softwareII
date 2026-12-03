@@ -1,14 +1,40 @@
 import { TestBed } from '@angular/core/testing';
+import { ApiError } from '../../../core/api/api-error';
+import { settle, text } from '../../../shared/testing/dom';
 import { StaffAdminApi, StaffMember } from '../data/staff-admin-api';
 import { AdminStaffPage } from './admin-staff-page';
 
+const PENDING: StaffMember = {
+  id: 2,
+  name: 'Marta Gómez',
+  email: 'marta.gomez@villadent.test',
+  role: 'AUXILIAR',
+  active: true,
+  dentistId: null,
+  specialty: null,
+  emailVerified: false,
+};
+
+const VERIFIED: StaffMember = {
+  id: 3,
+  name: 'Andrés Peña',
+  email: 'andres.pena@villadent.test',
+  role: 'ODONTOLOGO',
+  active: true,
+  dentistId: 8,
+  specialty: 'Ortodoncia',
+  emailVerified: true,
+};
+
 class FakeStaffAdminApi {
-  async list(): Promise<StaffMember[]> {
-    return [];
-  }
+  members: StaffMember[] = [];
+  createError: unknown = null;
+  readonly list = vi.fn(async (): Promise<StaffMember[]> => this.members);
+  readonly resendVerification = vi.fn(async (_id: number): Promise<void> => undefined);
 
   async create(): Promise<StaffMember> {
-    throw new Error('create is not expected in this test');
+    if (this.createError) throw this.createError;
+    return this.members[0];
   }
 
   async update(): Promise<StaffMember> {
@@ -21,9 +47,12 @@ class FakeStaffAdminApi {
 }
 
 describe('AdminStaffPage', () => {
+  let api: FakeStaffAdminApi;
+
   beforeEach(() => {
+    api = new FakeStaffAdminApi();
     TestBed.configureTestingModule({
-      providers: [{ provide: StaffAdminApi, useValue: new FakeStaffAdminApi() }],
+      providers: [{ provide: StaffAdminApi, useValue: api }],
     });
   });
 
@@ -40,5 +69,69 @@ describe('AdminStaffPage', () => {
     fixture.detectChanges();
 
     expect(element.querySelector('[data-testid="staff-specialty"]')).not.toBeNull();
+  });
+
+  // S3: the panel has to say which accounts cannot sign in yet.
+  it('marks the pending account and offers the resend only for it', async () => {
+    api.members = [PENDING, VERIFIED];
+    const fixture = TestBed.createComponent(AdminStaffPage);
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(text(element)).toContain('Pendiente de verificación');
+    const resend = Array.from(element.querySelectorAll('button')).filter(button =>
+      text(button).includes('Reenviar verificación'),
+    );
+    expect(resend).toHaveLength(1);
+    expect(resend[0].getAttribute('aria-label')).toBe('Reenviar verificación a Marta Gómez');
+  });
+
+  it('resends the link and tells the destination address', async () => {
+    api.members = [PENDING, VERIFIED];
+    const fixture = TestBed.createComponent(AdminStaffPage);
+    await fixture.componentInstance.load();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const resend = Array.from(element.querySelectorAll('button')).find(button =>
+      text(button).includes('Reenviar verificación'),
+    ) as HTMLButtonElement;
+    resend.click();
+    await settle();
+    fixture.detectChanges();
+
+    expect(api.resendVerification).toHaveBeenCalledWith(PENDING.id);
+    expect(text(element)).toContain(
+      'Reenviamos la verificación a marta.gomez@villadent.test.',
+    );
+  });
+
+  // S4: the account already exists, so the form cannot look like a failed creation.
+  it('explains that the account exists when the confirmation mail did not leave', async () => {
+    api.createError = new ApiError(
+      502,
+      'EMAIL_DELIVERY_FAILED',
+      'No se pudo enviar el correo. Intenta de nuevo.',
+    );
+    const fixture = TestBed.createComponent(AdminStaffPage);
+    const page = fixture.componentInstance;
+    await page.load();
+    page.openCreate();
+    page.name.set('Marta Gómez');
+    page.email.set('marta.gomez@villadent.test');
+    page.password.set('secreta');
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    await page.submit();
+    fixture.detectChanges();
+
+    expect(text(element)).toContain(
+      'La cuenta quedó creada, pero el correo de verificación no salió. ' +
+        'Usa «Reenviar verificación».',
+    );
+    expect(page.formOpen()).toBe(false);
+    expect(api.list).toHaveBeenCalledTimes(3);
   });
 });

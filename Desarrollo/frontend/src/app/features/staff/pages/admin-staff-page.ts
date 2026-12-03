@@ -38,6 +38,12 @@ const ROLE_OPTIONS: readonly SelectOption[] = [
       </p>
     }
 
+    @if (actionError()) {
+      <p role="alert" class="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
+        {{ actionError() }}
+      </p>
+    }
+
     <section class="card flex min-w-0 flex-col gap-4" aria-labelledby="staff-list-title">
         <h2 id="staff-list-title" class="text-xl font-bold">Equipo</h2>
 
@@ -77,21 +83,41 @@ const ROLE_OPTIONS: readonly SelectOption[] = [
                     <td class="px-2 py-3">{{ roleLabel(member.role) }}</td>
                     <td class="px-2 py-3">{{ member.specialty ?? '—' }}</td>
                     <td class="px-2 py-3">
-                      <span
-                        [class]="
-                          cn(
-                            'inline-flex rounded-full px-2 py-0.5 text-xs font-semibold',
-                            member.active
-                              ? 'bg-success/15 text-success'
-                              : 'bg-muted text-muted-foreground'
-                          )
-                        "
-                      >
-                        {{ member.active ? 'Activo' : 'Inactivo' }}
-                      </span>
+                      <div class="flex flex-col items-start gap-1">
+                        <span
+                          [class]="
+                            cn(
+                              'inline-flex rounded-full px-2 py-0.5 text-xs font-semibold',
+                              member.active
+                                ? 'bg-success/15 text-success'
+                                : 'bg-muted text-muted-foreground'
+                            )
+                          "
+                        >
+                          {{ member.active ? 'Activo' : 'Inactivo' }}
+                        </span>
+                        @if (!member.emailVerified) {
+                          <span class="inline-flex rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">
+                            Pendiente de verificación
+                          </span>
+                        }
+                      </div>
                     </td>
                     <td class="px-2 py-3">
                       <div class="flex flex-wrap justify-end gap-2">
+                        @if (!member.emailVerified) {
+                          <button
+                            type="button"
+                            appBigButton
+                            variant="secondary"
+                            size="md"
+                            (click)="resendVerification(member)"
+                            [disabled]="resending() === member.id"
+                            [attr.aria-label]="'Reenviar verificación a ' + member.name"
+                          >
+                            {{ resending() === member.id ? 'Reenviando…' : 'Reenviar verificación' }}
+                          </button>
+                        }
                         <button
                           type="button"
                           appBigButton
@@ -250,6 +276,8 @@ export class AdminStaffPage {
   readonly saving = signal(false);
   readonly formError = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
+  readonly actionError = signal<string | null>(null);
+  readonly resending = signal<number | null>(null);
   readonly pending = signal<{ member: StaffMember; active: boolean } | null>(null);
   readonly formOpen = signal(false);
 
@@ -358,9 +386,36 @@ export class AdminStaffPage {
       this.closeForm();
       await this.load();
     } catch (error) {
+      // The delivery happens after the account is committed: a refused mail means the
+      // account exists and is pending, not that the form has to be filled again.
+      if (error instanceof ApiError && error.code === 'EMAIL_DELIVERY_FAILED') {
+        this.closeForm();
+        this.notice.set(
+          'La cuenta quedó creada, pero el correo de verificación no salió. ' +
+            'Usa «Reenviar verificación».',
+        );
+        await this.load();
+        return;
+      }
       this.formError.set(this.messageOf(error));
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /** Sends a fresh confirmation link to a pending account of the clinic. */
+  async resendVerification(member: StaffMember): Promise<void> {
+    if (this.resending() !== null) return;
+    this.resending.set(member.id);
+    this.notice.set(null);
+    this.actionError.set(null);
+    try {
+      await this.api.resendVerification(member.id);
+      this.notice.set(`Reenviamos la verificación a ${member.email}.`);
+    } catch (error) {
+      this.actionError.set(this.messageOf(error));
+    } finally {
+      this.resending.set(null);
     }
   }
 

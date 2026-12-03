@@ -47,7 +47,7 @@ public class RegisterStaffService implements RegisterStaffUseCase {
                     user.name(), user.id()));
         }
         return new StaffSummary(user.id(), user.name(), user.email(), user.role(), user.active(),
-                dentistId, dentistSpecialty);
+                dentistId, dentistSpecialty, user.emailVerified());
     }
 
     static String requireSpecialty(String specialty) {
