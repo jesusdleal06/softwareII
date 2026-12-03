@@ -1,12 +1,8 @@
-# Sistema Web de Agendamiento y Recordatorio de Citas - Centro Odontológico Villadent
-
-> **Nombre del Producto:** **Villadent AgendaPro**
+# AgendaPro
 
 [![CI](https://github.com/josuerangel2005/AgendaPro/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/josuerangel2005/AgendaPro/actions/workflows/ci.yml)
 
-Sistema web para la digitalización del agendamiento, gestión de agendas por profesional y recordatorios automáticos vía WhatsApp para el Centro Odontológico Villadent. Proyecto académico de Ingeniería de Software II - Universidad de Pamplona.
-
----
+AgendaPro es una plataforma SaaS multiclínica de agendamiento odontológico y recordatorios por WhatsApp. Centro Odontológico Villadent es la [primera clínica](Desarrollo/backend/src/main/resources/db/migration/V10__clinics.sql), no el producto completo. El proyecto se desarrolla en Ingeniería de Software II, Universidad de Pamplona.
 
 ## Integrantes y Roles
 
@@ -20,67 +16,35 @@ Sistema web para la digitalización del agendamiento, gestión de agendas por pr
 **Programa:** Ingeniería de Sistemas - Facultad de Ingenierías y Arquitectura  
 **Sede:** Villa del Rosario - 2026
 
----
+## Producto
 
-## Producto Final del Proyecto
+- Los pacientes consultan disponibilidad y reservan sin iniciar sesión. Gestionan su cita mediante un enlace personal recibido por WhatsApp.
+- El personal inicia sesión como auxiliar u odontólogo; el administrador de plataforma gestiona las clínicas. Véanse los [roles y endpoints](Desarrollo/backend/README.md).
+- Cada clínica usa `{slug}.{dominio-de-plataforma}` o un dominio propio verificado. La API publica el dominio configurado en `APP_PLATFORM_DOMAIN` mediante [`GET /api/v1/public/platform`](Desarrollo/backend/src/main/java/co/edu/unipamplona/villadent/modules/clinics/infrastructure/web/PublicPlatformController.java). Véase la [guía de dominios](Desarrollo/docs/despliegue-dns.md).
 
-**Villadent AgendaPro** - Plataforma web cliente-servidor que permite:
+## Clientes
 
-- Consulta de disponibilidad en tiempo real por odontólogo y fecha (bloqueo por duración 30/45/60/90 min)
-- Agendamiento autónomo por el paciente (máx. 1 cita activa por teléfono) y agendamiento asistido por auxiliar
-- Gestión de agendas independientes por profesional sin cruces de horario
-- Recordatorios automáticos por WhatsApp (mañana: día anterior 18:00 / tarde: mismo día 08:00) con confirmación/cancelación en 1 clic
-- Autenticación por roles (paciente, auxiliar, odontólogo) y reportes administrativos (diarios/mensuales)
+- **Primera clínica:** Centro Odontológico Villadent (Villa del Rosario): auxiliares y odontólogos que operan la agenda.
+- **Pacientes:** reservan y gestionan su cita sin cuenta.
+- **Cliente académico:** Universidad de Pamplona, Ingeniería de Software II.
 
-Metodología: **Desarrollo Rápido de Aplicaciones (RAD)** con prototipos iterativos validados con el personal de Villadent.
+## Estructura del repositorio
 
-**Stack (RNF05):** `Angular` (Vercel) + `Spring Boot` (AWS EC2 t4g.small) + `PostgreSQL` (AWS EC2, Docker)
+| Ruta | Contenido |
+| --- | --- |
+| [Desarrollo/frontend](Desarrollo/frontend/README.md) | Angular, pnpm y Vitest. |
+| [Desarrollo/backend](Desarrollo/backend/README.md) | API Spring Boot con arquitectura hexagonal, PostgreSQL con RLS y migraciones Flyway. |
+| [Desarrollo/e2e](Desarrollo/e2e/README.md) | Pruebas de extremo a extremo con Playwright. |
+| [Actividades](Actividades/README.md) y [Documentación](Documentacion/README.md) | Entregas académicas y documentación técnica. |
 
----
+## Integración y despliegue continuo
 
-## Cliente(s)
+- [CI](.github/workflows/ci.yml) ejecuta Backend, Frontend y E2E en los PR y en los pushes a `main`.
+- Tras una CI exitosa de un push a `main`, [CD](.github/workflows/deploy.yml) despliega el frontend en Vercel y publica la imagen ARM64 del API en GHCR. [Vercel](Desarrollo/frontend/vercel.json) reenvía las solicitudes a `/api`.
+- La [plantilla de AWS](Desarrollo/deploy/aws/agendapro-free-tier.yaml) define una EC2 `t4g.small` para el Free plan en `us-east-2`. En esa VM, el [Compose de producción](Desarrollo/deploy/docker-compose.prod.yml) ejecuta el API, PostgreSQL y Caddy. El temporizador `agendapro-auto-deploy` consulta el registro cada cinco minutos; valida la salud, ejecuta la prueba de humo cuando está configurada y revierte la imagen del API si falla y hay una versión anterior.
 
-- **Cliente Principal:** Centro Odontológico Villadent (Villa del Rosario) - Auxiliar administrativa y dirección médica. Usuario final que opera la agenda y recibe el beneficio directo de reducción de ausentismo y control centralizado.
-- **Usuarios Finales / Beneficiarios:** Pacientes del centro (agendamiento autónomo y recordatorios) y odontólogos especialistas (gestión de su agenda independiente).
-- **Cliente Académico:** Universidad de Pamplona - Programa Ingeniería de Sistemas (Ingeniería de Software II) - Entidad evaluadora del proyecto.
+Véanse la [guía del pipeline](Desarrollo/docs/pipeline-ci-cd.md) y la [guía de AWS](Desarrollo/deploy/aws/README.md).
 
----
+## Flujo de trabajo
 
-## Estructura del Repositorio
-
-```
-proyecto/
-├── Desarrollo/
-│   ├── backend/      # API Spring Boot
-│   ├── frontend/     # App Angular
-│   └── scripts/      # Automatización y utilidades
-├── Actividades/      # Entregas por actividad del curso
-├── Documentacion/    # Requisitos, arquitectura y manuales
-└── README.md
-```
-
-## Integración y Despliegue Continuo (CI/CD)
-
-- **CI** (`.github/workflows/ci.yml`): en cada Pull Request y en cada push a
-  `main` corre en paralelo el backend (`./gradlew check` con Testcontainers,
-  ArchUnit y JaCoCo), el frontend (`pnpm test --watch=false`, `pnpm build`,
-  `pnpm verify:csp`) y la suite E2E con Docker Compose y Playwright.
-- **CD** (`.github/workflows/deploy.yml`): cuando la CI de `main` termina en
-  verde, construye la imagen `linux/arm64` de producción, la publica en GHCR y
-  la despliega en la VM **AWS EC2 t4g.small** (Free plan, Ubuntu 24.04)
-  con healthcheck, smoke test y rollback automático del API. La misma VM ejecuta
-  PostgreSQL 16 en Docker (red interna, backups diarios); el pipeline no
-  restaura la base automáticamente.
-- El frontend continúa desplegándose en Vercel mediante su integración con Git.
-
-Detalles, secretos requeridos (`DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`,
-`DEPLOY_KNOWN_HOSTS`, `API_BASE_URL`, `FRONT_BASE_URL`) y pasos de configuración
-en [`Desarrollo/docs/pipeline-ci-cd.md`](Desarrollo/docs/pipeline-ci-cd.md).
-
-## Flujo de Trabajo (Git)
-
-- `main` - Rama estable y entregable (protegida)
-- `develop` - Rama de integración
-- `feature/<nombre>` - Desarrollo de cada historia/RF, nace de `develop` y vuelve vía Pull Request
-
-> Ver `Desarrollo/`, `Actividades/` y `Documentacion/` para detalles específicos de cada módulo.
+`main` es la única rama de integración. Los cambios entran por PR con Backend, Frontend y E2E en verde, según el [flujo Git](CLAUDE.md#git-workflow) y la [configuración de protección de rama](Desarrollo/docs/pipeline-ci-cd.md#configuración-única-del-propietario).

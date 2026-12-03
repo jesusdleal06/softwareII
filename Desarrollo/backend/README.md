@@ -1,8 +1,8 @@
-# Backend — Villadent AgendaPro
+# Backend — AgendaPro
 
-API y lógica de negocio del sistema de agendamiento y recordatorios del Centro Odontológico Villadent.
+API multiclínica de agendamiento odontológico y recordatorios por WhatsApp. La [primera clínica](src/main/resources/db/migration/V10__clinics.sql) es Centro Odontológico Villadent. PostgreSQL aísla los datos mediante [RLS](src/main/resources/db/migration/V12__row_level_security.sql).
 
-**Stack:** Java 21 · Spring Boot 4.1.2 · JPA (Hibernate) · Flyway · Spring Security (OAuth2 Resource Server) · PostgreSQL · Gradle 9.8.1
+**Stack:** Java 21 · Spring Boot 4.1.2 · JPA (Hibernate) · Flyway · Spring Security (OAuth2 Resource Server) · PostgreSQL · Gradle 9.8.1 ([configuración de Gradle](build.gradle))
 
 > **Nota sobre la versión:** `build.gradle` usa la versión estable `4.1.2`, publicada en Maven Central; los repositorios de snapshots fueron eliminados.
 
@@ -22,7 +22,7 @@ cd Desarrollo/backend
 docker compose up -d
 ```
 
-- API en <http://localhost:8080> — `/actuator/health` y `/api/v1/public/**` responden sin sesión; el resto exige un JWT (`401` sin token, `403` con el rol equivocado).
+- API en <http://localhost:8080> — `/actuator/health` y `/api/v1/public/**` responden sin sesión; las operaciones protegidas exigen un JWT (`401` sin token, `403` con el rol equivocado).
 - PostgreSQL en `localhost:5434`. Si ese puerto ya está ocupado por otro proyecto, se cambia al arrancar: `DB_HOST_PORT=5435 docker compose up -d`.
 - La API arranca con el perfil `demo`: trae los odontólogos, procedimientos, horarios y usuarios de prueba (ver «Datos de demostración»). Para arrancarla sin esos datos: `SPRING_PROFILES_ACTIVE=default docker compose up -d`.
 - Las credenciales de WhatsApp por clínica se cifran con `APP_CREDENTIALS_KEY`: sin ella la API arranca, pero leer o guardar credenciales falla. Agrégala al archivo `.env` de `Desarrollo/backend` (ver «Recordatorios y enlace de gestión»).
@@ -102,9 +102,9 @@ Después hay que definir las variables de entorno del despliegue:
 | Variable | Propiedad | Uso |
 | --- | --- | --- |
 | `APP_CREDENTIALS_KEY` | `app.credentials-key` | Clave AES-GCM con la que se cifran las credenciales de WhatsApp y el secreto del buzón de correo por clínica. Sin ella la API arranca, pero leer o guardar credenciales falla nombrando la variable. Cada entorno usa su propio valor aleatorio largo. |
-| `APP_PLATFORM_DOMAIN` | `app.platform.domain` | Dominio de plataforma (por defecto `agendapro.co`): host del panel y sufijo de los hosts `{slug}.{dominio}` de cada clínica. También alimenta los orígenes CORS. |
+| `APP_PLATFORM_DOMAIN` | `app.platform.domain` | Dominio de plataforma: sufijo de los hosts `{slug}.{dominio}` de cada clínica. También alimenta los orígenes CORS. |
 | `APP_PLATFORM_ADMIN_DOMAIN` | `app.platform.admin-domain` | Host donde entra el administrador de plataforma (por defecto `admin.{dominio}`). |
-| `APP_PLATFORM_RESERVED_HOSTS` | `app.platform.reserved-hosts` | Hosts reservados, separados por comas, que nunca pueden registrarse como dominio personalizado de una clínica ni se resuelven como dominio propio de una clínica. Si la variable queda vacía o sin definir se conserva el valor por defecto, el proxy de producción `rpi-edge-node.taile6a422.ts.net`: una variable vacía **no** desactiva los hosts reservados (CP-RF14-19). |
+| `APP_PLATFORM_RESERVED_HOSTS` | `app.platform.reserved-hosts` | Hosts reservados, separados por comas, que nunca pueden registrarse como dominio personalizado de una clínica ni se resuelven como dominio propio de una clínica. Consulta el valor del entorno en [la configuración de la aplicación](src/main/resources/application.properties). |
 | `APP_DEFAULT_CLINIC_SLUG` | `app.tenancy.default-slug` | Clínica que resuelve una petición pública sin `X-Clinic-Slug` ni `X-Clinic-Host` y con un `Host` desconocido (reescritura de Vercel, `api:8080` en e2e). **Debe quedar vacío antes de que una segunda clínica entre en producción**: si no, esas peticiones seguirían cayendo en Villadent. |
 | `APP_EMAIL_VERIFICATION_URL` | `app.email.verification-url` | Solo para desarrollo y e2e: fuerza la página que confirma el correo del personal (`?token=...` lo agrega el backend). Por defecto `http://localhost:4200/verificar-correo`. Con el perfil `production` o `prod` se **ignora** y el enlace usa el host de la clínica de la cuenta (su dominio verificado o `{slug}.{dominio de plataforma}`), para que el correo de una clínica nunca apunte al sitio de otra. |
 | `APP_EMAIL_PLATFORM_HOST` | `app.email.platform.host` | Servidor SMTP de la cuenta de la plataforma (el «SaaS»). Por defecto `smtp.gmail.com`. |
@@ -142,7 +142,7 @@ La interfaz del buzón queda en `http://localhost:8025` y todo correo de la API 
 
 **Regla del buzón efectivo**, en un solo sitio (`EffectiveMailbox`): el buzón de la clínica si está activo; si no, el de la plataforma si está configurado; si no hay ninguno, no hay buzón. La usan los dos consumidores: el puerto `ClinicMailbox` (que decide si una cuenta nace pendiente) y el emisor del enlace de verificación.
 
-**Propiedades reemplazadas (especificación §5.8).** El token, `phone-number-id`, `business-number`, `template-name` y `verification-template-name` de `app.whatsapp.*` ya **no** existen: la configuración de WhatsApp vive solo en `credenciales_whatsapp` (cifrada) y los emisores de recordatorio y de verificación la leen por clínica en cada envío. La copia única de los valores antiguos a la fila de la clínica 1 ya se hizo, así que lo que hubiera en esas variables de entorno ya no se usa ni se vuelve a leer. De `app.whatsapp.*` quedan `api-url`, `app-secret`, `webhook-verify-token`, `app-id`, `config-id` y `graph-version`: los tres primeros son infraestructura/secreto y los tres últimos son públicos (el secreto nunca se expone). `app.manage-link-base` pasó de ser obligatorio a una sobreescritura de desarrollo. `app.cors.allowed-origin` ya **no** existe: los orígenes permitidos son el dominio de plataforma, sus subdominios, `http://localhost:*` para desarrollo y los dominios verificados de `dominios_clinica`, que se consultan en cada petición CORS, así que un dominio recién verificado se acepta sin reiniciar la aplicación.
+**Propiedades reemplazadas (especificación §5.8).** El token, `phone-number-id`, `business-number`, `template-name` y `verification-template-name` de `app.whatsapp.*` ya **no** existen: la configuración de WhatsApp vive solo en `credenciales_whatsapp` (cifrada) y los emisores de recordatorio y de verificación la leen por clínica en cada envío. Las variables antiguas ya no se leen. De `app.whatsapp.*` quedan `api-url`, `app-secret`, `webhook-verify-token`, `app-id`, `config-id` y `graph-version`: los tres primeros son infraestructura/secreto y los tres últimos son públicos (el secreto nunca se expone). `app.manage-link-base` pasó de ser obligatorio a una sobreescritura de desarrollo. `app.cors.allowed-origin` ya **no** existe: los orígenes permitidos son el dominio de plataforma, sus subdominios, `http://localhost:*` para desarrollo y los dominios verificados de `dominios_clinica`, que se consultan en cada petición CORS, así que un dominio recién verificado se acepta sin reiniciar la aplicación.
 
 ### Alternativa: la aplicación en tu máquina
 
@@ -153,12 +153,12 @@ docker compose up -d postgres
 ./gradlew bootRun
 ```
 
-Los valores por defecto de `application.properties` ya apuntan a `localhost:5434` y usan `agendapro_app`/`agendapro_platform` (creados por el compose), con `villadent` como dueño de Flyway, así que no hay que configurar nada y RLS no queda desactivada por accidente. Para apuntar a otra base (por ejemplo un PostgreSQL gestionado) se sobreescriben con variables de entorno:
+Los valores por defecto de [`application.properties`](src/main/resources/application.properties) ya apuntan a `localhost:5434` y usan `agendapro_app`/`agendapro_platform` (creados por el compose), con `villadent` como dueño de Flyway, así que no hay que configurar nada y RLS no queda desactivada por accidente. Para apuntar a otra base (por ejemplo un PostgreSQL gestionado) se sobreescriben con variables de entorno:
 
 ```bash
 DB_URL=jdbc:postgresql://host:5432/base \
 DB_USER=agendapro_app DB_PASSWORD=... \
-DB_OWNER_USER=<dueño> DB_OWNER_PASSWORD=... \
+DB_OWNER_USER="$USUARIO_MIGRACIONES" DB_OWNER_PASSWORD=... \
 PLATFORM_DB_USER=agendapro_platform PLATFORM_DB_PASSWORD=... \
 ./gradlew bootRun
 ```
@@ -169,11 +169,9 @@ En este modo la recarga en caliente necesita la segunda terminal (`./gradlew -t 
 
 ### Clínica por defecto detrás de un proxy
 
-En producción el frontend de Vercel reescribe hacia `*.ts.net`, el frontend de Docker llega con `host.docker.internal:8080` y el e2e con `api:8080`. Ninguno de esos `Host` es un dominio registrado en `dominios_clinica`, así que los endpoints públicos devolverían 404 si la resolución dependiera solo del `Host`.
+Vercel reenvía las solicitudes de `/api` según [sus reglas de reescritura](../frontend/vercel.json). Si el proxy no conserva un host de clínica, el frontend puede identificarla mediante las cabeceras de resolución.
 
 `app.tenancy.default-slug` (`APP_DEFAULT_CLINIC_SLUG`, por defecto `villadent`) resuelve esa petición pública con la clínica por defecto. Solo aplica cuando **no** llega ninguna cabecera de clínica y el `Host` no es un dominio registrado ni un `<label>.<app.platform.domain>`. Una cabecera de clínica desconocida o un subdominio de plataforma desconocido devuelve 404 `clinic_not_found`. Un valor vacío desactiva el fallback.
-
-> TODO(B1): vaciar este valor cuando todos los sitios de clínica envíen su cabecera de resolución; el fallback existe solo hasta que ese cambio se despliegue.
 
 ### Inicio de sesión del administrador de plataforma
 
@@ -183,22 +181,22 @@ El personal de una clínica entra por el host de su clínica y el administrador 
 2. Si no llega un slug pero llega `X-Clinic-Host`, se busca el dominio propio verificado exacto. Si no coincide (incluido un `www.` no verificado por separado), responde 404 sin usar la clínica por defecto.
 3. Si el `Host` es `app.platform.domain` o `app.platform.admin-domain`, la petición queda sin clínica y solo puede autenticarse una cuenta `PLATAFORMA`.
 4. Si el `Host` corresponde a una clínica registrada, se usa esa clínica.
-5. Si no hay `Host` útil (`localhost`, `127.0.0.1`, host desconocido), se toma la clínica de desarrollo (`villadent`) pero se sigue aceptando una cuenta de plataforma, para que ambos tipos de usuario puedan entrar en local.
+5. Si no hay `Host` útil (`localhost`, host de bucle o desconocido), se toma la clínica de desarrollo (`villadent`) pero se sigue aceptando una cuenta de plataforma, para que ambos tipos de usuario puedan entrar en local.
 
 Las consecuencias son las buscadas: una cuenta de plataforma no puede entrar en el host de una clínica y el personal de una clínica no puede entrar en el host de la plataforma.
 
 | Variable | Uso |
 | --- | --- |
-| `APP_PLATFORM_DOMAIN` | Dominio de la plataforma (por defecto `agendapro.co`) |
+| `APP_PLATFORM_DOMAIN` | Dominio de la plataforma publicado por `GET /api/v1/public/platform` |
 | `APP_PLATFORM_ADMIN_DOMAIN` | Host del panel (por defecto `admin.<dominio>`) |
 
 ### Primer usuario y JWT
 
-Solo un `AUXILIAR` puede crear usuarios, así que la primera cuenta se crea al arrancar desde variables de entorno:
+La primera cuenta de auxiliar se crea al arrancar. Define `CLAVE_LOCAL` con una contraseña de desarrollo de al menos 12 caracteres y ejecuta:
 
 ```bash
-BOOTSTRAP_ADMIN_EMAIL=ana@villadent.co \
-BOOTSTRAP_ADMIN_PASSWORD='una-clave-de-al-menos-12-caracteres' \
+BOOTSTRAP_ADMIN_EMAIL=auxiliar@example.test \
+BOOTSTRAP_ADMIN_PASSWORD="$CLAVE_LOCAL" \
 BOOTSTRAP_ADMIN_NAME='Ana María Rueda' \
 ./gradlew bootRun
 ```
@@ -228,12 +226,7 @@ El sembrado afecta solo a las clínicas listadas en `app.demo.clinic-slugs` (var
 SPRING_PROFILES_ACTIVE=demo ./gradlew bootRun
 ```
 
-Credenciales **solo para la demostración**:
-
-| Correo | Contraseña | Rol |
-| --- | --- | --- |
-| `ana@villadent.co` | `villadent2024` | `AUXILIAR` |
-| `laura@villadent.co` | `villadent2024` | `ODONTOLOGO` |
+Las cuentas de demostración se definen en los [sembradores del backend](src/main/java/co/edu/unipamplona/villadent/).
 
 ### Pruebas
 
@@ -243,7 +236,7 @@ Credenciales **solo para la demostración**:
 
 Las pruebas de integración levantan su **propio** PostgreSQL con Testcontainers (no usan el de `docker-compose.yml`), así que necesitan Docker, pero no tener la base de desarrollo arriba. La versión de PostgreSQL está fijada igual en ambos lados para que desarrollo y pruebas no se separen.
 
-### Endpoints de esta entrega
+### Endpoints principales
 
 | Método | Ruta | Acceso |
 | --- | --- | --- |
@@ -292,6 +285,7 @@ El frontend envía `X-Clinic-Slug` desde un subdominio de plataforma o `X-Clinic
 
 | Método | Ruta | Acceso | Notas |
 | --- | --- | --- | --- |
+| `GET` | `/api/v1/public/platform` | Público | Configuración pública de los dominios de plataforma y administración. |
 | `GET` | `/api/v1/public/clinic` | Público | Perfil público de la clínica resuelta por `X-Clinic-Slug`, `X-Clinic-Host` o `Host`; nunca devuelve credenciales. Clínica desconocida o inactiva: `404` con `code=clinic_not_found`. |
 | `GET` | `/api/v1/clinic/settings` | `AUXILIAR` | Perfil público de **su propia** clínica más `reminderTimes {dayBefore, sameDay}`. |
 | `PUT` | `/api/v1/clinic/settings` | `AUXILIAR` | Actualiza perfil, `schedule`, `branding`, `privacyPolicy` y `reminderTimes`. El `slug` y el prefijo de cita no se editan aquí; cambiar el horario no borra citas. Entradas inválidas: `400` con mensaje en español. |
@@ -321,7 +315,7 @@ La primera migración es `V1__initial_schema.sql`: crea todas las tablas del mod
 
 ### Recordatorios y enlace de gestión
 
-Al agendar, el backend programa el recordatorio con las reglas del prototipo: una cita de mañana (antes de las 12:00) se recuerda el día anterior a las 18:00; una de tarde, el mismo día a las 08:00. Si esa hora ya pasó al agendar, se envía de inmediato. Un proceso programado consulta cada minuto los recordatorios vencidos; si el envío falla, guarda el error y reintenta a los 5 minutos hasta tres intentos.
+Al agendar o reprogramar, el [servicio de recordatorios](src/main/java/co/edu/unipamplona/villadent/modules/reminders/application/ScheduleReminderService.java) prepara una confirmación inmediata sin enlace y programa el recordatorio según la política de la clínica. Si ya pasó la hora del recordatorio, solo se envía la confirmación. El enlace personal viaja en el recordatorio.
 
 El mensaje sale por WhatsApp mediante un cliente detrás de una interfaz (`ReminderSender`). El token del enlace se genera al enviar (32 bytes aleatorios en base64url); en la base solo se guarda su hash SHA-256, y cada recordatorio nuevo reemplaza el anterior, así que un enlace viejo deja de servir.
 
@@ -451,8 +445,8 @@ Esta entrega es el contrato y la API; la pantalla es de la otra entrega. Lo que 
 
 El paciente no tiene cuenta: antes de agendar desde el sitio público debe demostrar que el celular es suyo. **El backend nunca envía el código**: el paciente lo escribe desde su propio WhatsApp al número de la clínica y el backend lo recibe por el webhook de Meta. Así no hace falta una plantilla de autenticación.
 
-1. `POST /api/v1/public/phone-verifications` con `{"phone":"3143625362"}` valida el número con las mismas reglas del registro de pacientes y responde `201` con `{"verificationId":"…","code":"482913","whatsappUrl":"https://wa.me/573160992256?text=…","expiresAt":"…"}`. El backend genera el código de 6 dígitos y un `verificationId` opaco (32 bytes base64url), guarda **solo los hashes SHA-256** de ambos con vencimiento de 10 minutos y no envía nada. Un código nuevo para el mismo celular invalida el anterior. Sin `APP_WHATSAPP_BUSINESS_NUMBER` responde `503` y no guarda nada.
-2. El paciente envía `Mi código de verificación Villadent es 482913` al número de la clínica. Meta lo entrega al webhook `POST /api/v1/public/whatsapp/webhook`; el backend convierte el `wa_id` al celular nacional (solo código de país `57`), busca la verificación pendiente de ese mismo número y, si el hash del código coincide, la marca como verificada (actualización condicional, atómica). Un código equivocado suma un intento; al tercero la verificación queda invalidada. Un código correcto enviado desde **otro** celular no verifica nada. Tras verificar, el backend intenta una respuesta de cortesía gratuita; si falla, la verificación no se ve afectada.
+1. `POST /api/v1/public/phone-verifications` con `{"phone":"<celular>"}` valida el número con las mismas reglas del registro de pacientes y responde `201` con `{"verificationId":"…","code":"482913","whatsappUrl":"<enlace de WhatsApp>","expiresAt":"…"}`. El backend genera el código de 6 dígitos y un `verificationId` opaco (32 bytes base64url), guarda **solo los hashes SHA-256** de ambos con vencimiento de 10 minutos y no envía nada. Un código nuevo para el mismo celular invalida el anterior. Sin un número configurado para la clínica responde `503` y no guarda nada.
+2. El paciente envía `Mensaje de verificación con el código recibido` al número de la clínica. Meta lo entrega al webhook `POST /api/v1/public/whatsapp/webhook`; el backend convierte el `wa_id` al celular nacional (solo código de país `57`), busca la verificación pendiente de ese mismo número y, si el hash del código coincide, la marca como verificada (actualización condicional, atómica). Un código equivocado suma un intento; al tercero la verificación queda invalidada. Un código correcto enviado desde **otro** celular no verifica nada. Tras verificar, el backend intenta una respuesta de cortesía gratuita; si falla, la verificación no se ve afectada.
 3. `POST /api/v1/public/phone-verifications/{verificationId}/token` responde `200` con `{"verificationToken":"<opaco>"}` cuando el mensaje ya verificó el celular. El token son 32 bytes aleatorios en base64url; en la base solo se guarda su hash SHA-256, vale 15 minutos, sirve una sola vez y queda atado al celular. Si aún no llegó el mensaje responde `409`, y el segundo canje del mismo `verificationId` responde `400`.
 4. `POST /api/v1/public/appointments` recibe el `verificationToken` como campo obligatorio y lo consume en la **misma transacción** de la cita mediante una actualización condicional (`where usado_en is null`), de modo que dos reservas simultáneas con el mismo token crean una sola cita. La agenda manual del personal (`POST /api/v1/appointments`, rol `AUXILIAR`) no pide token.
 
@@ -497,7 +491,7 @@ accepted without a usable ID cannot be matched.
 
 **Configuración en Meta:** la app debe estar en modo *Live* y tener una URL de política de privacidad. El webhook se configura en Meta con la URL pública `https://<backend>/api/v1/public/whatsapp/webhook` y el valor de `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN`; se suscribe el campo `messages` y la app se suscribe a la WABA. Las peticiones llegan firmadas con `X-Hub-Signature-256` usando el app secret (`APP_WHATSAPP_APP_SECRET`); sin firma válida el backend responde `401` y no procesa nada. **Orden de despliegue:** configura el webhook y las tres variables antes de desplegar este cambio, porque el agendamiento público deja de funcionar si el paciente no puede verificar su celular.
 
-Bajo el perfil `e2e` no se llama a Meta: `POST /api/v1/e2e/whatsapp/inbound` con `{"phone":"3143625362","text":"Mi código de verificación Villadent es 482913"}` alimenta el mismo manejador de entrada sin verificar la firma, para las pruebas de extremo a extremo.
+Bajo el perfil `e2e` no se llama a Meta: `POST /api/v1/e2e/whatsapp/inbound` con `{"phone":"<celular>","text":"Mensaje de verificación con el código recibido"}` alimenta el mismo manejador de entrada sin verificar la firma, para las pruebas de extremo a extremo.
 
 ### Reportes administrativos
 

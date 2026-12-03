@@ -1,6 +1,6 @@
 # Run static analysis and dependency audits (CP-RNF03-04)
 
-From the repository root, run:
+From the repository root, run [the analysis script](run.sh):
 
 ```bash
 Desarrollo/security/sast/run.sh
@@ -21,7 +21,7 @@ Dependency-Check persists its NVD database in the `villadent-dc-data` Docker
 volume. The scanner is pinned to 12.2.2 because 13.0.0 cannot
 [update anonymously](https://github.com/dependency-check/DependencyCheck/issues/8715).
 Export `NVD_API_KEY` if available; it is used only in the update
-container. Without a key, the update stops after 60 minutes. A failed or timed
+container. Without a key, the script uses the NVD data feed by default and limits the update to 60 minutes. A failed or timed
 out update leaves the backend scan incomplete; the script does not treat a
 scan against stale data as a substitute. Sonatype OSS Index is not used.
 

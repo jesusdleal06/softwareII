@@ -1,10 +1,10 @@
-# Villadent AgendaPro - Frontend
+# AgendaPro — Frontend
 
-Aplicación web en **Angular** para el agendamiento de citas del Centro Odontológico Villadent.
+Aplicación Angular de agendamiento multiclínica. Los pacientes reservan y gestionan sus citas sin iniciar sesión; el personal y la administración de plataforma tienen accesos separados ([rutas](src/app/app.routes.ts)).
 
-> **Fase actual:** conectado a la API Spring Boot de `Desarrollo/backend`. Todos los datos (odontólogos, procedimientos, disponibilidad, citas y reportes) vienen del backend, que también aplica las reglas de negocio. La sesión del personal se conserva por pestaña (`sessionStorage`).
+> La aplicación consume la [API Spring Boot](../backend/README.md). Todos los datos (odontólogos, procedimientos, disponibilidad, citas y reportes) vienen del backend, que también aplica las reglas de negocio. La sesión del personal se conserva por pestaña (`sessionStorage`).
 
-**Stack:** Angular 22.2 (componentes standalone, signals) · Tailwind CSS v4 · `@lucide/angular` · Unovis 1.8 (`@unovis/angular`) para los gráficos · Vitest 5 + jsdom
+**Stack:** Angular 22.3 (componentes standalone, signals) · Tailwind CSS v4 · `@lucide/angular` · Unovis 1.8 (`@unovis/angular`) para los gráficos · Vitest 5 + jsdom ([dependencias y scripts](package.json))
 
 **Tema:** la interfaz es clara por omisión y el encabezado tiene un conmutador claro/oscuro. La preferencia se guarda en `localStorage` y se aplica antes del primer pintado, para que no haya destello de tema incorrecto.
 
@@ -27,7 +27,7 @@ docker compose up -d
 DB_HOST_PORT=5435 docker compose up -d
 ```
 
-Los detalles (base de datos, variables y la primera cuenta de la auxiliar) están en `Desarrollo/backend/README.md`.
+Los detalles (base de datos, variables y la primera cuenta de la auxiliar) están en el [README del backend](../backend/README.md).
 
 Luego el frontend. Todos los comandos siguientes se ejecutan desde `Desarrollo/frontend/`. En los dos modos, el servidor de desarrollo reenvía las llamadas a `/api` hacia el backend (`proxy.conf.mjs`): en local apunta a `http://localhost:8080`, y en Docker a `http://host.docker.internal:8080`, porque dentro del contenedor `localhost` es el propio contenedor. Otro destino se indica con la variable `API_TARGET`.
 
@@ -64,20 +64,13 @@ pnpm start
 
 ## Datos de demostración
 
-Los carga el backend con el perfil `demo` (ver `Desarrollo/backend/README.md`), con los mismos odontólogos, procedimientos y horarios del prototipo. Sin ese perfil, la aplicación arranca vacía.
-
-**Usuarios del personal** (ingreso en `/ingreso`; solo existen con el perfil `demo`):
-
-| Correo               | Contraseña      | Nombre                | Rol                     |
-| -------------------- | --------------- | --------------------- | ----------------------- |
-| `ana@villadent.co`   | `villadent2024` | Ana María Rueda       | Auxiliar administrativa |
-| `laura@villadent.co` | `villadent2024` | Dra. Laura Villamizar | Odontóloga              |
+Los carga el backend con el perfil `demo` (ver [el backend](../backend/README.md#datos-de-demostración)), con los mismos odontólogos, procedimientos y horarios del prototipo. Sin ese perfil, la aplicación arranca vacía.
 
 **Página de la cita:** el paciente llega a `/cita/<enlace>` desde el recordatorio de WhatsApp. El enlace es un código personal e imposible de adivinar; el backend guarda solo su hash, así que no hay un enlace de ejemplo. Sin credenciales de WhatsApp Business configuradas, el recordatorio no se envía (queda registrado el error y se reintenta).
 
-**Teléfono del paciente:** celular colombiano de 10 dígitos que empieza por `3` (por ejemplo `3001234567`). El paciente debe escribir nombre y apellido.
+**Teléfono del paciente:** celular colombiano de 10 dígitos que empieza por `3`. El paciente debe escribir nombre y apellido.
 
-El perfil `demo` también crea 48 citas de ejemplo en la semana anterior, la actual y la siguiente, para que la agenda y los reportes tengan datos (detalles en `Desarrollo/backend/README.md`).
+El perfil `demo` también crea 48 citas de ejemplo en la semana anterior, la actual y la siguiente, para que la agenda y los reportes tengan datos (véase [el backend](../backend/README.md#datos-de-demostración)).
 
 ---
 
@@ -118,11 +111,10 @@ El perfil `demo` también crea 48 citas de ejemplo en la semana anterior, la act
 | `Cross-Origin-Opener-Policy` | `same-origin` | Aísla la ventana de otros orígenes. |
 | `Cross-Origin-Resource-Policy` | `same-origin` | Impide que otros orígenes lean recursos de la aplicación. |
 
-La CSP es `default-src 'self'`; `script-src 'self'` con el `sha256` de cada script en línea; `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: blob: https://res.cloudinary.com`; `font-src 'self'`; `connect-src 'self'`; `frame-ancestors 'none'`; `base-uri 'self'`; `form-action 'self'`; `object-src 'none'`; `upgrade-insecure-requests`.
+La política vigente está en [`vercel.json`](vercel.json). Restringe los scripts en línea mediante hashes y configura los orígenes externos permitidos.
 
-- **`style-src 'unsafe-inline'`:** Angular inyecta los estilos de cada componente como `<style>` en tiempo de ejecución y Unovis hace lo mismo con el gráfico de reportes. Sin esa directiva la interfaz perdería estilos; los scripts, en cambio, sí quedan restringidos a hashes.
 - **Inter propio (CP-RNF03-04):** las fuentes viven en `public/fonts/` y se declaran con `@font-face` en `src/styles.css`; ya no se piden a Google Fonts, así que `font-src 'self'` se cumple y no hay dominios externos de tipografía.
-- **Hash de los scripts en línea:** el `index.html` de producción tiene dos scripts en línea (el tema y el que aplica `data-beasties-media`). Su hash se calcula sobre el archivo construido. Si el script cambia sin actualizar `vercel.json`, `pnpm verify:csp` falla. Para recalcularlo:
+- **Hash de los scripts en línea:** el `index.html` de producción puede contener scripts en línea. Sus hashes se calculan sobre el archivo construido. Si el script cambia sin actualizar `vercel.json`, `pnpm verify:csp` falla. Para recalcularlo:
 
   ```bash
   pnpm build
@@ -153,7 +145,7 @@ src/app/
 ├── core/
 │   ├── models/     # Tipos del dominio (cita, odontólogo, procedimiento, usuario, clínica)
 │   ├── api/        # Cliente HTTP de la API (ClinicApi), tipos de la respuesta y adaptadores al modelo
-│   ├── config/     # Datos fijos de la clínica (nombre, dirección, horario)
+│   ├── config/     # Configuración de plataforma y clínica
 │   ├── data/       # Estilos por estado de cita
 │   ├── domain/     # Reglas de negocio como funciones puras (disponibilidad, teléfono, recordatorios, reportes)
 │   ├── services/   # AppStore (sesión, catálogos y agenda con signals; llama a la API) y tokens inyectables (CLOCK, SESSION_STORAGE)
@@ -181,9 +173,9 @@ src/app/
 
 ---
 
-## Siguiente paso
+## Pruebas de extremo a extremo
 
-Pruebas de extremo a extremo con Playwright (casos E2E del plan de pruebas) sobre el frontend y el backend reales.
+Playwright ejecuta los casos E2E del plan de pruebas sobre el frontend y el backend reales en un stack aislado.
 
 Para CP-RF15-12, el stack aislado incluye Mailpit (`http://localhost:8025`, ajustable
 con `E2E_MAILPIT_PORT`). La prueba pide el enlace desde el ingreso de la clínica,

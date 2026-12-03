@@ -1,55 +1,27 @@
-# App
+# Desarrollo de AgendaPro
 
-Codigo fuente de la aplicacion.
+- [Backend](backend/README.md): API, base de datos y datos de demostración.
+- [Frontend](frontend/README.md): aplicación Angular y pruebas unitarias.
+- [E2E](e2e/README.md): pruebas Playwright con un stack aislado.
+- [Despliegue](docs/pipeline-ci-cd.md): CI/CD y operación de la VM.
 
-- `backend/` - API / servicios
-- `frontend/` - interfaz de usuario
-- `scripts/` - scripts de automatizacion y utilidades
+## Entorno local con hosts de clínica
 
-## Documentacion
+Desde `Desarrollo/`, inicia el backend con el [Compose de desarrollo](backend/docker-compose.yml):
 
-- `docs/despliegue-dns.md` - dominios: comodin de la plataforma, dominio propio de cada clinica, registros DNS, cuando se acepta un dominio y como comprobarlo.
-- `docs/saas-multi-tenant-spec.md` - especificacion multi-clinica (la seccion 7 cubre la infraestructura).
+```bash
+(cd backend && APP_PLATFORM_DOMAIN=localhost docker compose up -d)
+(cd frontend && pnpm install && pnpm start --host 0.0.0.0)
+```
 
-## Entorno local con hosts de clinica
+Los hosts locales `villadent.localhost:4200` y `demo.localhost:4200` identifican
+las clínicas de demostración. `admin.localhost:4200` sirve la administración de
+plataforma; para crear su primera cuenta, consulta el [bootstrap del backend](backend/README.md#inicio-de-sesión-del-administrador-de-plataforma).
 
-El frontend deduce la clinica del nombre del host, asi que en local se trabaja con
-`*.localhost`: `villadent.localhost:4200` y `demo.localhost:4200` sirven cada una su
-sitio, y `admin.localhost:4200` es el host de administracion de la plataforma (no tiene
-clinica y por eso no pide ninguna).
+`APP_PLATFORM_DOMAIN=localhost` permite los orígenes de clínica locales en CORS.
+Si ejecutas el backend fuera de Docker, sigue la [configuración local](backend/README.md#alternativa-la-aplicación-en-tu-máquina).
 
-1. Base de datos: `cd backend && docker compose up -d postgres`. La primera vez, el
-   volumen vacio crea los roles de desarrollo con `scripts/db/dev-roles.sql`; si el
-   volumen ya existia de antes, ejecuta ese mismo archivo a mano una vez o el arranque
-   fallara con `Unable to determine Dialect without JDBC metadata`.
-2. Backend, con la cuenta de plataforma si quieres administrar clinicas (se crea al
-   arrancar y solo inicia sesion en el host de administracion):
+## Documentación
 
-   ```bash
-   cd backend
-   export SPRING_PROFILES_ACTIVE=demo
-   export APP_DEMO_CLINIC_SLUGS=demo,villadent
-   export BOOTSTRAP_PLATFORM_EMAIL='plataforma@agendapro.co'
-   export BOOTSTRAP_PLATFORM_PASSWORD='<una contrasena fuerte>'
-   ./gradlew bootRun
-   ```
-
-   **CORS en local**: el backend acepta `http://localhost:*`, `http://127.0.0.1:*`,
-   `https://<dominio de plataforma>`, `https://*.<dominio>` y los dominios propios ya
-   verificados. Un host de clinica en local solo se acepta si el dominio de plataforma
-   es a su vez un dominio de bucle, asi que exporta tambien:
-
-   ```bash
-   export APP_PLATFORM_DOMAIN=localhost
-   ```
-
-   Sin eso, el navegador recibe `403 Invalid CORS request` al iniciar sesion desde
-   `villadent.localhost:4200` o `admin.localhost:4200`, y la pantalla lo presenta como
-   «Correo o contraseña incorrectos». En produccion no hace falta: ahi el dominio es real
-   y los origenes se aceptan por `https`.
-
-3. Frontend: `cd frontend && pnpm start -- --host 0.0.0.0`, para que el servidor atienda
-   tambien las peticiones dirigidas a `*.localhost` y no solo a `localhost`.
-4. Personal de ejemplo en cada clinica: `ana@villadent.co` (auxiliar) y
-   `laura@villadent.co` (odontologa), contrasena `villadent2024`. El login es por
-   `(clinica, correo)`, asi que la misma cuenta en dos hosts son dos sesiones distintas.
+- [Dominios de plataforma y de clínica](docs/despliegue-dns.md).
+- [Especificación multiclínica](docs/saas-multi-tenant-spec.md).

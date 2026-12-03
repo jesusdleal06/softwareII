@@ -1,12 +1,11 @@
-# Run the passive ZAP baseline
+# Escaneo pasivo con ZAP
 
-Start [the isolated stack](../../e2e/README.md#run-a-second-stack-without-touching-playwright),
-then run `Desarrollo/security/zap/run.sh` from the repository root. Shut down
-that stack with `down -v` when finished.
+Inicia el [stack aislado](../../e2e/README.md#segundo-stack-sin-playwright).
+Desde la raíz, ejecuta [`Desarrollo/security/zap/run.sh`](run.sh); al terminar,
+desmonta el stack de pruebas como indica esa guía.
 
-The frontend baseline visits the dev frontend on port 4292. The API baseline
-starts at health on port 8092 and seeds known unauthenticated GET requests for
-passive analysis; authenticated API behavior is not covered. Reports are
-written as HTML and JSON to `Documentacion/pruebas/evidencias-no-funcionales/`.
-Read the evidence even on a nonzero exit: baseline exits 2 for warnings.
-This is not an active scan and does not establish CP-RNF03-03 by itself.
+El escaneo visita el frontend de desarrollo (4292) y el API (8092), donde
+incluye el endpoint de salud y peticiones GET públicas. No cubre operaciones
+autenticadas y por sí solo no acredita CP-RNF03-03. Consulta los informes HTML
+y JSON en [evidencias](../../../Documentacion/pruebas/evidencias-no-funcionales/README.md)
+aunque el script devuelva un código distinto de cero: el código 2 indica avisos.
