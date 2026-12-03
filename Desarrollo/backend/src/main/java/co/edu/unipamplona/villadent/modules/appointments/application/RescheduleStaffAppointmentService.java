@@ -59,13 +59,14 @@ public class RescheduleStaffAppointmentService implements RescheduleStaffAppoint
                 .filter(other -> !other.id().equals(appointment.id()))
                 .toList();
         EffectiveAvailability.DayAvailability day = availability.dayFor(appointment.dentistId(), date);
-        List<LocalTime> slots = AvailabilityCalculator.availableSlots(
+        boolean bookable = AvailabilityCalculator.isBookable(
                 date,
                 now,
                 appointment.durationMinutes(),
                 day.windows(),
-                booked);
-        if (!slots.contains(time)) {
+                booked,
+                time);
+        if (!bookable) {
             throw day.rejection(time, appointment.conflictMessage());
         }
         Appointment saved = appointments.save(appointment.reschedule(date, time));

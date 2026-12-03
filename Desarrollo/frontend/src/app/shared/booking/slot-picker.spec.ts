@@ -107,7 +107,7 @@ describe('SlotPicker', () => {
     expect(text(el)).toContain('Solo se muestran horarios donde caben los 30 minutos');
   });
 
-  it('CP-RF04-06: hides the starts that overlap the chosen hour', async () => {
+  it('hides the starts that overlap the chosen hour', async () => {
     const el = await render({ dentistId: 'd1', procedureId: 'p4', date: THURSDAY, time: '08:00' });
     const shown = hours(el);
     // Exodoncia lasts 60 minutes: 08:00–09:00 collides with the 08:30 start.
@@ -282,6 +282,40 @@ describe('SlotPicker', () => {
     }
   });
 
+  // The chosen dentist card grew: printing the check took 24px + gap away from the name, so
+  // the text wrapped into more lines. The check is now painted over the card's edge, outside
+  // the row layout, so every card keeps the same text width (and the compact height).
+  it('#7: paints the check over the card so choosing a dentist never resizes it', async () => {
+    const el = await render({ dentistId: 'd1', procedureId: 'p1', date: '', time: '' });
+    const cards = Array.from(el.querySelectorAll<HTMLElement>('[aria-label="Odontólogo"] button'));
+    expect(cards).toHaveLength(3);
+
+    const marks = cards.map((card) => card.querySelector('svg'));
+    expect(marks.every((mark) => mark !== null)).toBe(true);
+    for (const mark of marks) {
+      // Out of the flow: no width taken from the name, whichever card is chosen.
+      expect(mark?.classList.contains('absolute')).toBe(true);
+      expect(mark?.classList.contains('size-5')).toBe(true);
+      expect(mark?.getAttribute('aria-hidden')).toBe('true');
+    }
+
+    const chosen = cards.find((card) => card.getAttribute('aria-checked') === 'true');
+    expect(chosen).toBeDefined();
+    const chosenMark = chosen?.querySelector('svg');
+    expect(chosenMark?.classList.contains('text-primary')).toBe(true);
+    expect(chosenMark?.classList.contains('invisible')).toBe(false);
+
+    // The text column keeps its full width; the check never becomes a flex sibling.
+    const text = chosen?.querySelector('span.flex-1');
+    expect(text?.contains(chosenMark ?? null)).toBe(false);
+
+    for (const card of cards.filter((card) => card !== chosen)) {
+      const mark = card.querySelector('svg');
+      expect(mark?.classList.contains('invisible')).toBe(true);
+      expect(mark?.classList.contains('text-primary')).toBe(false);
+    }
+  });
+
   it('keeps the first enabled day as the tab stop when nothing is checked', async () => {
     const el = await render({ dentistId: 'd1', procedureId: 'p1', date: '', time: '' });
     const days = Array.from(el.querySelectorAll<HTMLButtonElement>('[aria-label="Día"] button'));
@@ -413,7 +447,11 @@ describe('SlotPicker', () => {
     expect(dentist.getAttribute('aria-checked')).toBe('true');
     expect(procedure.getAttribute('aria-checked')).toBe('true');
     expect(selectionMarks(dentist)).toHaveLength(1);
-    expect(selectionMarks(procedure)).toEqual(selectionMarks(dentist));
+    // Same check glyph on both cards; the dentist's mark floats over the card edge, so its
+    // size and position classes differ on purpose.
+    const glyph = (card: HTMLButtonElement) =>
+      card.querySelector('svg.lucide-check path')?.getAttribute('d');
+    expect(glyph(procedure)).toBe(glyph(dentist));
     expect(selectionMarks(other)).toEqual([]);
   });
 

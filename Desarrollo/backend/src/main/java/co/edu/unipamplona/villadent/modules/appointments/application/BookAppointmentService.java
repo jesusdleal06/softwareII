@@ -20,7 +20,6 @@ import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.Co
 import co.edu.unipamplona.villadent.shared.error.NotFoundException;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -74,9 +73,10 @@ public class BookAppointmentService implements BookAppointmentUseCase {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), zones.zone());
         List<Appointment> booked = appointments.findByDentistIdAndDate(dentist.id(), command.date());
         EffectiveAvailability.DayAvailability day = availability.dayFor(dentist.id(), command.date());
-        List<LocalTime> slots = AvailabilityCalculator.availableSlots(
-                command.date(), now, procedure.durationMinutes(), day.windows(), booked);
-        if (!slots.contains(command.time())) {
+        boolean bookable = AvailabilityCalculator.isBookable(
+                command.date(), now, procedure.durationMinutes(), day.windows(), booked,
+                command.time());
+        if (!bookable) {
             throw day.rejection(command.time(), conflictMessage(command.origin()));
         }
 

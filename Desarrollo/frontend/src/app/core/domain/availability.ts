@@ -2,7 +2,6 @@ import type { ClinicConfig } from '../clinic/clinic-config.service';
 import { shiftsForDate } from '../config/clinic';
 import { Appointment, AppointmentStatus } from '../models';
 import { endOf } from './catalog';
-import { SLOT_INTERVAL_MINUTES } from './constants';
 import { toDateKey } from './dates';
 import { toHhmm, toMinutes } from './time';
 
@@ -60,8 +59,9 @@ export function overlapsRange(
 /**
  * Start times (`HH:MM`) where the whole procedure fits inside a window of that
  * date's day without overlapping another active appointment of the SAME dentist.
- * Each dentist has an independent agenda. Closed days, past dates and already-started
- * times today offer nothing.
+ * Starts jump by the procedure's own duration — a 60-minute procedure offers 08:00,
+ * 09:00 and 10:00 — so the list belongs to every clinic and every duration without a
+ * hardcoded step. Closed days, past dates and already-started times today offer nothing.
  */
 export function availableSlots(query: SlotQuery): string[] {
   const { clinic, dentistId, date, durationMinutes, appointments, now, excludeAppointmentId } = query;
@@ -83,7 +83,7 @@ export function availableSlots(query: SlotQuery): string[] {
     for (
       let start = shift.start;
       start + durationMinutes <= shift.end;
-      start += SLOT_INTERVAL_MINUTES
+      start += durationMinutes
     ) {
       if (isToday && start <= nowMinutes) continue;
       const end = start + durationMinutes;

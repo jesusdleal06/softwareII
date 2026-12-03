@@ -10,19 +10,27 @@ import org.junit.jupiter.api.Test;
 class ProcedureTest {
 
     @Test
-    @DisplayName("accepts the durations from the prototype")
-    void acceptsTheDurationsFromThePrototype() {
-        for (int duration : new int[] {30, 45, 60, 90}) {
+    @DisplayName("accepts any whole duration between 5 and 480 minutes")
+    void acceptsAnyDurationInsideTheRange() {
+        for (int duration : new int[] {5, 20, 30, 45, 60, 90, 480}) {
             assertThat(Procedure.create("Procedimiento", duration).durationMinutes()).isEqualTo(duration);
         }
     }
 
     @Test
-    @DisplayName("CP-RF12-02: a duration outside 30, 45, 60 or 90 minutes is rejected")
-    void rejectsAnUnsupportedDuration() {
-        assertThatThrownBy(() -> Procedure.create("Procedimiento", 20))
-                .isInstanceOf(InvalidProcedureDataException.class)
-                .hasMessage("La duración del procedimiento debe ser 30, 45, 60 o 90 minutos.");
+    @DisplayName("CP-RF12-02: a duration outside 5 to 480 minutes is rejected")
+    void rejectsADurationOutsideTheRange() {
+        for (int duration : new int[] {0, 4, 481}) {
+            assertThatThrownBy(() -> Procedure.create("Procedimiento", duration))
+                    .isInstanceOf(InvalidProcedureDataException.class)
+                    .hasMessage("La duración del procedimiento debe estar entre 5 y 480 minutos.");
+        }
+    }
+
+    @Test
+    @DisplayName("CP-RF12-02: a 20-minute procedure is accepted, the prototype menu is gone")
+    void acceptsTwentyMinutes() {
+        assertThat(Procedure.create("Revisión", 20).durationMinutes()).isEqualTo(20);
     }
 
     @Test
