@@ -120,6 +120,12 @@ describe('staff pages', () => {
     return harness.fixture.nativeElement as HTMLElement;
   }
 
+  /** Opens the account menu of the header, where «Mi perfil» and the clinic settings live. */
+  function openAccountMenu(el: HTMLElement): void {
+    (el.querySelector('header button[aria-haspopup="menu"]') as HTMLButtonElement).click();
+    harness.detectChanges();
+  }
+
   /** Opens the manual panel, picks a free slot and its patient, and presses «Guardar cita». */
   async function saveManualPanel(el: HTMLElement): Promise<HTMLElement> {
     clickButton(el, 'Nueva cita manual');
@@ -233,7 +239,8 @@ describe('staff pages', () => {
   // there, CP-RF11-08): the UI wiring has no case of its own in the plan.
   it('gives the assistant her own profile at «Mi perfil»', async () => {
     const el = await open('/panel/mi-perfil', ASSISTANT_SESSION);
-    expect(getByText(el, 'nav a', 'Mi perfil').getAttribute('href')).toBe('/panel/mi-perfil');
+    openAccountMenu(el);
+    expect(getByText(el, '[role="menuitem"]', 'Mi perfil').getAttribute('href')).toBe('/panel/mi-perfil');
     expect(el.querySelector('app-assistant-profile-page')).not.toBeNull();
     expect(el.querySelector('app-dentist-profile-page')).toBeNull();
     expect(text(el)).toContain('Nuestro equipo');
@@ -244,7 +251,8 @@ describe('staff pages', () => {
 
   it('CP-RF11-08: shows «Mi perfil» to the dentist and opens her page', async () => {
     const el = await open('/panel/mi-perfil', DENTIST_SESSION);
-    expect(getByText(el, 'nav a', 'Mi perfil').getAttribute('href')).toBe('/panel/mi-perfil');
+    openAccountMenu(el);
+    expect(getByText(el, '[role="menuitem"]', 'Mi perfil').getAttribute('href')).toBe('/panel/mi-perfil');
     expect(el.querySelector('app-dentist-profile-page')).not.toBeNull();
     expect(el.querySelector('app-assistant-profile-page')).toBeNull();
     expect(el.querySelector('app-change-password-form')).not.toBeNull();
@@ -277,6 +285,10 @@ describe('staff pages', () => {
   // S8: «Configuración de la clínica» is the auxiliary's own screen, at its own route.
   it('S8: opens «Configuración de la clínica» for the assistant', async () => {
     const el = await open('/panel/configuracion', ASSISTANT_SESSION);
+    openAccountMenu(el);
+    expect(text(getByText(el, '[role="menuitem"]', 'Configuración de la clínica'))).toBe(
+      'Configuración de la clínica',
+    );
     expect(text(el)).toContain('Configuración de la clínica');
     expect(text(el)).toContain('Identificador público: villadent');
     // E1/#2: the six sections are one tab each, so the screen opens on the first one and

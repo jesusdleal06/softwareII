@@ -17,7 +17,9 @@ test('CP-RF09-01: shows only the signed-in role functions', async ({ page }) => 
   await expect(auxiliarNav.getByRole('link', { name: 'Agenda', exact: true })).toBeVisible();
   await expect(auxiliarNav.getByRole('link', { name: 'Reportes', exact: true })).toBeVisible();
   await expect(auxiliarNav.getByRole('link', { name: 'Mi agenda', exact: true })).toHaveCount(0);
-  await expect(auxiliarNav.getByRole('link', { name: 'Mi perfil', exact: true })).toBeVisible();
+  // S8 + the account menu: the profile and the clinic settings belong to the avatar, not
+  // to the bar of working sections.
+  await expect(auxiliarNav.getByRole('link', { name: 'Mi perfil', exact: true })).toHaveCount(0);
 
   await page.evaluate(() => localStorage.clear());
   await page.goto('/ingreso');
@@ -28,9 +30,14 @@ test('CP-RF09-01: shows only the signed-in role functions', async ({ page }) => 
     exact: true,
   });
   await expect(dentistNav.getByRole('link', { name: 'Mi agenda', exact: true })).toBeVisible();
-  await expect(dentistNav.getByRole('link', { name: 'Mi perfil', exact: true })).toBeVisible();
+  await expect(dentistNav.getByRole('link', { name: 'Mi perfil', exact: true })).toHaveCount(0);
   await expect(dentistNav.getByRole('link', { name: 'Agenda', exact: true })).toHaveCount(0);
   await expect(dentistNav.getByRole('link', { name: 'Reportes', exact: true })).toHaveCount(0);
+
+  // The dentist still reaches her own profile, from the account menu.
+  await page.getByRole('button', { name: /cuenta de Laura Villamizar/ }).click();
+  await expect(page.getByRole('menuitem', { name: 'Mi perfil', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Configuración de la clínica' })).toHaveCount(0);
 });
 
 test('CP-RF09-02: rejects a wrong password and does not create a session', async ({
