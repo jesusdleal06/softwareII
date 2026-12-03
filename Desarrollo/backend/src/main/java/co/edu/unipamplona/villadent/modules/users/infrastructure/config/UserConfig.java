@@ -207,7 +207,11 @@ public class UserConfig {
     }
 
     @Bean
-    public UpdateUserIdentityUseCase updateUserIdentityUseCase(UserRepository users) {
-        return new UpdateUserIdentityService(users);
+    public UpdateUserIdentityUseCase updateUserIdentityUseCase(
+            UserRepository users,
+            EmailVerificationPolicy emailVerificationPolicy,
+            SendEmailVerificationUseCase sendEmailVerificationUseCase) {
+        return new UpdateUserIdentityService(
+                users, emailVerificationPolicy, sendEmailVerificationUseCase);
     }
 }

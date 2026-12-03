@@ -387,12 +387,16 @@ export class AdminStaffPage {
       await this.load();
     } catch (error) {
       // The delivery happens after the account is committed: a refused mail means the
-      // account exists and is pending, not that the form has to be filled again.
+      // change or the account already exists and is pending, not that the form failed.
       if (error instanceof ApiError && error.code === 'EMAIL_DELIVERY_FAILED') {
+        const wasEditing = this.editingId() !== null;
         this.closeForm();
         this.notice.set(
-          'La cuenta quedó creada, pero el correo de verificación no salió. ' +
-            'Usa «Reenviar verificación».',
+          wasEditing
+            ? 'Los cambios se guardaron, pero el correo de verificación no salió. ' +
+                'Usa «Reenviar verificación».'
+            : 'La cuenta quedó creada, pero el correo de verificación no salió. ' +
+                'Usa «Reenviar verificación».',
         );
         await this.load();
         return;

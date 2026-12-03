@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.users.infrastructure.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -138,6 +139,12 @@ class EmailVerificationIntegrationTest {
                 .content("""
                         {"name":"Persona de prueba","email":"%s","password":"%s","role":"AUXILIAR"}
                         """.formatted(email, PASSWORD)));
+    }
+
+    private ResultActions confirm(String rawToken) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/verify-email")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"%s\"}".formatted(rawToken)));
     }
 
     private boolean isVerified(String email) {
@@ -322,6 +329,55 @@ class EmailVerificationIntegrationTest {
         assertThat(accountExists(email)).as("the account is not erased by the failed send").isTrue();
         assertThat(isVerified(email)).isFalse();
         assertThat(transport.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("CP-RF13-14: changing the email restarts the verification and sends a new link")
+    void changingTheEmailRestartsTheVerification() throws Exception {
+        withMailbox();
+        String email = uniqueEmail("cambio");
+        String bearer = "Bearer " + token(auxiliar());
+
+        MvcResult created = createStaff(bearer, email)
+                .andExpect(status().isCreated())
+                .andReturn();
+        Integer id = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+
+        confirm(CapturingJavaMailSenderFactory.tokenOf(transport.latestTo(email).orElseThrow()))
+                .andExpect(status().isOk());
+        assertThat(isVerified(email)).isTrue();
+        int messagesBeforeChange = transport.count();
+
+        String nextEmail = uniqueEmail("cambio-nuevo");
+        mockMvc.perform(put("/api/v1/staff/{id}", id)
+                        .header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Persona de prueba","email":"%s"}
+                                """.formatted(nextEmail)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(nextEmail))
+                .andExpect(jsonPath("$.emailVerified").value(false));
+
+        assertThat(isVerified(nextEmail)).isFalse();
+        assertThat(transport.count()).isEqualTo(messagesBeforeChange + 1);
+        assertThat(transport.latestTo(nextEmail)).isPresent();
+
+        // Only the name changes: the verification stays and no mail leaves.
+        confirm(CapturingJavaMailSenderFactory.tokenOf(transport.latestTo(nextEmail).orElseThrow()))
+                .andExpect(status().isOk());
+        int messagesBeforeRename = transport.count();
+
+        mockMvc.perform(put("/api/v1/staff/{id}", id)
+                        .header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Persona renombrada","email":"%s"}
+                                """.formatted(nextEmail)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.emailVerified").value(true));
+
+        assertThat(transport.count()).isEqualTo(messagesBeforeRename);
     }
 
     @Test

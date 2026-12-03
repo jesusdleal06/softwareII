@@ -29,11 +29,19 @@ public final class EmailVerificationPolicy {
     }
 
     /**
+     * @return true when the clinic can deliver a confirmation link, so a new or changed
+     *     address has to be proven before the next sign in.
+     */
+    public boolean requiresVerification() {
+        return clinicMailbox.hasActiveMailbox();
+    }
+
+    /**
      * @return the moment to store on the new account when it is born verified, or empty
      *     when the account must confirm its address before signing in.
      */
     public Optional<Instant> emailVerifiedAtForNewAccount() {
-        if (clinicMailbox.hasActiveMailbox()) {
+        if (requiresVerification()) {
             return Optional.empty();
         }
         return Optional.of(clock.instant());

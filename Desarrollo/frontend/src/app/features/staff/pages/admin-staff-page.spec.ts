@@ -29,6 +29,7 @@ const VERIFIED: StaffMember = {
 class FakeStaffAdminApi {
   members: StaffMember[] = [];
   createError: unknown = null;
+  updateError: unknown = null;
   readonly list = vi.fn(async (): Promise<StaffMember[]> => this.members);
   readonly resendVerification = vi.fn(async (_id: number): Promise<void> => undefined);
 
@@ -38,6 +39,7 @@ class FakeStaffAdminApi {
   }
 
   async update(): Promise<StaffMember> {
+    if (this.updateError) throw this.updateError;
     throw new Error('update is not expected in this test');
   }
 
@@ -133,5 +135,31 @@ describe('AdminStaffPage', () => {
     );
     expect(page.formOpen()).toBe(false);
     expect(api.list).toHaveBeenCalledTimes(3);
+  });
+
+  // S5: the edit is saved even when the confirmation mail could not leave.
+  it('tells the edit was saved when the verification mail did not leave', async () => {
+    api.members = [VERIFIED];
+    api.updateError = new ApiError(
+      502,
+      'EMAIL_DELIVERY_FAILED',
+      'No se pudo enviar el correo. Intenta de nuevo.',
+    );
+    const fixture = TestBed.createComponent(AdminStaffPage);
+    const page = fixture.componentInstance;
+    await page.load();
+    page.startEdit(VERIFIED);
+    page.email.set('nueva@villadent.test');
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    await page.submit();
+    fixture.detectChanges();
+
+    expect(text(element)).toContain(
+      'Los cambios se guardaron, pero el correo de verificación no salió. ' +
+        'Usa «Reenviar verificación».',
+    );
+    expect(page.formOpen()).toBe(false);
   });
 });
