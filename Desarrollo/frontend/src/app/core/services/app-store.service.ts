@@ -236,7 +236,9 @@ export class AppStore {
     try {
       response = await this.api.login(email.trim().toLowerCase(), password);
     } catch (error) {
-      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return null;
+      // Only the 401 means the credentials were rejected. Any other answer (a pending
+      // email, a server failure) has to reach the screen with its own message.
+      if (error instanceof ApiError && error.status === 401) return null;
       throw error;
     }
     this.api.setToken(response.token);

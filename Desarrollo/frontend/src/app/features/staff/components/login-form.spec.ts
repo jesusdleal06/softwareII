@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { ApiError } from '../../../core/api/api-error';
 import { clickButton, settle, text, typeInto } from '../../../shared/testing/dom';
 import { createFakeStore, FakeStore, provideFakeStore } from '../../../shared/testing/fake-store';
 import { ASSISTANT_SESSION, DENTIST_SESSION } from '../../../shared/testing/session';
@@ -70,6 +71,19 @@ describe('LoginForm', () => {
     await submit('ana@villadent.co', 'mala');
     expect(store.login).toHaveBeenCalledWith('ana@villadent.co', 'mala');
     expect(alertText()).toBe('Correo o contraseña incorrectos. Verifica tus datos e intenta de nuevo.');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  // S2: the pending account is told why it cannot enter and how to fix it.
+  it('CP-RF13-09: explains that the email is not verified yet', async () => {
+    store.login.mockRejectedValue(
+      new ApiError(403, 'EMAIL_NOT_VERIFIED', 'Debes verificar tu correo antes de ingresar.'),
+    );
+    await submit('ana@villadent.co', 'secret');
+    expect(alertText()).toBe(
+      'Debes verificar tu correo antes de ingresar. ' +
+        'Pide a la administradora de tu clínica que reenvíe la invitación.',
+    );
     expect(navigate).not.toHaveBeenCalled();
   });
 

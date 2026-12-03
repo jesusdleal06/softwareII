@@ -58,7 +58,7 @@ class SmtpEmailVerificationSenderTest {
         return new SmtpEmailVerificationSender(
                 new SmtpEmailClient(transport),
                 new EffectiveMailbox(clinicMailboxes, platform),
-                "http://localhost:4200/verificar-correo");
+                clinicId -> "http://localhost:4200/verificar-correo");
     }
 
     private static User pendingAssistant() {

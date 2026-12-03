@@ -65,6 +65,8 @@ public class RegisterUserService implements RegisterUserUseCase {
     }
 
     static UserSummary toSummary(User user) {
-        return new UserSummary(user.id(), user.name(), user.email(), user.role(), user.isActive());
+        return new UserSummary(
+                user.id(), user.name(), user.email(), user.role(), user.isActive(),
+                user.isEmailVerified());
     }
 }

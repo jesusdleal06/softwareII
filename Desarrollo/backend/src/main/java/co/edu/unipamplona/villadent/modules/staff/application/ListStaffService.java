@@ -33,7 +33,7 @@ public class ListStaffService implements ListStaffUseCase {
                     DentistResult dentist = user.role() == Role.ODONTOLOGO ? dentistsByUser.get(user.id()) : null;
                     return new StaffSummary(user.id(), user.name(), user.email(), user.role(), user.active(),
                             dentist == null ? null : dentist.id(),
-                            dentist == null ? null : dentist.specialty());
+                            dentist == null ? null : dentist.specialty(), user.emailVerified());
                 })
                 .toList();
     }

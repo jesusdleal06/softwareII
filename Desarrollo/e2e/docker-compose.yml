@@ -71,6 +71,9 @@ services:
       APP_EMAIL_PLATFORM_PASSWORD: e2e-mailbox-password
       APP_EMAIL_PLATFORM_SENDER: agendapro@example.test
       APP_EMAIL_PASSWORD_RESET_URL: http://${E2E_CLINIC_A_HOST:-villadent.localhost}:${E2E_WEB_PORT:-4291}/restablecer-contrasena
+      # The confirmation link has to be reachable by the browser Playwright drives, not by
+      # the API container: same host and port as the rest of the suite.
+      APP_EMAIL_VERIFICATION_URL: http://${E2E_CLINIC_A_HOST:-villadent.localhost}:${E2E_WEB_PORT:-4291}/verificar-correo
       SPRING_PROFILES_ACTIVE: demo,e2e
       # No APP_MANAGE_LINK_BASE: the manage link now resolves to the clinic of the
       # appointment, which is what production does and what CP-RF06-03 exercises.

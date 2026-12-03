@@ -15,6 +15,8 @@ export interface StaffMember {
   active: boolean;
   dentistId: number | null;
   specialty: string | null;
+  /** False while the account has not confirmed its address and cannot sign in. */
+  emailVerified: boolean;
 }
 
 export interface CreateStaffPayload {
@@ -55,6 +57,11 @@ export class StaffAdminApi {
   setActive(id: number, active: boolean): Promise<StaffMember> {
     const action = active ? 'activar' : 'desactivar';
     return this.request(this.http.patch<StaffMember>(`/api/v1/staff/${id}/${action}`, {}, this.auth()));
+  }
+
+  /** Sends a fresh confirmation link to a pending account of the clinic. */
+  async resendVerification(id: number): Promise<void> {
+    await this.request(this.http.post<unknown>(`/api/v1/staff/${id}/verify-email`, {}, this.auth()));
   }
 
   private auth(): { headers: HttpHeaders } {

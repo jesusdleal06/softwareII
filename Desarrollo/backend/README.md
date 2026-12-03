@@ -106,7 +106,7 @@ Después hay que definir las variables de entorno del despliegue:
 | `APP_PLATFORM_ADMIN_DOMAIN` | `app.platform.admin-domain` | Host donde entra el administrador de plataforma (por defecto `admin.{dominio}`). |
 | `APP_PLATFORM_RESERVED_HOSTS` | `app.platform.reserved-hosts` | Hosts reservados, separados por comas, que nunca pueden registrarse como dominio personalizado de una clínica ni se resuelven como dominio propio de una clínica. Si la variable queda vacía o sin definir se conserva el valor por defecto, el proxy de producción `rpi-edge-node.taile6a422.ts.net`: una variable vacía **no** desactiva los hosts reservados (CP-RF14-19). |
 | `APP_DEFAULT_CLINIC_SLUG` | `app.tenancy.default-slug` | Clínica que resuelve una petición pública sin `X-Clinic-Slug` ni `X-Clinic-Host` y con un `Host` desconocido (reescritura de Vercel, `api:8080` en e2e). **Debe quedar vacío antes de que una segunda clínica entre en producción**: si no, esas peticiones seguirían cayendo en Villadent. |
-| `APP_EMAIL_VERIFICATION_URL` | `app.email.verification-url` | Página del frontend que confirma el correo del personal; el backend le agrega `?token=...`. Por defecto `http://localhost:4200/verificar-correo`. En producción es la dirección pública de la clínica o del frontend compartido. |
+| `APP_EMAIL_VERIFICATION_URL` | `app.email.verification-url` | Solo para desarrollo y e2e: fuerza la página que confirma el correo del personal (`?token=...` lo agrega el backend). Por defecto `http://localhost:4200/verificar-correo`. Con el perfil `production` o `prod` se **ignora** y el enlace usa el host de la clínica de la cuenta (su dominio verificado o `{slug}.{dominio de plataforma}`), para que el correo de una clínica nunca apunte al sitio de otra. |
 | `APP_EMAIL_PLATFORM_HOST` | `app.email.platform.host` | Servidor SMTP de la cuenta de la plataforma (el «SaaS»). Por defecto `smtp.gmail.com`. |
 | `APP_EMAIL_PLATFORM_PORT` | `app.email.platform.port` | Puerto de envío de esa cuenta. Por defecto `587` (STARTTLS). |
 | `APP_EMAIL_PLATFORM_USER` | `app.email.platform.user` | Usuario (la cuenta) del buzón de la plataforma. **Vacío por defecto**: sin usuario no hay buzón de plataforma. |
@@ -123,6 +123,14 @@ Después hay que definir las variables de entorno del despliegue:
 **Credenciales de WhatsApp por clínica.** El número emisor, el token, las dos plantillas y el idioma de plantilla **no** son variables de entorno: viven cifrados en `credenciales_whatsapp` y se administran con `PUT /api/v1/platform/clinics/{id}/whatsapp`. Los dos emisores (recordatorio y verificación) piden las credenciales de la clínica del trabajo en curso en cada envío, así que un token o una plantilla nuevos se usan sin reiniciar. `APP_WHATSAPP_API_URL`, `APP_WHATSAPP_APP_SECRET`, `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN` y `META_APP_ID`/`META_CONFIG_ID`/`META_GRAPH_VERSION` sí siguen siendo de plataforma: son la API de Meta y el webhook, no una cuenta de una clínica. La conexión automática (Embedded Signup v4) crea intenciones en `POST /api/v1/clinic/whatsapp/embedded-signup-intents` y su equivalente `/api/v1/platform/clinics/{id}/whatsapp/embedded-signup-intents`; el `PUT .../whatsapp` manual sigue siendo el respaldo.
 
 **Perfil de producción.** El despliegue **debe** arrancar con `SPRING_PROFILES_ACTIVE=production` (o `prod`). Ese perfil solo cambia una decisión: `APP_MANAGE_LINK_BASE` se ignora y el enlace de gestión de cada recordatorio se arma con el host de su propia clínica, porque una base fija mandaría a todos los pacientes al host de una sola clínica. Desarrollo, `demo` y `e2e` conservan la sobreescritura, de modo que el enlace local del `docker-compose.yml` y el de `Desarrollo/e2e` no cambian.
+
+**Buzón local de desarrollo.** Sin un buzón configurado, la API no crea cuentas pendientes: la regla antilockout las deja verificadas. Para ejercer el módulo de verificación de correo sin una cuenta real, arranca el buzón desechable de Mailpit:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.mail.yml up -d --build
+```
+
+La interfaz del buzón queda en `http://localhost:8025` y todo correo de la API cae ahí. El override fuerza `APP_EMAIL_PLATFORM_*` hacia Mailpit (con el STARTTLS obligatorio y su certificado de un solo uso) y nunca usa las credenciales reales del `.env`.
 
 **Bootstrap del personal** (solo la primera vez, con `app.bootstrap-admin.enabled=true`): `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NAME` crean el primer auxiliar de la clínica 1; `BOOTSTRAP_PLATFORM_EMAIL`, `BOOTSTRAP_PLATFORM_PASSWORD` y `BOOTSTRAP_PLATFORM_NAME` crean el administrador de plataforma. Después se dejan vacías: las clínicas nuevas y sus primeros auxiliares se crean desde `POST /api/v1/platform/clinics`.
 

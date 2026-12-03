@@ -164,6 +164,15 @@ public final class User {
                 mfaSecretCiphertext, mfaActivatedAt, mfaLastStep, mustChangePassword, sessionVersion);
     }
 
+    /**
+     * The address changed, so the new one is unproven: the account goes back to pending and
+     * cannot sign in until its owner confirms it, exactly like a new account.
+     */
+    public User markEmailPending() {
+        return new User(id, name, email, passwordHash, role, active, clinicId, null,
+                mfaSecretCiphertext, mfaActivatedAt, mfaLastStep, mustChangePassword, sessionVersion);
+    }
+
     public User markEmailVerified(Instant verifiedAt) {
         return new User(id, name, email, passwordHash, role, active, clinicId,
                 Objects.requireNonNull(verifiedAt, "verifiedAt is required"),

@@ -562,6 +562,20 @@ describe('AppStore', () => {
       expect(store.session()).toBeNull();
     });
 
+    // S2: a pending account is not a wrong password. The screen has to say why.
+    it('rethrows a pending email verification instead of treating it as bad credentials', async () => {
+      const { store, api } = setup();
+      api.login.mockRejectedValue(
+        new ApiError(403, 'EMAIL_NOT_VERIFIED', 'Debes verificar tu correo antes de ingresar.'),
+      );
+      await expect(store.login('ana@villadent.co', 'secret')).rejects.toMatchObject({
+        status: 403,
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Debes verificar tu correo antes de ingresar.',
+      });
+      expect(store.session()).toBeNull();
+    });
+
     it('rethrows connection failures', async () => {
       const { store, api } = setup();
       api.login.mockRejectedValue(new Error('offline'));

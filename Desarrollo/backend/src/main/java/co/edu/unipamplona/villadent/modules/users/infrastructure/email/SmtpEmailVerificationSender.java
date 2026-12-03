@@ -3,6 +3,7 @@ package co.edu.unipamplona.villadent.modules.users.infrastructure.email;
 import co.edu.unipamplona.villadent.modules.users.domain.model.EmailVerificationToken;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationSender;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationUrlProvider;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.clinics.EffectiveMailbox;
 import co.edu.unipamplona.villadent.shared.email.EmailDeliveryException;
 import co.edu.unipamplona.villadent.shared.email.EmailMailbox;
@@ -31,20 +32,22 @@ public class SmtpEmailVerificationSender implements EmailVerificationSender {
 
     private final SmtpEmailClient client;
     private final EffectiveMailbox mailboxes;
-    private final String confirmationUrl;
+    private final EmailVerificationUrlProvider confirmationUrls;
 
     public SmtpEmailVerificationSender(
-            SmtpEmailClient client, EffectiveMailbox mailboxes, String confirmationUrl) {
+            SmtpEmailClient client,
+            EffectiveMailbox mailboxes,
+            EmailVerificationUrlProvider confirmationUrls) {
         this.client = client;
         this.mailboxes = mailboxes;
-        this.confirmationUrl = confirmationUrl;
+        this.confirmationUrls = confirmationUrls;
     }
 
     @Override
     public void sendVerificationLink(User user, String rawToken) {
         EmailMailbox mailbox = mailboxes.forClinic(user.clinicId())
                 .orElseThrow(() -> new EmailDeliveryException(MISSING_MAILBOX));
-        String link = link(rawToken);
+        String link = link(user.clinicId(), rawToken);
         client.send(
                 mailbox, user.email(), SUBJECT, textBody(user, link), htmlBody(user, link));
     }
@@ -100,7 +103,8 @@ public class SmtpEmailVerificationSender implements EmailVerificationSender {
                 .replace("{{hours}}", Long.toString(EmailVerificationToken.VALIDITY.toHours()));
     }
 
-    private String link(String rawToken) {
+    private String link(Long clinicId, String rawToken) {
+        String confirmationUrl = confirmationUrls.confirmationUrlFor(clinicId);
         String separator = confirmationUrl.contains("?") ? "&" : "?";
         return confirmationUrl + separator + "token=" + rawToken;
     }

@@ -74,6 +74,7 @@ public class SetStaffActiveService implements SetStaffActiveUseCase {
         }
         return new StaffSummary(user.id(), user.name(), user.email(), user.role(), user.active(),
                 dentist.map(DentistResult::id).orElse(null),
-                dentist.map(DentistResult::specialty).orElse(null));
+                dentist.map(DentistResult::specialty).orElse(null),
+                user.emailVerified());
     }
 }

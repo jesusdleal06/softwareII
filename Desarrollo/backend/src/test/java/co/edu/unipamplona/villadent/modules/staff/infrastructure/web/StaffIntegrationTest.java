@@ -30,6 +30,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.List;
 import co.edu.unipamplona.villadent.support.ClinicOneTenantExtension;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.DisplayName;
@@ -404,6 +405,29 @@ class StaffIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CANNOT_DEACTIVATE_OWN_ACCOUNT"))
                 .andExpect(jsonPath("$.detail").value("No puede desactivar su propia cuenta."));
+    }
+
+    @Test
+    @DisplayName("S3: the staff list reports which accounts still have to verify their email")
+    void theListReportsTheEmailVerificationState() throws Exception {
+        StaffSession auxiliar = createSession(Role.AUXILIAR, "Auxiliar de prueba");
+        User pending = users.save(User.createPending(
+                "Pendiente de prueba", uniqueEmail("pendiente"), passwordHasher.hash(PASSWORD),
+                Role.ODONTOLOGO, null));
+
+        String body = mockMvc.perform(get("/api/v1/staff")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(auxiliar.token())))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertThat(JsonPath.<List<Boolean>>read(
+                body, "$[?(@.id == %d)].emailVerified".formatted(auxiliar.userId())))
+                .containsExactly(true);
+        assertThat(JsonPath.<List<Boolean>>read(
+                body, "$[?(@.id == %d)].emailVerified".formatted(pending.id())))
+                .containsExactly(false);
     }
 
     @Test
