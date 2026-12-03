@@ -26,7 +26,11 @@ test('CP-RF15-12: staff recover access with the link delivered by email', async 
 
   await page.goto(`${CLINIC_A_ORIGIN}/ingreso`);
   await page.getByRole('link', { name: '¿Olvidaste tu contraseña?' }).click();
+  // The login form has a field with the same label: fill only once the recovery page
+  // is on screen, or the text lands on the login field that is about to be replaced.
+  await expect(page.getByRole('heading', { name: 'Recuperar contraseña' })).toBeVisible();
   await page.getByLabel('Correo electrónico').fill(email);
+  await expect(page.getByLabel('Correo electrónico')).toHaveValue(email);
   await page.getByRole('button', { name: 'Enviar enlace' }).click();
   await expect(page.getByRole('status')).toContainText(
     'Si el correo está registrado, te enviamos un enlace para restablecer la contraseña.',
