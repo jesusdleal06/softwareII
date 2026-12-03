@@ -151,9 +151,9 @@ public class AuthController {
 
     /** Changes the own password with the session open; it asks for the current one. */
     @PutMapping("/password")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void changePassword(@Valid @RequestBody ChangePasswordRequest request) {
-        changePasswordUseCase.change(
-                (long) currentUser.userId(), request.currentPassword(), request.newPassword());
+    public ChangePasswordResponse changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        var token = changePasswordUseCase.change(
+                currentUser.clinicId(), currentUser.userId(), request.currentPassword(), request.newPassword());
+        return new ChangePasswordResponse(token.token());
     }
 }

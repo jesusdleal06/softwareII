@@ -23,7 +23,7 @@ public class PlatformUserJdbcAdapter {
 
     private static final String SELECT_PLATFORM_USERS = """
             select u.id_usuario, u.nombre, u.correo, u.password_hash, u.activo, r.nombre_rol,
-                   u.correo_verificado_en, u.totp_secret_cifrado, u.totp_activado_en, u.totp_ultimo_paso
+                   u.correo_verificado_en, u.totp_secret_cifrado, u.totp_activado_en, u.totp_ultimo_paso, u.version_sesion
               from usuarios u
               join roles r on r.id_rol = u.id_rol
              where u.id_clinica is null
@@ -49,7 +49,6 @@ public class PlatformUserJdbcAdapter {
             update usuarios
                set nombre = ?,
                    correo = ?,
-                   password_hash = ?,
                    id_rol = (select id_rol from roles where nombre_rol = ?),
                    activo = ?,
                    correo_verificado_en = ?,
@@ -97,11 +96,9 @@ public class PlatformUserJdbcAdapter {
         // The second factor columns are not written here: MfaJdbcAdapter owns them, so a
         // save of the identity cannot roll back an activation.
         platformJdbc.update(UPDATE,
-                user.name(), user.email(), user.passwordHash(), user.role().name(), user.isActive(),
+                user.name(), user.email(), user.role().name(), user.isActive(),
                 timestamp(user.emailVerifiedAt()), user.id());
-        return new User(user.id(), user.name(), user.email(), user.passwordHash(), user.role(), user.isActive(),
-                null, user.emailVerifiedAt(), user.mfaSecretCiphertext(), user.mfaActivatedAt(),
-                user.mfaLastStep());
+        return findById(user.id()).orElseThrow();
     }
 
     private static java.sql.Timestamp timestamp(java.time.Instant instant) {
@@ -123,6 +120,6 @@ public class PlatformUserJdbcAdapter {
                 row.getTimestamp(7) == null ? null : row.getTimestamp(7).toInstant(),
                 row.getBytes(8),
                 activatedAt == null ? null : activatedAt.toInstant(),
-                noLastStep ? null : lastStep);
+                noLastStep ? null : lastStep, false, row.getInt("version_sesion"));
     }
 }

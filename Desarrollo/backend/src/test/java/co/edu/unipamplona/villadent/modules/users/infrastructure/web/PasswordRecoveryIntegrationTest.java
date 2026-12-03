@@ -41,6 +41,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * RF15: the staff recover access through a one-use link sent by mail, change their own
@@ -181,6 +182,100 @@ class PasswordRecoveryIntegrationTest {
     }
 
     @Test
+    @DisplayName("CP-RF15-13: email reset revokes both existing sessions")
+    void emailResetRevokesBothSessions() throws Exception {
+        withMailbox();
+        User user = auxiliar();
+        String first = loginToken(user.email(), PASSWORD);
+        String second = loginToken(user.email(), PASSWORD);
+        assertThat(first).isNotEqualTo(second);
+        agenda(first).andExpect(status().isOk());
+        agenda(second).andExpect(status().isOk());
+        forgot(user.email());
+
+        reset(resetToken(user.email()), NEW_PASSWORD);
+
+        agenda(first).andExpectAll(status().isUnauthorized(),
+                result -> agenda(second).andExpect(status().isUnauthorized()));
+        agenda(loginToken(user.email(), NEW_PASSWORD)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("CP-RF15-13: temporary password revokes existing sessions")
+    void temporaryPasswordRevokesExistingSessions() throws Exception {
+        User user = auxiliar();
+        String old = loginToken(user.email(), PASSWORD);
+        String admin = loginToken(platform().email(), PASSWORD);
+        agenda(old).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/platform/clinics/" + ClinicMailboxFixture.CLINIC_ID
+                                + "/staff/" + user.id() + "/password/reset")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin))
+                .andExpect(status().isOk());
+
+        agenda(old).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("CP-RF15-13: own password change keeps only the replacement token")
+    void ownChangeKeepsOnlyReplacementToken() throws Exception {
+        User user = auxiliar();
+        String current = loginToken(user.email(), PASSWORD);
+        String other = loginToken(user.email(), PASSWORD);
+        agenda(other).andExpect(status().isOk());
+
+        var response = change(current, PASSWORD);
+        response.andExpectAll(status().isOk(), jsonPath("$.token").isNotEmpty(),
+                result -> agenda(other).andExpect(status().isUnauthorized()),
+                result -> agenda(current).andExpect(status().isUnauthorized()));
+        String replacement = JsonPath.read(response.andReturn().getResponse().getContentAsString(), "$.token");
+        agenda(replacement).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("CP-RF15-13: platform password change revokes the old platform token")
+    void platformChangeRevokesOldToken() throws Exception {
+        User user = platform();
+        String old = loginToken(user.email(), PASSWORD);
+        var response = change(old, PASSWORD).andExpect(status().isOk());
+        String replacement = JsonPath.read(response.andReturn().getResponse().getContentAsString(), "$.token");
+        mockMvc.perform(get("/api/v1/platform/clinics")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + old))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/platform/clinics")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + replacement))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("CP-RF15-13: rejects a revoked bearer before checking its role")
+    void revokedBearerIsRejectedBeforeRoleCheck() throws Exception {
+        User user = auxiliar();
+        String old = loginToken(user.email(), PASSWORD);
+        var restricted = get("/api/v1/platform/clinics").header(HttpHeaders.AUTHORIZATION, "Bearer " + old);
+        mockMvc.perform(restricted).andExpect(status().isForbidden());
+        change(old, PASSWORD).andExpect(status().isOk());
+
+        mockMvc.perform(restricted).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    private ResultActions agenda(String token) throws Exception {
+        return mockMvc.perform(get("/api/v1/appointments")
+                .param("date", java.time.LocalDate.now(clock).toString())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+    }
+
+    private ResultActions change(String token, String currentPassword)
+            throws Exception {
+        return mockMvc.perform(put("/api/v1/auth/password")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"currentPassword":"%s","newPassword":"%s"}
+                        """.formatted(currentPassword, NEW_PASSWORD)));
+    }
+
+    @Test
     @DisplayName("CP-RF15-01: solicitar el enlace con un correo registrado")
     void requestTheLinkOfARegisteredAddress() throws Exception {
         withMailbox();
@@ -317,7 +412,8 @@ class PasswordRecoveryIntegrationTest {
                         .content("""
                                 {"currentPassword":"%s","newPassword":"%s"}
                                 """.formatted(PASSWORD, NEW_PASSWORD)))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
 
         loginToken(dentist.email(), NEW_PASSWORD);
         loginFails(dentist.email(), PASSWORD);
@@ -443,17 +539,9 @@ class PasswordRecoveryIntegrationTest {
                 .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"))
                 .andExpect(jsonPath("$.detail").value(CHANGE_REQUIRED_MESSAGE));
 
-        mockMvc.perform(put("/api/v1/auth/password")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"currentPassword":"%s","newPassword":"%s"}
-                                """.formatted(temporary, NEW_PASSWORD)))
-                .andExpect(status().isNoContent());
-
-        mockMvc.perform(get("/api/v1/appointments")
-                        .param("date", java.time.LocalDate.now().toString())
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isOk());
+        var changed = change(token, temporary).andExpect(status().isOk());
+        String replacement = JsonPath.read(changed.andReturn().getResponse().getContentAsString(), "$.token");
+        agenda(token).andExpect(status().isUnauthorized());
+        agenda(replacement).andExpect(status().isOk());
     }
 }

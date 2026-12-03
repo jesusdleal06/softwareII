@@ -6,6 +6,9 @@ import { TestBed } from '@angular/core/testing';
 import { passwordChangeInterceptor } from './password-change.interceptor';
 import { ApiError } from './api-error';
 import { ClinicApi } from './clinic-api';
+import { AppStore, sessionStorageKey } from '../services/app-store.service';
+import { SESSION_STORAGE } from '../services/tokens';
+import { ClinicConfigService } from '../clinic/clinic-config.service';
 
 const booking = { patientName: 'Ana Pérez', patientPhone: '3009998877', dentistId: 1, procedureId: 1, date: '2026-10-26', time: '10:00' };
 const range = { from: '2026-10-26', to: '2026-10-31' };
@@ -53,7 +56,20 @@ describe('ClinicApi', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(withInterceptors([passwordChangeInterceptor])), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [
+      provideRouter([]),
+      provideHttpClient(withInterceptors([passwordChangeInterceptor])),
+      provideHttpClientTesting(),
+      { provide: ClinicConfigService, useValue: { slug: () => 'clinic-test' } },
+      { provide: SESSION_STORAGE, useFactory: () => {
+        const entries = new Map<string, string>();
+        return {
+          getItem: (key: string) => entries.get(key) ?? null,
+          setItem: (key: string, value: string) => entries.set(key, value),
+          removeItem: (key: string) => entries.delete(key),
+        };
+      } },
+    ] });
     api = TestBed.inject(ClinicApi);
     http = TestBed.inject(HttpTestingController);
     api.setToken('jwt-staff');
@@ -76,9 +92,56 @@ describe('ClinicApi', () => {
     const request = http.expectOne('/api/v1/auth/password');
     expect(request.request.method).toBe('PUT');
     expect(request.request.headers.get('Authorization')).toBe('Bearer jwt-staff');
-    request.flush(null, { status: 204, statusText: 'No Content' });
+    request.flush({ token: 'jwt-after-temporary-password' });
     await change;
     expect(api.passwordChangeRequired()).toBe(false);
+  });
+
+  it('CP-RF15-13: uses the replacement bearer after changing the password', async () => {
+    const change = api.changePassword('old-password', 'new-password');
+    http.expectOne('/api/v1/auth/password').flush({ token: 'jwt-replacement' });
+    await change;
+
+    const next = api.agenda('2026-10-26');
+    const request = http.expectOne(r => r.url === '/api/v1/appointments');
+    request.flush([]);
+    await next;
+    expect(request.request.headers.get('Authorization')).toBe('Bearer jwt-replacement');
+  });
+
+  it('CP-RF15-13: keeps the replacement when an in-flight request rejects the old bearer', async () => {
+    const rejected = vi.fn();
+    api.setSessionRejectedHandler(rejected);
+    const change = api.changePassword('old-password', 'new-password');
+    const concurrent = api.agenda('2026-10-26');
+    const observed = expect(concurrent).rejects.toBeInstanceOf(ApiError);
+    http.expectOne(r => r.url === '/api/v1/appointments').flush(null, {
+      status: 401, statusText: 'Unauthorized',
+    });
+    await observed;
+    http.expectOne('/api/v1/auth/password').flush({ token: 'jwt-replacement' });
+    await change;
+
+    expect(rejected).not.toHaveBeenCalled();
+    const next = api.agenda('2026-10-26');
+    const request = http.expectOne(r => r.url === '/api/v1/appointments');
+    request.flush([]);
+    await next;
+    expect(request.request.headers.get('Authorization')).toBe('Bearer jwt-replacement');
+  });
+
+  it('CP-RF15-13: persists the replacement token in the current clinic session', async () => {
+    const storage = TestBed.inject(SESSION_STORAGE)!;
+    const key = sessionStorageKey('clinic-test');
+    storage.setItem(key, JSON.stringify({ token: 'jwt-staff', userId: '10', role: 'Auxiliar' }));
+    const store = TestBed.inject(AppStore);
+
+    const change = api.changePassword('old-password', 'new-password');
+    http.expectOne('/api/v1/auth/password').flush({ token: 'jwt-replacement' });
+    await change;
+
+    expect(store.session()?.token).toBe('jwt-replacement');
+    expect(JSON.parse(storage.getItem(key)!)).toMatchObject({ token: 'jwt-replacement', userId: '10' });
   });
 
   it('CP-RF15-10: covers 403 from the separate staff admin client', async () => {
@@ -603,7 +666,7 @@ describe('ClinicApi', () => {
     expect(rejected).toHaveBeenCalledOnce();
   });
 
-  it('S10: keeps the session on a 401 that does not come from the clinic', async () => {
+  it('CP-RF15-13: closes the session on a rejected staff bearer', async () => {
     const rejected = vi.fn();
     api.setSessionRejectedHandler(rejected);
 
@@ -620,6 +683,6 @@ describe('ClinicApi', () => {
     );
 
     await expect(pending).rejects.toBeInstanceOf(ApiError);
-    expect(rejected).not.toHaveBeenCalled();
+    expect(rejected).toHaveBeenCalledExactlyOnceWith('session');
   });
 });

@@ -13,7 +13,7 @@ import {
   mapStaffAppointment,
 } from '../api/adapters';
 import { ApiError } from '../api/api-error';
-import { ClinicApi } from '../api/clinic-api';
+import { ClinicApi, SessionRejection } from '../api/clinic-api';
 import { ApiRole, AssistantProfilePayload, DentistProfilePayload } from '../api/api.types';
 import { ClinicConfigService } from '../clinic/clinic-config.service';
 import {
@@ -94,7 +94,13 @@ export class AppStore {
 
   constructor() {
     this.api.setToken(this.sessionState()?.token ?? null);
-    this.api.setSessionRejectedHandler(() => this.closeRejectedSession());
+    this.api.setSessionRejectedHandler(
+      reason => this.closeRejectedSession(reason),
+      token => {
+        const session = this.sessionState();
+        if (session) this.saveSession({ ...session, token });
+      },
+    );
   }
 
   /** Current instant from the injected clock. */
@@ -254,8 +260,7 @@ export class AppStore {
       dentistId: dentistId == null ? undefined : String(dentistId),
       token: response.token,
     };
-    this.sessionState.set(session);
-    this.writeStorage(() => this.storage?.setItem(this.sessionKey, JSON.stringify(session)));
+    this.saveSession(session);
     return session;
   }
 
@@ -264,9 +269,12 @@ export class AppStore {
     if (session?.role !== 'Odontóloga' || session.dentistId) return;
     const dentistId = await this.dentistIdFor(Number(session.userId));
     if (dentistId === undefined || this.sessionState() !== session) return;
-    const updated = { ...session, dentistId: String(dentistId) };
-    this.sessionState.set(updated);
-    this.writeStorage(() => this.storage?.setItem(this.sessionKey, JSON.stringify(updated)));
+    this.saveSession({ ...session, dentistId: String(dentistId) });
+  }
+
+  private saveSession(session: Session): void {
+    this.sessionState.set(session);
+    this.writeStorage(() => this.storage?.setItem(this.sessionKey, JSON.stringify(session)));
   }
 
   private async dentistIdFor(userId: number): Promise<number | undefined> {
@@ -282,17 +290,17 @@ export class AppStore {
     this.writeStorage(() => this.storage?.removeItem(this.sessionKey));
   }
 
-  /**
-   * The backend rejected the clinic of the stored token (S10): the session cannot be
-   * used on this host, so it is closed and the user goes back to the login, which
-   * explains it with one neutral sentence. Nothing happens without a session.
-   */
-  private closeRejectedSession(): void {
+  /** Close a rejected session; show the clinic notice only for a clinic rejection. */
+  private closeRejectedSession(reason: SessionRejection = 'clinic'): void {
     if (!this.sessionState()) return;
     this.logout();
-    void this.router.navigate([STAFF_LOGIN_PATH], {
-      queryParams: { [SESSION_CLOSED_PARAM]: SESSION_CLOSED_BY_CLINIC },
-    });
+    if (reason === 'clinic') {
+      void this.router.navigate([STAFF_LOGIN_PATH], {
+        queryParams: { [SESSION_CLOSED_PARAM]: SESSION_CLOSED_BY_CLINIC },
+      });
+    } else {
+      void this.router.navigate([STAFF_LOGIN_PATH]);
+    }
   }
 
   async loadAgenda(date: string, dentistId?: string): Promise<void> {
