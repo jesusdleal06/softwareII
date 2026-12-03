@@ -4,6 +4,13 @@ Cómo cada clínica termina sirviéndose en su propio host: dominio comodín de 
 dominio propio de una clínica, registros DNS y comprobaciones. Implementa la tarea **B9**
 sobre la especificación `saas-multi-tenant-spec.md` §7.
 
+> **Nota (migración a Oracle Cloud).** El destino de producción de la API pasa a ser una VM
+> Ampere A1 en Oracle Cloud servida por Caddy. Desde esa migración, el `rewrite` de
+> `frontend/vercel.json` apunta a `https://api.agendapro.co/api/:path*` y el host reservado de
+> la plataforma es `api.agendapro.co`. Las referencias al host del proxy Raspberry Pi +
+> Tailscale que aparecen más abajo describen la instalación anterior y se conservan como
+> historial; el procedimiento de dominios de clínicas no cambia.
+
 ## Qué configura el repositorio y qué no
 
 Los hosts de las clínicas **no están en el código**: se dan de alta en el panel de Vercel y
