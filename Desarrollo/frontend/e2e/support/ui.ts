@@ -191,8 +191,10 @@ export async function selectTimeInPicker(scope: Scope, time: string): Promise<vo
 }
 
 export async function selectSlotCriteria(scope: Scope, target: SlotTarget): Promise<void> {
-  await selectDentistInPicker(scope, target.dentist);
+  // The procedure decides which dentists can take the appointment, so the picker asks for
+  // it first and only then renders the dentist list.
   await selectProcedureInPicker(scope, target.procedure);
+  await selectDentistInPicker(scope, target.dentist);
   await selectDayInPicker(scope, target.date);
 }
 

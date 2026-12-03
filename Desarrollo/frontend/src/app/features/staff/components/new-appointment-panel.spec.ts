@@ -47,8 +47,8 @@ describe('NewAppointmentPanel', () => {
   }
 
   async function pickSlot(): Promise<void> {
-    select('#sp-dentista-select', 'd1');
     select('#sp-proc-select', 'p1');
+    select('#sp-dentista-select', 'd1');
     getByText(el, '[aria-label="Día"] button', '15').click();
     fixture.detectChanges();
     await fixture.whenStable();
@@ -96,7 +96,7 @@ describe('NewAppointmentPanel', () => {
   it('asks for the slot first', async () => {
     fillPatient('Ana Pérez', '300 999 8877');
     await save();
-    expect(alerts()).toEqual(['Completa odontólogo, procedimiento, día y hora.']);
+    expect(alerts()).toEqual(['Completa procedimiento, odontólogo, día y hora.']);
   });
 
   it('creates a manual appointment', async () => {
