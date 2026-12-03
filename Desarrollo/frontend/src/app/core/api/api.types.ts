@@ -158,6 +158,8 @@ export interface PhoneVerificationStartDto {
 /** POST /api/v1/public/phone-verifications/{id}/token: opaque proof of phone ownership. */
 export interface PhoneVerificationTokenDto {
   verificationToken: string;
+  /** The verified phone already has an active appointment (CP-RF07-06). */
+  activeAppointment: boolean;
 }
 
 export interface ManagedAppointmentDto {

@@ -514,13 +514,18 @@ export class BookingFlow implements OnInit, OnDestroy {
     }
     this.pollInFlight = true;
     try {
-      const { verificationToken } = await this.api.exchangeVerificationToken(this.verificationId);
+      const { verificationToken, activeAppointment } = await this.api.exchangeVerificationToken(
+        this.verificationId,
+      );
       if (generation !== this.verificationGeneration) return;
       this.verificationToken = verificationToken;
       this.stopTimers();
       this.persistVerification();
       this.verificationState.set('verified');
       this.armVerifiedExpiry();
+      // CP-RF07-06: the number is proven, so it is safe to say at once that it already has an
+      // appointment, instead of letting the patient find out only when confirming.
+      if (activeAppointment) this.view.set('blocked');
     } catch (error) {
       if (generation !== this.verificationGeneration) return;
       if (error instanceof ApiError && error.code && CODE_ERRORS[error.code]) {
