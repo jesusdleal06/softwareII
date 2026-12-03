@@ -14,7 +14,7 @@ Sistema web para la digitalización del agendamiento, gestión de agendas por pr
 | ----------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------- |
 | **Rangel Martínez Yenderson Josué** | 1127045112 | **Frontend & Backend Developer** - Arquitectura, API Spring Boot, modelo de datos y lógica de agenda             |
 | **Becerra Bonilla Diego Andrés**    | 1127046551 | **Líder Técnico & UI/UX** - Interfaz Angular, experiencia de paciente (3 pasos) y prototipos RAD                 |
-| **Leal Espinel Jesús David**        | 1094047490 | **DevOps, QA & Gestión de Configuración** - Despliegue (Vercel/Oracle Cloud), pruebas funcionales y documentación |
+| **Leal Espinel Jesús David**        | 1094047490 | **DevOps, QA & Gestión de Configuración** - Despliegue (Vercel/AWS), pruebas funcionales y documentación |
 
 **Docente:** Fanny Casadiego Chiquillo  
 **Programa:** Ingeniería de Sistemas - Facultad de Ingenierías y Arquitectura  
@@ -34,7 +34,7 @@ Sistema web para la digitalización del agendamiento, gestión de agendas por pr
 
 Metodología: **Desarrollo Rápido de Aplicaciones (RAD)** con prototipos iterativos validados con el personal de Villadent.
 
-**Stack (RNF05):** `Angular` (Vercel) + `Spring Boot` (Oracle Cloud, VM Ampere A1) + `PostgreSQL` (Oracle Cloud, Docker)
+**Stack (RNF05):** `Angular` (Vercel) + `Spring Boot` (AWS EC2 t4g.small) + `PostgreSQL` (AWS EC2, Docker)
 
 ---
 
@@ -67,7 +67,7 @@ proyecto/
   `pnpm verify:csp`) y la suite E2E con Docker Compose y Playwright.
 - **CD** (`.github/workflows/deploy.yml`): cuando la CI de `main` termina en
   verde, construye la imagen `linux/arm64` de producción, la publica en GHCR y
-  la despliega en la VM **Oracle Cloud Always Free** (Ampere A1, Ubuntu 24.04)
+  la despliega en la VM **AWS EC2 t4g.small** (Free plan, Ubuntu 24.04)
   con healthcheck, smoke test y rollback automático del API. La misma VM ejecuta
   PostgreSQL 16 en Docker (red interna, backups diarios); el pipeline no
   restaura la base automáticamente.

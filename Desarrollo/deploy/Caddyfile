@@ -1,6 +1,6 @@
 # Caddy reverse proxy for the API.
 # Caddy obtains and renews the TLS certificate automatically once API_DOMAIN
-# resolves to this VM and ports 80/443 are open (Oracle VCN security list +
+# resolves to this VM and ports 80/443 are open (EC2 security group +
 # the guest iptables rules installed by bootstrap-vm.sh).
 #
 # Host / X-Forwarded-Host are intentionally NOT rewritten here: per

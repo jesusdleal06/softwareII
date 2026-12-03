@@ -14,9 +14,10 @@ gratuitas cubren el curso; los servicios de pago (Azure Load Testing, navegadore
 en la nube, Playwright Workspaces) son opcionales y quedan fuera del alcance
 mientras no se active el crédito de estudiante de Azure.
 
-La plataforma de despliegue elegida es **Oracle Cloud Always Free**, porque la
-suscripción de Azure for Students no se pudo activar. El entorno de pruebas vive
-en la misma nube que producción, en una instancia separada.
+El destino elegido es **AWS EC2 t4g.small en el Free plan**, sujeto a verificar
+el plan de la cuenta. Oracle Cloud no tenía capacidad Ampere A1 y Azure for
+Students no se pudo activar. Las pruebas destructivas se ejecutan en un entorno
+separado de producción.
 
 Nunca se ejecutan pruebas de carga, estrés, volumen o soak contra producción: el
 plan las ubica en el entorno de pruebas y prohíbe pruebas destructivas en
@@ -41,7 +42,8 @@ producción (secciones 4.2 y 8 del plan).
 
 | Plataforma | Qué ofrece | Por qué se eligió o no |
 | --- | --- | --- |
-| Oracle Cloud Always Free | 2 OCPU / 12 GB Ampere A1, PostgreSQL propio en Docker, 10 TB de salida | **Elegida.** Cabe en 0 USD, no duerme y permite los tres roles de la RLS. |
+| **AWS EC2 Free plan** | t4g.small, ARM64, 2 GiB, PostgreSQL en Docker | **Elegida**, condicionada a verificar Free plan y créditos vigentes. |
+| Oracle Cloud Always Free | Ampere A1, PostgreSQL en Docker | Sin capacidad en la región evaluada. |
 | Azure for Students | 100 USD por 12 meses y servicios gratuitos | No se pudo activar la suscripción. Queda como alternativa evaluada (`Desarrollo/docs/despliegue-produccion.md`, anexo). |
 | Heroku Student Pack + Neon | 13 USD/mes durante 24 meses | Postgres Essential solo entrega la credencial `owner`; sin roles adicionales no se puede montar la RLS ([credenciales](https://devcenter.heroku.com/articles/heroku-postgresql-credentials), [planes](https://devcenter.heroku.com/articles/heroku-postgres-plans)). |
 | Render gratuito | Servicio web y Postgres gratuitos | El servicio se duerme a los 15 minutos sin tráfico ([render.com/docs/free](https://render.com/docs/free)); el recordatorio de las 18:00 (RF05) no se ejecutaría. |
@@ -62,13 +64,14 @@ producción (secciones 4.2 y 8 del plan).
 | BrowserStack | Navegadores reales en la nube | Plan Automate Mobile gratis por un año con el Student Developer Pack ([browserstack.com/github-students](https://www.browserstack.com/github-students), [education.github.com/pack](https://education.github.com/pack)) | Medio: útil para CP-RNF01-02 si se quiere ampliar |
 | LambdaTest / TestMu AI | Navegadores reales en la nube | Plan Live gratis por un año con el pack ([testmuai.com/github-students](https://www.testmuai.com/github-students/), [education.github.com/pack](https://education.github.com/pack)) | Medio: alternativa a BrowserStack |
 | GitHub Actions | Ejecuta smoke, E2E, SAST y k6 en CI | Gratis para repositorios públicos y para runners autoalojados ([facturación](https://docs.github.com/en/actions/concepts/billing-and-usage), [uso incluido](https://docs.github.com/en/billing/reference/product-usage-included)) | Alto: automatiza la evidencia |
-| OCI Monitoring y logs de Docker/Caddy | Métricas, logs y alertas | Incluido en Always Free; el agente de Compute Monitoring no genera costo dentro de los límites ([OCI Monitoring](https://docs.oracle.com/en-us/iaas/Content/Monitoring/home.htm), [Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)) | Alto: cierra el ciclo de observabilidad sin costo |
+| Métricas básicas de EC2 y logs de Docker/Caddy | Métricas y registros | Sin habilitar monitorización detallada ni enviar logs a servicios de pago | Alto: evidencia operativa de despliegue |
 
 ## Entorno de pruebas en la nube
 
-No se prueba contra producción. Se levanta un **entorno separado en Oracle Cloud**
-—por ejemplo otra instancia Ampere A1 Always Free, o un compartment con su propia
-VM— con su propio PostgreSQL y un frontend de vista previa de Vercel. Reglas:
+No se prueba contra producción. Usa un entorno aislado con su propio
+PostgreSQL y un frontend de vista previa de Vercel. Para pruebas en AWS, crea
+un stack temporal solo si Free plan y el crédito de la cuenta lo permiten;
+si no, usa el entorno E2E local. Reglas:
 
 - Solo datos ficticios y teléfonos del equipo; nunca datos de pacientes reales.
 - El perfil `demo,e2e` solo se activa en este entorno aislado y con acceso
@@ -76,8 +79,7 @@ VM— con su propio PostgreSQL y un frontend de vista previa de Vercel. Reglas:
   emisor en memoria (`Desarrollo/e2e/README.md`). **Nunca en producción.**
 - El smoke test es no destructivo y puede correr también contra producción; las
   pruebas de carga y los escenarios E2E que crean citas, no.
-- La instancia de pruebas se destruye al terminar para no consumir cuota ni
-  arriesgar la recuperación por inactividad.
+- La instancia de pruebas se destruye al terminar para no consumir créditos fuera de la ventana de pruebas.
 
 ## Cómo ejecutar cada prueba
 
@@ -160,10 +162,8 @@ revisión de `actuator`.
   copian aquí; confirmarlos antes de presupuestar.
 - La vigencia exacta de los planes gratuitos de BrowserStack y LambdaTest se
   confirma en `education.github.com/pack`.
-- El precio de Vercel Pro y el costo de los recursos fuera de Always Free se
-  consultan en las páginas oficiales de Oracle y Vercel.
-- Confirmar la disponibilidad de la forma Ampere A1 en la región elegida al
-  crear la cuenta; es un supuesto de la propuesta.
+- Verificar el plan y saldo en AWS Billing y el precio de Vercel Pro si
+  se evalúa un uso comercial. No asumir que la presencia de créditos evita cargos.
 - La fecha de retiro de Microsoft Playwright Testing se verificó en la
   documentación de la API; conviene revisarla antes de adoptar Playwright
   Workspaces.
