@@ -5,3 +5,11 @@ build/
 
 # Local overrides of DB_URL / DB_USER / DB_PASSWORD (already git-ignored).
 .env
+
+# Production context (Dockerfile.prod): the dev Dockerfile never copies these,
+# so excluding them only keeps the production build context small.
+.git/
+.github/
+docs/
+README.md
+src/test/

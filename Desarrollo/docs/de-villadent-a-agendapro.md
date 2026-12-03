@@ -571,13 +571,16 @@ Clínicas activas, MRR, churn, citas por clínica, tasa de ausencias y tasa de e
 | `admin.agendapro.co` | Panel de administración de plataforma. |
 | `{slug}.agendapro.co` | Sitio público y acceso del personal de una clínica. |
 | Dominio propio de la clínica | Solo si está verificado en `dominios_clinica` y la clínica está activa. |
-| Host reservado del proxy | No se interpreta como clínica; se configura en `APP_PLATFORM_RESERVED_HOSTS`. |
+| `api.agendapro.co` | API en la VM Ampere A1 de Oracle Cloud, detrás de Caddy. |
+| Host reservado del proxy | No se interpreta como clínica; se configura en `APP_PLATFORM_RESERVED_HOSTS` (tras la migración, `api.agendapro.co`; antes, el host de Tailscale). |
 
 Fuente: `Desarrollo/docs/despliegue-dns.md`; `Desarrollo/backend/README.md`.
 
 ### 10.2. Frontend y DNS
 
 El frontend se despliega en Vercel. `vercel.json` reescribe `/api/:path*` hacia el host del API y el resto hacia `index.html`; las cabeceras de seguridad (CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP) son las mismas en todos los hosts. El CSP incluye `connect.facebook.net` y los marcos de Facebook para Embedded Signup, y Cloudinary para imágenes. Los dominios y certificados los gestiona Vercel; el subdominio comodín `*.agendapro.co` apunta a Vercel (fuente: `Desarrollo/frontend/vercel.json`; `despliegue-dns.md`).
+
+El destino de producción de la API es una VM **Ampere A1** (ARM64, Ubuntu 24.04) de **Oracle Cloud Always Free**, que ejecuta la API y PostgreSQL 16 en Docker Compose con Caddy para TLS; el `rewrite` apunta a `https://api.agendapro.co/api/:path*`. El paso a paso y el anexo con la alternativa de Azure están en `despliegue-produccion.md`.
 
 ### 10.3. Variables de entorno (sin secretos)
 

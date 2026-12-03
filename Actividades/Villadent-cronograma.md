@@ -117,6 +117,7 @@ En P8 y RF15 la última evidencia cierra solo la porción de implementación obs
 | Nuevo 78 | Revisión y merge del PR #70 con CI en verde | — | Josue Rangel | 0 % | — | Pendiente; fechas previstas en la tabla anterior. |
 | Nuevo 79 | Revisión y merge de RF15 con CI en verde | — | Josue Rangel | 0 % | — | Pendiente; fechas previstas en la tabla anterior. |
 | Nuevo 80 | Corregir el 503 de verificación telefónica en E2E y repetir CI | — | Josue Rangel | 0 % | — | Pendiente; fechas previstas en la tabla anterior. |
+| Nuevo 81 | Despliegue del backend y la base en Oracle Cloud | — | Josue Rangel | 0 % | — | Pendiente; se corresponde con la tarea 30 (CI/CD y despliegue). Sustituye Render/Neon por Oracle Cloud. |
 | Nuevo 30 | Completar ejecución y evidencias de la matriz QA | — | Diego Becerra | 0 % | — | Pendiente; fechas previstas en la tabla anterior. |
 | Nuevo 12 | Prototipo web y ajustes iniciales de accesibilidad | 2026-10-14 / 2026-10-15 | Jesus Leal | 100 % | 40 / 16 | V0.5–0.6 acreditan prototipo y ajustes a Jesus. Fechas del registro, no se identificó su primer commit para el prototipo separado; #1 contiene la posterior reconstrucción de Josue. |
 

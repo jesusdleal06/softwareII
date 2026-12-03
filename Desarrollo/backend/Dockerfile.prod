@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1
+
+# Production image for the Villadent AgendaPro API.
+# The development image (Desarrollo/backend/Dockerfile) is a live-reload
+# toolchain image and must stay unchanged; this file builds a bootJar once,
+# runs the tests in CI (not here) and ships a slim JRE image.
+#
+# Target: the Oracle Cloud Always Free Ampere A1 VM (aarch64). Both official
+# base images (eclipse-temurin:21-jdk and eclipse-temurin:21-jre) publish
+# linux/arm64 variants, and every apt package below exists on noble/arm64, so
+# the same Dockerfile builds natively on the arm64 runner and on amd64.
+
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /workspace
+
+# Resolve the Gradle wrapper and dependencies before copying sources so a
+# change in src/ does not invalidate the dependency layer.
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle ./gradle
+RUN chmod +x ./gradlew \
+    && ./gradlew --no-daemon dependencies > /dev/null
+
+COPY src ./src
+RUN ./gradlew --no-daemon bootJar -x test \
+    && find build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' \
+         -exec cp {} /workspace/app.jar \;
+
+FROM eclipse-temurin:21-jre
+
+# curl backs the HEALTHCHECK; the font packages are needed by the PDF
+# generation (openhtmltopdf) used for reports.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+         curl fontconfig fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system app \
+    && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app
+
+WORKDIR /app
+COPY --from=build --chown=app:app /workspace/app.jar /app/app.jar
+
+USER app
+
+EXPOSE 8080
+ENV SPRING_PROFILES_ACTIVE=production
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/actuator/health || exit 1
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

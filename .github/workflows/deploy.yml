@@ -1,0 +1,201 @@
+name: Deploy API
+
+# Deploys the backend image (linux/arm64) to the Oracle Cloud Always Free VM
+# only after CI succeeds on main. A manual workflow_dispatch with an existing
+# image tag performs a rollback.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Existing image tag to deploy (empty = build from this commit)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# Never cancel an in-flight production deploy.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build ARM64 image and deploy to the production VM
+    # The Oracle Cloud Always Free Ampere A1 instance is aarch64, so the image
+    # is built natively on GitHub's free arm64 runner (public repositories).
+    # If that runner is unavailable, switch to `ubuntu-latest`, add
+    # docker/setup-qemu-action@v3 before Buildx and keep the same
+    # `platforms: linux/arm64`; the build is then emulated and much slower.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      API_BASE_URL: ${{ secrets.API_BASE_URL }}
+      FRONT_BASE_URL: ${{ secrets.FRONT_BASE_URL }}
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      REQUESTED_TAG: ${{ github.event.inputs.image_tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+
+      # Secrets are not available when a run comes from a fork or before the
+      # owner configures them. In that case the deploy is skipped with a clear
+      # message; CI itself is never failed by a missing deployment secret.
+      - name: Check deployment configuration
+        id: config
+        run: |
+          missing=()
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY \
+                      DEPLOY_KNOWN_HOSTS API_BASE_URL FRONT_BASE_URL; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::warning::Deployment skipped. Missing secrets: ${missing[*]}. Configure them to enable CD; see Desarrollo/docs/pipeline-ci-cd.md."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report skipped deployment
+        if: steps.config.outputs.configured != 'true'
+        run: echo "Deployment skipped because one or more required secrets are not configured."
+
+      - name: Resolve image and tag
+        id: image
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/api"
+          requested="${REQUESTED_TAG}"
+          if [ -n "$requested" ]; then
+            if ! printf '%s' "$requested" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+              echo "::error::Invalid image_tag '${requested}'. Allowed: letters, digits, dot, underscore, dash."
+              exit 1
+            fi
+            tag="$requested"
+            build="false"
+          else
+            tag="sha-${RELEASE_SHA::7}"
+            build="true"
+          fi
+          {
+            echo "image=$image"
+            echo "tag=$tag"
+            echo "build=$build"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        if: steps.config.outputs.configured == 'true' && steps.image.outputs.build == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: steps.config.outputs.configured == 'true' && steps.image.outputs.build == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ARM64 API image
+        if: steps.config.outputs.configured == 'true' && steps.image.outputs.build == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: Desarrollo/backend
+          file: Desarrollo/backend/Dockerfile.prod
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ steps.image.outputs.image }}:${{ steps.image.outputs.tag }}
+            ${{ steps.image.outputs.image }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Prepare SSH access
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+
+      - name: Upload deployment files
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          ssh -i "$HOME/.ssh/deploy_key" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" 'mkdir -p /opt/agendapro/state /opt/agendapro/backups'
+          scp -i "$HOME/.ssh/deploy_key" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            Desarrollo/deploy/deploy.sh \
+            Desarrollo/deploy/backup-db.sh \
+            Desarrollo/deploy/init-db.sh \
+            Desarrollo/deploy/docker-compose.prod.yml \
+            Desarrollo/deploy/Caddyfile \
+            "$DEPLOY_USER@$DEPLOY_HOST:/opt/agendapro/"
+          ssh -i "$HOME/.ssh/deploy_key" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            'chmod +x /opt/agendapro/deploy.sh /opt/agendapro/backup-db.sh /opt/agendapro/init-db.sh'
+
+      - name: Deploy to VM
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          ssh -i "$HOME/.ssh/deploy_key" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd /opt/agendapro && ./deploy.sh ${{ steps.image.outputs.tag }}"
+
+      # Contract with Desarrollo/deploy/smoke-test.sh (owned by the deployment
+      # guide): <api-base-url> <front-base-url> <report-path>. Keep this call in
+      # exactly one place so the argument order is aligned at merge time.
+      - name: Smoke test production
+        id: smoke
+        if: steps.config.outputs.configured == 'true'
+        continue-on-error: true
+        run: Desarrollo/deploy/smoke-test.sh "$API_BASE_URL" "$FRONT_BASE_URL" "smoke-report.json"
+
+      - name: Upload smoke report
+        if: steps.config.outputs.configured == 'true' && steps.smoke.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-report
+          path: smoke-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Roll back on smoke failure
+        if: steps.config.outputs.configured == 'true' && steps.smoke.outcome == 'failure'
+        run: |
+          ssh -i "$HOME/.ssh/deploy_key" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd /opt/agendapro && ./deploy.sh --rollback"
+          echo "::error::Smoke test failed; the previous API image was restored."
+          exit 1

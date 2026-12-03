@@ -69,7 +69,7 @@ La aplicación fija la clínica con `set_config('app.clinic_id', …)` al tomar 
 
 **Desarrollo local.** El compose monta `scripts/db/dev-roles.sql` como script de inicialización de PostgreSQL, así que crea los dos roles con contraseñas de desarrollo. Los scripts de inicialización solo corren con el volumen vacío: después de actualizar hay que ejecutar una vez `docker compose down -v` (borra la base local).
 
-**Base compartida o Neon.** Los roles se crean con el script de operación, nunca desde Flyway:
+**Base compartida o PostgreSQL gestionado.** Los roles se crean con el script de operación, nunca desde Flyway:
 
 ```bash
 psql "$DATABASE_URL" \
@@ -84,7 +84,7 @@ Es idempotente: volver a ejecutarlo rota las contraseñas y vuelve a aplicar los
 
 - Un **superusuario** puede ejecutarlo tal cual.
 - Un dueño **no superusuario** debe tener `CREATEROLE` y `BYPASSRLS` (por ejemplo `CREATE ROLE deployer LOGIN CREATEROLE BYPASSRLS`). En ese caso el script omite `SUPERUSER`/`CREATEDB`/`REPLICATION`, porque tocar esos atributos fallaría con `permission denied`; un rol recién creado ya nace con `NOSUPERUSER NOCREATEDB NOREPLICATION`.
-- **PostgreSQL gestionado (Neon, RDS…):** si el dueño no puede tener `BYPASSRLS`, ejecuta el script como un rol que sí lo tenga (el panel o el soporte del proveedor pueden otorgarlo). Sin `BYPASSRLS` el rol de plataforma no podría saltarse RLS y los procesos de plataforma no verían ninguna fila; el script falla con un mensaje explícito en vez de crear un rol roto.
+- **PostgreSQL gestionado (RDS, Cloud SQL…):** si el dueño no puede tener `BYPASSRLS`, ejecuta el script como un rol que sí lo tenga (el panel o el soporte del proveedor pueden otorgarlo). Sin `BYPASSRLS` el rol de plataforma no podría saltarse RLS y los procesos de plataforma no verían ninguna fila; el script falla con un mensaje explícito en vez de crear un rol roto.
 
 **Verificación al arrancar.** Si `app.datasource.require-rls-roles` está activo (lo está por defecto), la aplicación comprueba los dos pools antes de servir tráfico y no arranca si no cumplen el modelo: el rol de aplicación debe ser distinto de `SUPERUSER` y sin `BYPASSRLS`, y el de plataforma debe tener `BYPASSRLS` o ser `SUPERUSER`. El mensaje de error nombra las variables (`DB_USER`/`DB_PASSWORD` o `PLATFORM_DB_USER`/`PLATFORM_DB_PASSWORD`). Solo una prueba puede desactivarlo.
 
@@ -145,7 +145,7 @@ docker compose up -d postgres
 ./gradlew bootRun
 ```
 
-Los valores por defecto de `application.properties` ya apuntan a `localhost:5434` y usan `agendapro_app`/`agendapro_platform` (creados por el compose), con `villadent` como dueño de Flyway, así que no hay que configurar nada y RLS no queda desactivada por accidente. Para apuntar a otra base (por ejemplo Neon) se sobreescriben con variables de entorno:
+Los valores por defecto de `application.properties` ya apuntan a `localhost:5434` y usan `agendapro_app`/`agendapro_platform` (creados por el compose), con `villadent` como dueño de Flyway, así que no hay que configurar nada y RLS no queda desactivada por accidente. Para apuntar a otra base (por ejemplo un PostgreSQL gestionado) se sobreescriben con variables de entorno:
 
 ```bash
 DB_URL=jdbc:postgresql://host:5432/base \
@@ -459,7 +459,7 @@ Límites y errores:
 | Número de la clínica sin configurar | `503` `VERIFICATION_UNAVAILABLE` «La verificación por WhatsApp no está disponible en este momento.»; no se guarda nada |
 | Token ausente, vencido, usado o de otro celular | `400` `PHONE_NOT_VERIFIED` «Verifica tu número de celular para confirmar la cita.»; no se crea la cita |
 
-La IP del cliente sale de `HttpServletRequest#getRemoteAddr()` por defecto. Cuando el backend corre detrás de un proxy (por ejemplo Vercel + Tailscale) esa dirección es la del proxy, así que se configura `APP_VERIFICATION_CLIENT_IP_HEADER=X-Forwarded-For`: el backend toma el primer valor de la lista separada por comas y, si la cabecera falta o viene vacía, vuelve a `getRemoteAddr()`. Como un cliente directo puede falsificar esa cabecera, el límite por IP es solo una defensa complementaria: **el límite duro es el de 3 códigos por celular**.
+La IP del cliente sale de `HttpServletRequest#getRemoteAddr()` por defecto. Cuando el backend corre detrás de un proxy (por ejemplo Vercel + Caddy en Oracle Cloud) esa dirección es la del proxy, así que se configura `APP_VERIFICATION_CLIENT_IP_HEADER=X-Forwarded-For`: el backend toma el primer valor de la lista separada por comas y, si la cabecera falta o viene vacía, vuelve a `getRemoteAddr()`. Como un cliente directo puede falsificar esa cabecera, el límite por IP es solo una defensa complementaria: **el límite duro es el de 3 códigos por celular**.
 
 ### Freno a la automatización en los públicos
 
