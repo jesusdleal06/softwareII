@@ -121,20 +121,21 @@ aislada. Consulta los [comandos de restauración](pipeline-ci-cd.md#backups-y-re
 
 ### 10. Cortar Vercel y Meta hacia el nuevo backend
 
-1. Cambiar el destino del rewrite `/api/:path*` de
-   `https://rpi-edge-node.taile6a422.ts.net/api/:path*` a
-   `https://18-222-59-94.sslip.io/api/:path*` en `Desarrollo/frontend/vercel.json`
-   y desplegar. `18-222-59-94.sslip.io` es un nombre gratuito que resuelve a la
-   Elastic IP de la instancia y le permite a Caddy obtener el certificado; cuando
-   exista `api.agendapro.co`, se cambia por ese host en `vercel.json` y en
-   `API_DOMAIN`.
-2. Definir `APP_PLATFORM_RESERVED_HOSTS` con el host de la API (hoy `18-222-59-94.sslip.io`) para que la API trate
-   ese host como plataforma y no resuelva una clínica. Si se sigue usando el
-   host de Tailscale, conservar también ese valor; la variable vacía mantiene el
-   valor por defecto (`rpi-edge-node.taile6a422.ts.net`).
-3. Repuntar la URL del webhook de Meta a `https://agendapro.co/api/v1/public/whatsapp/webhook`
+1. Dominio: `agendapro-app.me` (gratis un año con el GitHub Student Pack, en
+   Namecheap, sin renovación automática). Sus nameservers son los de Vercel
+   (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`), lo que permite el comodín
+   `*.agendapro-app.me` para los sitios de las clínicas. En el DNS de Vercel,
+   `api.agendapro-app.me` es un registro A hacia la Elastic IP de la instancia.
+2. El rewrite `/api/:path*` de `Desarrollo/frontend/vercel.json` apunta a
+   `https://api.agendapro-app.me/api/:path*`, y `API_DOMAIN=api.agendapro-app.me`
+   en `/opt/agendapro/.env` para que Caddy obtenga su certificado.
+3. En `/opt/agendapro/api.env`: `APP_PLATFORM_DOMAIN=agendapro-app.me` (la API lo
+   publica en `GET /api/v1/public/platform` y el frontend lo lee al arrancar, sin
+   recompilar) y `APP_PLATFORM_RESERVED_HOSTS` con `api.agendapro-app.me`, para
+   que la API trate ese host como plataforma y no resuelva una clínica.
+4. Repuntar la URL del webhook de Meta a `https://api.agendapro-app.me/api/v1/public/whatsapp/webhook`
    y volver a verificar con el token configurado.
-4. Mantener la Pi encendida hasta que el smoke test pase en AWS.
+5. Mantener la Pi encendida hasta que el smoke test pase en AWS.
 
 `server.forward-headers-strategy` sigue sin configurarse: hoy la clínica viaja
 en `X-Clinic-Slug` y `X-Forwarded-Host` no se usa
