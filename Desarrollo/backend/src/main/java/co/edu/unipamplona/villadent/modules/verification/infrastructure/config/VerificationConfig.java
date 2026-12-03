@@ -1,6 +1,7 @@
 package co.edu.unipamplona.villadent.modules.verification.infrastructure.config;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicWhatsAppCredentialsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.MarkWhatsAppReconnectionRequiredUseCase;
 import co.edu.unipamplona.villadent.modules.patients.domain.ports.drivers.NormalizePhoneUseCase;
 import co.edu.unipamplona.villadent.modules.verification.application.ConsumeVerificationTokenService;
 import co.edu.unipamplona.villadent.modules.verification.application.ExchangeVerificationTokenService;
@@ -82,10 +83,11 @@ public class VerificationConfig {
     @Profile("!e2e")
     public VerificationReplySender verificationReplySender(
             @Value("${app.whatsapp.api-url:https://graph.facebook.com/v21.0}") String apiUrl,
-            GetClinicWhatsAppCredentialsUseCase clinicCredentials) {
+            GetClinicWhatsAppCredentialsUseCase clinicCredentials,
+            MarkWhatsAppReconnectionRequiredUseCase reconnection) {
         // Only the API base URL is platform wide: token and number belong to the
         // clinic of the current work and are resolved for every reply.
-        return new WhatsAppVerificationReplySender(apiUrl, clinicCredentials);
+        return new WhatsAppVerificationReplySender(apiUrl, clinicCredentials, reconnection);
     }
 
     @Bean

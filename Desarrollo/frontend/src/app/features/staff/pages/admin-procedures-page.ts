@@ -1,25 +1,32 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { AdminProcedureDto } from '../../../core/api/clinic-api';
-import { Dentist } from '../../../core/models';
+import {
+  PROCEDURE_DURATION_RANGE_MESSAGE,
+  PROCEDURE_MAX_MINUTES,
+  PROCEDURE_MIN_MINUTES,
+} from '../../../core/domain';
 import { AppStore } from '../../../core/services/app-store.service';
 import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
-import { SelectField, SelectOption, TextField } from '../../../shared/ui/field';
+import { TextField } from '../../../shared/ui/field';
+import { DentistMultiSelect } from '../components/dentist-multi-select';
 import { ProceduresAdminApi } from '../data/procedures-admin-api';
 
-const DURATION_OPTIONS: readonly SelectOption[] = [
-  { value: '30', label: '30 minutos' },
-  { value: '45', label: '45 minutos' },
-  { value: '60', label: '60 minutos' },
-  { value: '90', label: '90 minutos' },
-];
-
 const NAME_REQUIRED = 'El nombre del procedimiento es obligatorio.';
+const DURATION_REQUIRED = 'Escribe la duración en minutos.';
 const DENTIST_REQUIRED = 'Seleccione al menos un odontólogo.';
+
+/**
+ * The duration is a whole number of minutes: every character that is not a digit is
+ * dropped as it is typed or pasted, so the field never holds text (CP-RF12-02).
+ */
+export function sanitizeMinutesInput(value: string): string {
+  return value.replace(/\D/g, '');
+}
 
 @Component({
   selector: 'app-admin-procedures-page',
-  imports: [AlertMessage, BigButton, SelectField, TextField],
+  imports: [AlertMessage, BigButton, DentistMultiSelect, TextField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-6' },
   template: `
@@ -75,40 +82,30 @@ const DENTIST_REQUIRED = 'Seleccione al menos un odontólogo.';
             [error]="nameError() ?? undefined"
             (valueChange)="setName($event)"
           />
-          <app-select-field
+          <app-text-field
             fieldId="procedimiento-duracion"
-            label="Duración"
-            [options]="durationOptions"
-            [value]="durationValue()"
+            label="Duración (en minutos)"
+            inputClass="h-11 sm:h-10"
+            inputMode="numeric"
+            [required]="true"
+            hint="Escribe los minutos que dura el procedimiento, de 5 a 480."
+            [sanitize]="sanitizeMinutes"
+            [value]="duration()"
+            [error]="durationError() ?? undefined"
             (valueChange)="setDuration($event)"
           />
+          <div class="flex flex-col gap-2">
+            <app-dentist-multi-select
+              fieldId="procedimiento-odontologos"
+              [dentists]="dentists()"
+              [selectedIds]="selectedDentistIds()"
+              (selectionChange)="setSelectedDentists($event)"
+            />
+            @if (dentistError()) {
+              <p appAlertMessage>{{ dentistError() }}</p>
+            }
+          </div>
         </div>
-
-        <fieldset class="flex flex-col gap-2">
-          <legend class="text-sm font-medium text-foreground">Odontólogos</legend>
-          @if (dentists().length === 0) {
-            <p class="text-sm text-muted-foreground">No hay odontólogos activos disponibles.</p>
-          } @else {
-            <ul class="flex flex-wrap gap-x-4 gap-y-2">
-              @for (dentist of dentists(); track dentist.id) {
-                <li>
-                  <label class="flex items-center gap-2 text-sm text-foreground">
-                    <input
-                      type="checkbox"
-                      class="size-4 rounded-sm border border-border"
-                      [checked]="selectedDentistIds().includes(dentist.id)"
-                      (change)="toggleSelected(dentist.id)"
-                    />
-                    {{ dentist.name }}
-                  </label>
-                </li>
-              }
-            </ul>
-          }
-          @if (dentistError()) {
-            <p appAlertMessage>{{ dentistError() }}</p>
-          }
-        </fieldset>
 
         @if (formError()) {
           <p appAlertMessage>{{ formError() }}</p>
@@ -193,21 +190,12 @@ const DENTIST_REQUIRED = 'Seleccione al menos un odontólogo.';
 
               @if (editingId() === procedure.id) {
                 <div class="flex flex-col gap-3 border-t border-border pt-3">
-                  <ul class="flex flex-wrap gap-x-4 gap-y-2">
-                    @for (dentist of dentists(); track dentist.id) {
-                      <li>
-                        <label class="flex items-center gap-2 text-sm text-foreground">
-                          <input
-                            type="checkbox"
-                            class="size-4 rounded-sm border border-border"
-                            [checked]="editingDentistIds().includes(dentist.id)"
-                            (change)="toggleEditing(dentist.id)"
-                          />
-                          {{ dentist.name }}
-                        </label>
-                      </li>
-                    }
-                  </ul>
+                  <app-dentist-multi-select
+                    fieldId="procedimiento-odontologos-edicion"
+                    [dentists]="dentists()"
+                    [selectedIds]="editingDentistIds()"
+                    (selectionChange)="setEditingDentists($event)"
+                  />
                   @if (editError()) {
                     <p appAlertMessage>{{ editError() }}</p>
                   }
@@ -250,12 +238,15 @@ export class AdminProceduresPage implements OnInit {
   protected readonly saving = this.api.saving;
   protected readonly error = this.api.error;
 
-  protected readonly durationOptions = DURATION_OPTIONS;
+  protected readonly minDuration = PROCEDURE_MIN_MINUTES;
+  protected readonly maxDuration = PROCEDURE_MAX_MINUTES;
+  protected readonly sanitizeMinutes = sanitizeMinutesInput;
 
   protected readonly name = signal('');
-  protected readonly duration = signal(30);
+  protected readonly duration = signal('30');
   protected readonly selectedDentistIds = signal<readonly string[]>([]);
   protected readonly nameError = signal<string | null>(null);
+  protected readonly durationError = signal<string | null>(null);
   protected readonly dentistError = signal<string | null>(null);
   protected readonly formError = signal<string | null>(null);
 
@@ -264,8 +255,6 @@ export class AdminProceduresPage implements OnInit {
   protected readonly editError = signal<string | null>(null);
 
   protected readonly notice = signal<string | null>(null);
-
-  protected readonly durationValue = computed(() => String(this.duration()));
 
   ngOnInit(): void {
     void this.store.ensureCatalogs();
@@ -283,13 +272,13 @@ export class AdminProceduresPage implements OnInit {
   }
 
   protected setDuration(value: string): void {
-    this.duration.set(Number(value));
+    this.duration.set(value);
+    this.durationError.set(null);
+    this.formError.set(null);
   }
 
-  protected toggleSelected(dentistId: string): void {
-    this.selectedDentistIds.update((ids) =>
-      ids.includes(dentistId) ? ids.filter((id) => id !== dentistId) : [...ids, dentistId],
-    );
+  protected setSelectedDentists(ids: readonly string[]): void {
+    this.selectedDentistIds.set(ids);
     this.dentistError.set(null);
     this.formError.set(null);
   }
@@ -299,16 +288,20 @@ export class AdminProceduresPage implements OnInit {
     this.notice.set(null);
 
     const name = this.name().trim();
+    const durationText = this.duration().trim();
+    const durationMinutes = Number(durationText);
+    const durationError = this.durationErrorMessage(durationText, durationMinutes);
     const dentistIds = this.selectedDentistIds();
 
     this.nameError.set(name.length === 0 ? NAME_REQUIRED : null);
+    this.durationError.set(durationError);
     this.dentistError.set(dentistIds.length === 0 ? DENTIST_REQUIRED : null);
-    if (!name || dentistIds.length === 0) return;
+    if (!name || durationError || dentistIds.length === 0) return;
 
     void this.api
       .create({
         name,
-        durationMinutes: this.duration(),
+        durationMinutes,
         dentistIds: dentistIds.map(Number),
       })
       .then((saved) => {
@@ -317,10 +310,22 @@ export class AdminProceduresPage implements OnInit {
           return;
         }
         this.name.set('');
-        this.duration.set(30);
+        this.duration.set('30');
         this.selectedDentistIds.set([]);
         this.notice.set('Procedimiento guardado.');
       });
+  }
+
+  /**
+   * CP-RF12-02: the auxiliary writes the minutes; only a whole number from 5 to 480 is
+   * accepted, and the backend answers the same message when the API is called directly.
+   */
+  private durationErrorMessage(text: string, minutes: number): string | null {
+    if (text.length === 0) return DURATION_REQUIRED;
+    if (!Number.isInteger(minutes) || minutes < this.minDuration || minutes > this.maxDuration) {
+      return PROCEDURE_DURATION_RANGE_MESSAGE;
+    }
+    return null;
   }
 
   protected dentistNames(procedure: AdminProcedureDto): string {
@@ -345,10 +350,8 @@ export class AdminProceduresPage implements OnInit {
     this.editError.set(null);
   }
 
-  protected toggleEditing(dentistId: string): void {
-    this.editingDentistIds.update((ids) =>
-      ids.includes(dentistId) ? ids.filter((id) => id !== dentistId) : [...ids, dentistId],
-    );
+  protected setEditingDentists(ids: readonly string[]): void {
+    this.editingDentistIds.set(ids);
     this.editError.set(null);
   }
 
@@ -374,9 +377,5 @@ export class AdminProceduresPage implements OnInit {
     void this.api.setActive(procedure.id, active).then((saved) => {
       if (saved) this.notice.set(active ? 'Procedimiento activado.' : 'Procedimiento desactivado.');
     });
-  }
-
-  protected dentistLabel(dentist: Dentist): string {
-    return dentist.name;
   }
 }

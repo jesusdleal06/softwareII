@@ -67,8 +67,25 @@ const missing = hashes.filter((hash) => !declared.has(hash));
 const stale = [...declared].filter((hash) => !hashes.includes(hash));
 
 if (update) {
-  const directive = `script-src 'self' ${hashes.map((hash) => `'${hash}'`).join(' ')}`;
+  // Keep the external origins `script-src` declares (B13 adds connect.facebook.net);
+  // only 'self' and the stale hashes are rewritten, never the allowed origins.
+  const currentDirective = cspHeader.value.match(/script-src ([^;]+)/)?.[1] ?? '';
+  const origins = currentDirective
+    .split(/\s+/)
+    .filter((token) => token && token !== "'self'" && !/^'sha256-/.test(token));
+  const sources = ["'self'", ...origins, ...hashes.map((hash) => `'${hash}'`)];
+  const directive = `script-src ${sources.join(' ')}`;
   cspHeader.value = cspHeader.value.replace(/script-src [^;]+/, directive);
+  // The Facebook SDK mounts hidden iframes from these origins (B13), so the update
+  // must never drop `frame-src` while it rewrites `script-src`.
+  if (
+    !cspHeader.value.includes(
+      "frame-src 'self' https://www.facebook.com https://staticxx.facebook.com",
+    )
+  ) {
+    console.error('check-csp-hash: refusing to drop the Facebook frame-src directive.');
+    process.exit(1);
+  }
   writeFileSync(vercelPath, `${JSON.stringify(vercel, null, 2)}\n`);
   console.log(`check-csp-hash: updated script-src in vercel.json (${hashes.length} hash(es)).`);
   process.exit(0);

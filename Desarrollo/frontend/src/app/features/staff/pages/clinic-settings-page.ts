@@ -12,6 +12,7 @@ import { ClinicApi } from '../../../core/api/clinic-api';
 import { ClinicBrandingDto, ClinicSettingsDto } from '../../../core/api/api.types';
 import { AlertMessage } from '../../../shared/ui/alert-message';
 import { BigButton } from '../../../shared/ui/big-button';
+import { WhatsAppConnectPanel } from '../../../shared/ui/whatsapp-connect-panel';
 import {
   ClinicSettingsErrors,
   ClinicSettingsForm,
@@ -59,7 +60,7 @@ const SAVED_NOTICE = 'Guardaste la configuración de la clínica.';
  */
 @Component({
   selector: 'app-clinic-settings-page',
-  imports: [ClinicSettingsForm, BigButton, AlertMessage],
+  imports: [ClinicSettingsForm, WhatsAppConnectPanel, BigButton, AlertMessage],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-6' },
   template: `
@@ -109,6 +110,8 @@ const SAVED_NOTICE = 'Guardaste la configuración de la clínica.';
         (logoDarkRemove)="removeLogoDark()"
         (faviconRemove)="removeFavicon()"
       />
+
+      <app-whatsapp-connect-panel mode="clinic" />
     }
   `,
 })

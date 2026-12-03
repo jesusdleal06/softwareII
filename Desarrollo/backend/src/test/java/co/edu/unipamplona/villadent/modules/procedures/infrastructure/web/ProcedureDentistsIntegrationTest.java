@@ -115,6 +115,42 @@ class ProcedureDentistsIntegrationTest {
     }
 
     @Test
+    @DisplayName("CP-RF12-02: the auxiliary writes the minutes, and a 20-minute procedure is accepted")
+    void acceptsATypedDuration() throws Exception {
+        String token = tokenFor(Role.AUXILIAR);
+        Dentist dentist = activeDentist("Dra. Laura Villamizar");
+
+        mockMvc.perform(post("/api/v1/procedures")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"%s","durationMinutes":20,"dentistIds":[%d]}
+                                """.formatted(uniqueName("Revisión"), dentist.id())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.durationMinutes").value(20));
+    }
+
+    @Test
+    @DisplayName("CP-RF12-02: a duration outside 5 to 480 minutes is rejected with 400")
+    void rejectsADurationOutsideTheRange() throws Exception {
+        String token = tokenFor(Role.AUXILIAR);
+        Dentist dentist = activeDentist("Dra. Laura Villamizar");
+
+        for (int duration : new int[] {4, 481}) {
+            mockMvc.perform(post("/api/v1/procedures")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"name":"%s","durationMinutes":%d,"dentistIds":[%d]}
+                                    """.formatted(uniqueName("Fuera de rango"), duration, dentist.id())))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_PROCEDURE_DATA"))
+                    .andExpect(jsonPath("$.detail")
+                            .value("La duración del procedimiento debe estar entre 5 y 480 minutos."));
+        }
+    }
+
+    @Test
     @DisplayName("CP-RF12-03: creating a procedure without any dentist is rejected")
     void rejectsProcedureWithoutDentists() throws Exception {
         String token = tokenFor(Role.AUXILIAR);

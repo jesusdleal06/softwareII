@@ -3,11 +3,14 @@ package co.edu.unipamplona.villadent.modules.procedures.domain.model;
 import co.edu.unipamplona.villadent.modules.procedures.domain.error.InvalidProcedureDataException;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 public final class Procedure {
 
-    private static final Set<Integer> ALLOWED_DURATIONS = Set.of(30, 45, 60, 90);
+    /** Shortest and longest duration the auxiliary can write, in minutes (CP-RF12-02). */
+    public static final int MIN_DURATION_MINUTES = 5;
+    public static final int MAX_DURATION_MINUTES = 480;
+    public static final String INVALID_DURATION_MESSAGE =
+            "La duración del procedimiento debe estar entre 5 y 480 minutos.";
 
     private final Long id;
     private final String name;
@@ -23,9 +26,8 @@ public final class Procedure {
         if (name == null || name.isBlank()) {
             throw new InvalidProcedureDataException("El nombre del procedimiento es obligatorio.");
         }
-        if (!ALLOWED_DURATIONS.contains(durationMinutes)) {
-            throw new InvalidProcedureDataException(
-                    "La duración del procedimiento debe ser 30, 45, 60 o 90 minutos.");
+        if (durationMinutes < MIN_DURATION_MINUTES || durationMinutes > MAX_DURATION_MINUTES) {
+            throw new InvalidProcedureDataException(INVALID_DURATION_MESSAGE);
         }
         this.id = id;
         this.name = name.trim().replaceAll("\\s+", " ");

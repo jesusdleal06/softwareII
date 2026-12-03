@@ -249,6 +249,24 @@ class AppointmentBookingIntegrationTest {
     }
 
     @Test
+    @DisplayName("CP-RF04-06: the hour list jumps by the procedure duration")
+    void offersStartsEveryProcedureDuration() throws Exception {
+        LocalDate date = nextWorkingDay();
+        Dentist dentist = dentist("Dr. Andrés Peña");
+        clinicHours(dentist, date);
+        Procedure exodontia = procedure("Exodoncia", 60);
+
+        mockMvc.perform(get(availabilityUrl(dentist, date, exodontia)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots", hasItem("08:00")))
+                .andExpect(jsonPath("$.slots", hasItem("09:00")))
+                .andExpect(jsonPath("$.slots", hasItem("10:00")))
+                .andExpect(jsonPath("$.slots", hasItem("11:00")))
+                .andExpect(jsonPath("$.slots", not(hasItem("08:30"))))
+                .andExpect(jsonPath("$.slots", not(hasItem("10:30"))));
+    }
+
+    @Test
     @DisplayName("CP-RF07-02: blocks a second active appointment for the same phone")
     void blocksASecondActiveAppointment() throws Exception {
         LocalDate date = nextWorkingDay();

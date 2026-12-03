@@ -93,13 +93,14 @@ public class ManageAppointmentService implements ManageAppointmentUseCase {
                 .filter(other -> !other.id().equals(appointment.id()))
                 .toList();
         EffectiveAvailability.DayAvailability day = availability.dayFor(appointment.dentistId(), date);
-        List<LocalTime> slots = AvailabilityCalculator.availableSlots(
+        boolean bookable = AvailabilityCalculator.isBookable(
                 date,
                 now,
                 appointment.durationMinutes(),
                 day.windows(),
-                booked);
-        if (!slots.contains(time)) {
+                booked,
+                time);
+        if (!bookable) {
             throw day.rejection(time, Appointment.PUBLIC_CONFLICT);
         }
         Appointment saved;

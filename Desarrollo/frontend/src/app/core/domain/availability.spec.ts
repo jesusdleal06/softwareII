@@ -28,7 +28,9 @@ describe('availability', () => {
     expect(isPastDate('2026-10-14', NOW)).toBe(false);
   });
 
-  it('offers every 30-minute start that fits inside the morning and afternoon shifts', () => {
+  // The hour list jumps by the procedure's duration: a 90-minute procedure offers
+  // 08:00 and 09:30 in the morning, never 08:30 or 09:00.
+  it('CP-RF04-06: offers a start every procedure duration inside each shift', () => {
     const slots = availableSlots({
       clinic: VILLADENT,
       dentistId: 'd1',
@@ -37,20 +39,7 @@ describe('availability', () => {
       appointments: [],
       now: NOW,
     });
-    expect(slots).toEqual([
-      '08:00',
-      '08:30',
-      '09:00',
-      '09:30',
-      '10:00',
-      '10:30',
-      '14:00',
-      '14:30',
-      '15:00',
-      '15:30',
-      '16:00',
-      '16:30',
-    ]);
+    expect(slots).toEqual(['08:00', '09:30', '14:00', '15:30']);
   });
 
   it('previews only the Sunday window: 08:00 to 12:30, nothing in the afternoon', () => {
@@ -78,8 +67,8 @@ describe('availability', () => {
     expect(availableSlots({ ...opts, dentistId: 'd2' })).toContain('08:00');
   });
 
-  it('only offers a slot when the full procedure fits before the next appointment', () => {
-    // d1 busy 10:00-10:30; a 60-minute procedure cannot start at 09:30 but can at 09:00.
+  it('only offers a start when the full procedure fits around the next appointment', () => {
+    // d1 busy 10:00-10:30; a 60-minute procedure cannot start at 10:00 and keeps 11:00.
     const appointments = [makeAppointment({ date: THURSDAY, time: '10:00', procedureId: 'p1' })];
     const slots = availableSlots({
       clinic: VILLADENT,
@@ -92,7 +81,7 @@ describe('availability', () => {
     expect(slots).toContain('09:00');
     expect(slots).not.toContain('09:30');
     expect(slots).not.toContain('10:00');
-    expect(slots).toContain('10:30');
+    expect(slots).toContain('11:00');
   });
 
   it('blocks starts that overlap the tail of a longer appointment', () => {
@@ -153,7 +142,7 @@ describe('availability', () => {
     expect(slots).not.toContain('09:00');
   });
 
-  it('CP-RF04-06: two starts overlap when their procedure intervals cross', () => {
+  it('treats two starts as overlapping when their procedure intervals cross', () => {
     expect(startsOverlap('08:30', '08:00', 60)).toBe(true);
     expect(startsOverlap('09:00', '08:00', 60)).toBe(false);
     expect(startsOverlap('07:30', '08:00', 30)).toBe(false);

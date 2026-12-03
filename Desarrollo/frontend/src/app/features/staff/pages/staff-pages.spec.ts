@@ -45,10 +45,25 @@ const CLINIC_SETTINGS: ClinicSettingsDto = {
 };
 
 /** The settings screen reads its own endpoints, so the panel spec answers them here. */
+const WHATSAPP_DISCONNECTED = {
+  connected: false,
+  origin: null,
+  state: 'sin_conexion',
+  wabaId: null,
+  phoneNumberId: null,
+  businessNumber: null,
+  reminderTemplate: null,
+  confirmationTemplate: null,
+  verificationTemplate: null,
+  templateLanguage: null,
+  connectedAt: null,
+};
+
 const CLINIC_API = {
   clinicSettings: async () => CLINIC_SETTINGS,
   saveClinicSettings: async () => CLINIC_SETTINGS,
   changePassword: vi.fn().mockResolvedValue(undefined),
+  clinicWhatsAppStatus: async () => WHATSAPP_DISCONNECTED,
 };
 
 const APPOINTMENTS = [

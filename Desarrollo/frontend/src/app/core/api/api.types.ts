@@ -391,3 +391,65 @@ export interface PlatformStaffDto {
   role: 'AUXILIAR' | 'ODONTOLOGO';
   active: boolean;
 }
+
+/** Server-side state of the clinic WhatsApp connection (`WhatsAppStatusResponse`). */
+export type WhatsAppConnectionState =
+  | 'sin_conexion'
+  | 'conectado'
+  | 'conectado_sin_plantillas'
+  | 'requiere_reconexion'
+  | 'desconectado'
+  | 'restringido';
+
+/** How the current connection was created: the manual form or Meta Embedded Signup. */
+export type WhatsAppConnectionOrigin = 'manual' | 'embedded';
+
+/**
+ * WhatsApp status body, shared by the clinic and platform endpoints. It never carries
+ * the access token nor the PIN: the completion body is the only place the PIN travels.
+ */
+export interface WhatsAppStatusDto {
+  connected: boolean;
+  origin: WhatsAppConnectionOrigin | null;
+  state: WhatsAppConnectionState;
+  wabaId: string | null;
+  phoneNumberId: string | null;
+  businessNumber: string | null;
+  reminderTemplate: string | null;
+  confirmationTemplate: string | null;
+  verificationTemplate: string | null;
+  templateLanguage: string | null;
+  connectedAt: string | null;
+}
+
+/** Answer of the embedded-signup intent POST (`EmbeddedSignupIntentResponse`). */
+export interface EmbeddedSignupIntentDto {
+  intentId: string;
+  state: string;
+  appId: string;
+  configId: string;
+  graphVersion: string;
+  expiresAt: string;
+}
+
+/**
+ * Body of the embedded-signup completion POST (`EmbeddedSignupCompletionRequest`).
+ * `pin` is the 6 digit PIN the clinic chose in WhatsApp Manager.
+ */
+export interface EmbeddedSignupCompletionPayload {
+  intentId: string;
+  state: string;
+  code: string;
+  wabaId: string;
+  phoneNumberId: string;
+  businessId: string | null;
+  pin: string;
+}
+
+/** Body of the templates PUT (`ClinicWhatsAppTemplatesRequest`). */
+export interface WhatsAppTemplatesPayload {
+  reminderTemplate: string | null;
+  confirmationTemplate: string | null;
+  verificationTemplate: string | null;
+  templateLanguage: string;
+}

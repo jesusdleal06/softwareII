@@ -229,6 +229,10 @@ public class SecurityConfig {
                             "/api/v1/auth/verify-email", "/api/v1/auth/password/forgot",
                             "/api/v1/auth/password/reset", "/actuator/health").permitAll()
                     .requestMatchers("/api/v1/platform/**").hasRole("PLATAFORMA")
+                    // WhatsApp Embedded Signup: let ODONTOLOGO reach the controller so it
+                    // answers with the domain ProblemDetail instead of the generic 403.
+                    .requestMatchers("/api/v1/clinic/whatsapp/**")
+                        .hasAnyRole("AUXILIAR", "ODONTOLOGO")
                     .requestMatchers("/api/v1/clinic/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/reports/**").hasRole("AUXILIAR")
                     .requestMatchers("/api/v1/staff/**").hasRole("AUXILIAR")

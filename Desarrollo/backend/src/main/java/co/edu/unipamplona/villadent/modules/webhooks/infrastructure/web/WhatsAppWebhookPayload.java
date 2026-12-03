@@ -1,5 +1,6 @@
 package co.edu.unipamplona.villadent.modules.webhooks.infrastructure.web;
 
+import co.edu.unipamplona.villadent.modules.webhooks.domain.model.WhatsAppAccountEvent;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.ArrayList;
@@ -8,9 +9,9 @@ import java.util.Optional;
 
 /**
  * The part of the WhatsApp webhook body this module reads: the phone number id of
- * each change, which routes the event to a clinic, and the text messages a patient
- * sent. Everything else is ignored, so the shape of the body never breaks the
- * acknowledgement.
+ * each change, which routes the event to a clinic, the text messages a patient
+ * sent, and the account level events. Everything else is ignored, so the shape of
+ * the body never breaks the acknowledgement.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record WhatsAppWebhookPayload(List<Entry> entry) {
@@ -28,6 +29,29 @@ public record WhatsAppWebhookPayload(List<Entry> entry) {
                 String phoneNumberId = phoneNumberIdOf(change);
                 if (phoneNumberId != null && !phoneNumberId.isBlank()) {
                     return Optional.of(phoneNumberId.trim());
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The account level event of the body, if any. The WABA id comes from the
+     * entry and the event name from the change value.
+     */
+    public Optional<WhatsAppAccountEvent> accountEvent() {
+        for (Entry one : entry) {
+            if (one == null || one.id() == null || one.id().isBlank() || one.changes() == null) {
+                continue;
+            }
+            for (Change change : one.changes()) {
+                if (change == null || change.value() == null
+                        || !"account_update".equals(change.field())) {
+                    continue;
+                }
+                String event = change.value().event();
+                if (event != null && !event.isBlank()) {
+                    return Optional.of(new WhatsAppAccountEvent(one.id().trim(), event.trim()));
                 }
             }
         }
@@ -66,15 +90,15 @@ public record WhatsAppWebhookPayload(List<Entry> entry) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Entry(List<Change> changes) {
+    public record Entry(String id, List<Change> changes) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Change(Value value) {
+    public record Change(String field, Value value) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Value(Metadata metadata, List<Message> messages) {
+    public record Value(Metadata metadata, List<Message> messages, String event) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
