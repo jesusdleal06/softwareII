@@ -146,8 +146,12 @@ SQL
 }
 
 deploy_tag() {
-	local tag="$1" container running_image
-	snapshot_db "$tag" || return 1
+	local tag="$1" snapshot="${2:-snapshot}" container running_image
+	# A rollback restores a known-good image after a failed deploy; it must not
+	# be aborted by a second snapshot (one was already taken before the switch).
+	if [ "$snapshot" = snapshot ]; then
+		snapshot_db "$tag" || return 1
+	fi
 	docker pull "${IMAGE}:${tag}" || return 1
 	set_tag "$tag" || return 1
 	tag_switched=true
@@ -182,7 +186,7 @@ fi
 printf 'Deployment of %s failed.\n' "$TAG" >&2
 if "$tag_switched" && [ -n "$CURRENT" ] && [ "$CURRENT" != "$TAG" ]; then
 	printf 'Rolling back the API image to %s (the database is left untouched).\n' "$CURRENT" >&2
-	if deploy_tag "$CURRENT"; then
+	if deploy_tag "$CURRENT" no-snapshot; then
 		printf '%s\n' "$CURRENT" > "$CURRENT_TAG_FILE"
 		printf 'Rollback to %s is healthy.\n' "$CURRENT" >&2
 	fi
