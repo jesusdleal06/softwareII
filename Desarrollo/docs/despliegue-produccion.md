@@ -85,6 +85,18 @@ Configura `/opt/agendapro/api.env` y `/opt/agendapro/db.env` con permisos
 [`api.env.example`](../deploy/api.env.example) y [`db.env.example`](../deploy/db.env.example).
 Nunca escribas valores reales en el repositorio.
 
+**Doppler como fuente de los secretos.** Los valores de `api.env` viven en
+Doppler (proyecto `agendapro`, config `prd`). La VM guarda un token de servicio
+de solo lectura en `state/doppler-token` (`0600`), y `deploy.sh` ejecuta
+[`sync-secrets.sh`](../deploy/sync-secrets.sh) antes de levantar el stack:
+descarga los secretos, comprueba que traigan `SPRING_PROFILES_ACTIVE`, respalda
+el archivo anterior como `api.env.bak-<fecha>` y lo reemplaza. Sin token no
+hace nada, y si Doppler falla o responde algo inválido conserva el `api.env`
+actual, así que nunca bloquea un despliegue. Para cambiar un secreto: edítalo en
+Doppler y ejecuta `./sync-secrets.sh` y `./deploy.sh "$(cat state/current_tag)"`
+en la VM, o espera al siguiente despliegue. `db.env` y `.env` siguen siendo
+archivos locales de la VM.
+
 | Variable | Uso |
 | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `production` (nunca `demo` ni `e2e`). |
@@ -100,6 +112,7 @@ Nunca escribas valores reales en el repositorio.
 | `APP_EMAIL_*` | SMTP de verificación y recuperación. |
 | `APP_WHATSAPP_API_URL`, `APP_WHATSAPP_APP_SECRET`, `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | WhatsApp Cloud API. |
 | `META_APP_ID`, `META_CONFIG_ID`, `META_GRAPH_VERSION` | Embedded Signup. |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` | Monitoreo de errores en Sentry (proyecto `agendapro-server`): DSN, `production` y `0.1`. Vacío, el SDK queda apagado. `SENTRY_RELEASE` lo pone `docker-compose.prod.yml` con la etiqueta de la imagen. |
 
 Dentro de la red de Docker no hace falta TLS entre la API y PostgreSQL; la
 conexión usa `jdbc:postgresql://db:5432/agendapro`. El puerto 5432 nunca se
