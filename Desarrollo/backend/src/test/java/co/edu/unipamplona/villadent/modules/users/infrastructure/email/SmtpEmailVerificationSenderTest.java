@@ -7,9 +7,12 @@ import co.edu.unipamplona.villadent.modules.clinics.domain.model.ClinicEmailCred
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicEmailCredentialsUseCase;
 import co.edu.unipamplona.villadent.modules.users.domain.model.Role;
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
+import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.EmailVerificationUrlProvider;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.clinics.EffectiveMailbox;
 import co.edu.unipamplona.villadent.shared.email.CapturingJavaMailSenderFactory;
+import co.edu.unipamplona.villadent.shared.email.EmailBrand;
 import co.edu.unipamplona.villadent.shared.email.EmailDeliveryException;
+import co.edu.unipamplona.villadent.shared.email.InlineImage;
 import co.edu.unipamplona.villadent.shared.email.PlatformMailbox;
 import co.edu.unipamplona.villadent.shared.email.SmtpEmailClient;
 import jakarta.mail.internet.MimeMessage;
@@ -21,11 +24,20 @@ import org.junit.jupiter.api.Test;
 /**
  * S5: the confirmation link leaves through the clinic mailbox when it exists and through
  * the platform mailbox when it does not — the first auxiliary of a new clinic — and the
- * send fails with the email error when neither exists.
+ * send fails with the email error when neither exists. The mail wears the clinic of the
+ * account: its logo inline, its colors and its name.
  */
 class SmtpEmailVerificationSenderTest {
 
     private static final long CLINIC_ID = 7L;
+
+    private static final byte[] LOGO_BYTES = {9, 9, 9};
+
+    private static final EmailBrand CLINIC_BRAND = EmailBrand.clinic(
+            "Villadent",
+            InlineImage.png(EmailBrand.LOGO_CONTENT_ID, LOGO_BYTES),
+            "#0E7490",
+            "#7C3AED");
 
     private static final ClinicEmailCredentials CLINIC_CREDENTIALS = new ClinicEmailCredentials(
             CLINIC_ID, "smtp.clinica.test", 587, "clinica@clinica.test", "clave-de-aplicacion",
@@ -55,10 +67,13 @@ class SmtpEmailVerificationSenderTest {
                 // Nothing is cached in this stub.
             }
         };
+        EmailVerificationUrlProvider confirmationUrls =
+                clinicId -> "http://localhost:4200/verificar-correo";
         return new SmtpEmailVerificationSender(
                 new SmtpEmailClient(transport),
                 new EffectiveMailbox(clinicMailboxes, platform),
-                clinicId -> "http://localhost:4200/verificar-correo");
+                confirmationUrls,
+                user -> CLINIC_BRAND);
     }
 
     private static User pendingAssistant() {
@@ -104,6 +119,24 @@ class SmtpEmailVerificationSenderTest {
                 .contains(host);
         // The plain alternative must keep the raw link for clients that render no HTML.
         assertThat(CapturingJavaMailSenderFactory.body(message)).contains(host);
+    }
+
+    @Test
+    @DisplayName("The mail wears the clinic: its logo inline, its name and its colors")
+    void wearsTheClinicIdentity() throws Exception {
+        sender(CLINIC_CREDENTIALS, PLATFORM).sendVerificationLink(pendingAssistant(), "token-brand");
+
+        MimeMessage message = transport.latestTo("auxiliar@nueva.test").orElseThrow();
+        assertThat(CapturingJavaMailSenderFactory.html(message))
+                .contains("cid:email-logo")
+                .contains("Villadent")
+                .as("the strong color of the clinic paints the button")
+                .contains("#0e7490");
+        assertThat(CapturingJavaMailSenderFactory.inlineImage(message, EmailBrand.LOGO_CONTENT_ID))
+                .as("the clinic logo travels inside the message, not as a remote image")
+                .isPresent()
+                .get()
+                .satisfies(bytes -> assertThat(bytes).isEqualTo(LOGO_BYTES));
     }
 
     @Test

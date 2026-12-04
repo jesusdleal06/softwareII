@@ -69,6 +69,15 @@ services:
       # Public platform domain used to derive CORS origins. In local development
       # it must be a loopback domain so `*.localhost` clinic hosts are allowed.
       APP_PLATFORM_DOMAIN: ${APP_PLATFORM_DOMAIN:-localhost}
+      # Site path of a clinic logo in the mails (`/brand/...`, the seeded logo of the demo
+      # clinic) resolves against the frontend this machine publishes. In production the
+      # value stays empty and each clinic resolves against the site of its own clinic.
+      APP_EMAIL_ASSET_BASE_URL: ${APP_EMAIL_ASSET_BASE_URL:-http://host.docker.internal:4200}
+    extra_hosts:
+      # The frontend runs in its own compose project, so the host is the only meeting
+      # point: this makes its published port reachable from the API container on Linux
+      # too (Docker Desktop already defines host.docker.internal).
+      - "host.docker.internal:host-gateway"
     ports:
       # Same port as `./gradlew bootRun` on the host: use one or the other.
       - "8080:8080"
