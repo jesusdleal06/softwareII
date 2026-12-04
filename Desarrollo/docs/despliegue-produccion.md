@@ -112,6 +112,7 @@ archivos locales de la VM.
 | `APP_EMAIL_*` | SMTP de verificación y recuperación. |
 | `APP_WHATSAPP_API_URL`, `APP_WHATSAPP_APP_SECRET`, `APP_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | WhatsApp Cloud API. |
 | `META_APP_ID`, `META_CONFIG_ID`, `META_GRAPH_VERSION` | Embedded Signup. |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` | Monitoreo de errores en Sentry (proyecto `agendapro-server`): DSN, `production` y `0.1`. Vacío, el SDK queda apagado. `SENTRY_RELEASE` lo pone `docker-compose.prod.yml` con la etiqueta de la imagen. |
 
 Dentro de la red de Docker no hace falta TLS entre la API y PostgreSQL; la
 conexión usa `jdbc:postgresql://db:5432/agendapro`. El puerto 5432 nunca se

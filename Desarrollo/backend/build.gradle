@@ -32,6 +32,9 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
 	implementation 'io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.1.117'
 	implementation 'org.flywaydb:flyway-database-postgresql'
+	// Error and performance monitoring in Sentry (free Developer plan). The Boot 4 module
+	// auto-configures from sentry.* properties and stays off while SENTRY_DSN is empty.
+	implementation 'io.sentry:sentry-spring-boot-4:8.67.0'
 	implementation 'org.mapstruct:mapstruct:1.6.3'
 	annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
