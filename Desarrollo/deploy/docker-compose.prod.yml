@@ -23,6 +23,8 @@ services:
       DB_PASSWORD: "${APP_DB_PASSWORD:?set APP_DB_PASSWORD in /opt/agendapro/db.env}"
       DB_OWNER_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in /opt/agendapro/db.env}"
       PLATFORM_DB_PASSWORD: "${PLATFORM_DB_PASSWORD:?set PLATFORM_DB_PASSWORD in /opt/agendapro/db.env}"
+      # Ties each Sentry event to the image that produced it; empty SENTRY_DSN keeps it off.
+      SENTRY_RELEASE: "agendapro-api@${API_TAG}"
     depends_on:
       db:
         # Flyway migrates at startup and needs a database that already answers
