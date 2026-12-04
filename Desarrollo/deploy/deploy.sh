@@ -162,6 +162,11 @@ deploy_tag() {
 	fi
 	set_tag "$tag" || return 1
 	tag_switched=true
+	# api.env comes from Doppler when the VM has a token; the script keeps the
+	# current file whenever Doppler is unreachable, so it never blocks a deploy.
+	if [ -x "$APP_DIR/sync-secrets.sh" ]; then
+		"$APP_DIR/sync-secrets.sh" || return 1
+	fi
 	compose up -d --remove-orphans || return 1
 	wait_healthy || return 1
 	container="$(compose ps --status running -q api)" || return 1

@@ -167,6 +167,7 @@ jobs:
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
             Desarrollo/deploy/deploy.sh \
+            Desarrollo/deploy/sync-secrets.sh \
             Desarrollo/deploy/backup-db.sh \
             Desarrollo/deploy/init-db.sh \
             Desarrollo/deploy/docker-compose.prod.yml \
@@ -176,7 +177,7 @@ jobs:
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
             "$DEPLOY_USER@$DEPLOY_HOST" \
-            'chmod +x /opt/agendapro/deploy.sh /opt/agendapro/backup-db.sh /opt/agendapro/init-db.sh'
+            'chmod +x /opt/agendapro/deploy.sh /opt/agendapro/sync-secrets.sh /opt/agendapro/backup-db.sh /opt/agendapro/init-db.sh'
 
       - name: Deploy to VM
         if: steps.config.outputs.configured == 'true'

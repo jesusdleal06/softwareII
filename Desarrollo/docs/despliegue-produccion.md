@@ -85,6 +85,18 @@ Configura `/opt/agendapro/api.env` y `/opt/agendapro/db.env` con permisos
 [`api.env.example`](../deploy/api.env.example) y [`db.env.example`](../deploy/db.env.example).
 Nunca escribas valores reales en el repositorio.
 
+**Doppler como fuente de los secretos.** Los valores de `api.env` viven en
+Doppler (proyecto `agendapro`, config `prd`). La VM guarda un token de servicio
+de solo lectura en `state/doppler-token` (`0600`), y `deploy.sh` ejecuta
+[`sync-secrets.sh`](../deploy/sync-secrets.sh) antes de levantar el stack:
+descarga los secretos, comprueba que traigan `SPRING_PROFILES_ACTIVE`, respalda
+el archivo anterior como `api.env.bak-<fecha>` y lo reemplaza. Sin token no
+hace nada, y si Doppler falla o responde algo inválido conserva el `api.env`
+actual, así que nunca bloquea un despliegue. Para cambiar un secreto: edítalo en
+Doppler y ejecuta `./sync-secrets.sh` y `./deploy.sh "$(cat state/current_tag)"`
+en la VM, o espera al siguiente despliegue. `db.env` y `.env` siguen siendo
+archivos locales de la VM.
+
 | Variable | Uso |
 | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `production` (nunca `demo` ni `e2e`). |
