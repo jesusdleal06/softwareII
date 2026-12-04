@@ -359,6 +359,38 @@ class PhoneVerificationIntegrationTest {
     }
 
     @Test
+    @DisplayName("CP-RF07-06: verifying a phone that already has an active appointment says so at once")
+    void verifiedPhoneWithAnActiveAppointmentIsFlaggedOnExchange() throws Exception {
+        LocalDate date = nextWorkingDay();
+        Dentist dentist = dentist("Dra. Laura Villamizar");
+        clinicHours(dentist, date);
+        Procedure procedure = procedure("Limpieza");
+        String phone = uniquePhone();
+
+        String first = requestCode(phone).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        sendCode(phone, JsonPath.read(first, "$.code"));
+        MvcResult exchanged = exchange(JsonPath.read(first, "$.verificationId"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeAppointment").value(false))
+                .andReturn();
+        String token = JsonPath.read(exchanged.getResponse().getContentAsString(), "$.verificationToken");
+        mockMvc.perform(post(PUBLIC_APPOINTMENTS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingJson("Ana María Rueda", phone, dentist, procedure, date,
+                                LocalTime.of(9, 0), token)))
+                .andExpect(status().isCreated());
+
+        String second = requestCode(phone).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        sendCode(phone, JsonPath.read(second, "$.code"));
+        exchange(JsonPath.read(second, "$.verificationId"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verificationToken").isString())
+                .andExpect(jsonPath("$.activeAppointment").value(true));
+    }
+
+    @Test
     @DisplayName("CP-RF02-13: the verification message names the clinic where the site is")
     void verificationMessageNamesTheClinicShortName() throws Exception {
         TenantTestSupport.createClinic(db, "clinica-demo", "Clínica Demo", "Demo", true);

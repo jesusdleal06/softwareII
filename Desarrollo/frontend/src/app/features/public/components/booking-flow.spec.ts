@@ -36,7 +36,7 @@ describe('BookingFlow', () => {
         whatsappUrl: WHATSAPP_URL,
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
       })),
-      exchangeVerificationToken: vi.fn(async () => ({ verificationToken: 'vt-1' })),
+      exchangeVerificationToken: vi.fn(async () => ({ verificationToken: 'vt-1', activeAppointment: false })),
     };
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideFakeStore(store), { provide: ClinicApi, useValue: api }, provideFakeClinicConfig()],
@@ -256,6 +256,34 @@ describe('BookingFlow', () => {
     expect(text(el)).toContain('Ya tienes una cita programada');
     expect(text(el)).toContain('Con el celular 313 555 6677 ya existe una cita activa.');
     expect(text(el)).toContain('Usa el enlace personal de tu recordatorio para reprogramarla o cancelarla.');
+  });
+
+  it('CP-RF07-06: warns about the active appointment as soon as the phone is verified', async () => {
+    api.exchangeVerificationToken.mockResolvedValue({ verificationToken: 'vt-1', activeAppointment: true });
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Rosa Elvira Jaimes', '313 555 6677');
+    await verifyPhone();
+
+    expect(text(el)).toContain('Ya tienes una cita programada');
+    expect(text(el)).toContain('Con el celular 313 555 6677 ya existe una cita activa.');
+    expect(el.textContent).not.toContain('Confirmar cita');
+    expect(store.createAppointment).not.toHaveBeenCalled();
+  });
+
+  it('CP-RF07-06: keeps the confirmation step when the verified phone has no active appointment', async () => {
+    api.exchangeVerificationToken.mockResolvedValue({ verificationToken: 'vt-1', activeAppointment: false });
+    create();
+    await pickSlot();
+    clickButton(el, 'Continuar');
+    await refresh();
+    await fillPatient('Rosa Elvira Jaimes', '313 555 6677');
+    await verifyPhone();
+
+    expect(text(el)).toContain('Número verificado');
+    expect(getByText<HTMLButtonElement>(el, 'button', 'Confirmar cita').disabled).toBe(false);
   });
 
   it('returns to step 1 with the conflict message when the slot was just taken', async () => {

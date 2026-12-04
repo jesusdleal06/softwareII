@@ -11,6 +11,7 @@ import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.Co
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ExchangeVerificationTokenUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ReceiveInboundMessageUseCase;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.RequestVerificationCodeUseCase;
+import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.ActiveAppointmentLookup;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.AfterCommitScheduler;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationCodeRepository;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationReplySender;
@@ -66,8 +67,9 @@ public class VerificationConfig {
             VerificationCodeRepository codes,
             VerificationTokenRepository tokens,
             VerificationSecrets secrets,
+            ActiveAppointmentLookup activeAppointments,
             Clock clock) {
-        return new ExchangeVerificationTokenService(codes, tokens, secrets, clock);
+        return new ExchangeVerificationTokenService(codes, tokens, secrets, activeAppointments, clock);
     }
 
     @Bean
