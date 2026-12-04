@@ -25,6 +25,15 @@ public class EmailConfig {
     }
 
     /**
+     * Reads the logo a mail carries inline. The caller passes the hosts it trusts, so the
+     * client that sends in the background never follows an address a clinic typed freely.
+     */
+    @Bean
+    public EmailLogoLoader emailLogoLoader() {
+        return new HttpEmailLogoLoader();
+    }
+
+    /**
      * The mailbox of the platform (the "SaaS" account). Empty by default: without a user
      * and an application password there is no platform mailbox, and the callers keep the
      * rule that nothing is sent. The password is an application password — Gmail requires

@@ -97,24 +97,67 @@ public class CapturingJavaMailSenderFactory implements JavaMailSenderFactory {
         return part(message, "text/html", false);
     }
 
-    private static String part(MimeMessage message, String mimeType, boolean fallbackToFirst) {
+    /** The bytes of the inline image with that Content-ID, when the message carries it. */
+    public static Optional<byte[]> inlineImage(MimeMessage message, String contentId) {
         try {
-            Object content = message.getContent();
-            if (content instanceof Multipart multipart) {
-                for (int i = 0; i < multipart.getCount(); i++) {
-                    BodyPart part = multipart.getBodyPart(i);
-                    if (part.isMimeType(mimeType)) {
-                        return String.valueOf(part.getContent());
-                    }
-                }
-                return fallbackToFirst && multipart.getCount() > 0
-                        ? String.valueOf(multipart.getBodyPart(0).getContent())
-                        : "";
-            }
-            return String.valueOf(content);
+            return inlineImage(message.getContent(), contentId);
         } catch (MessagingException | java.io.IOException exception) {
             throw new AssertionError("the message has no readable body", exception);
         }
+    }
+
+    private static Optional<byte[]> inlineImage(Object content, String contentId)
+            throws MessagingException, java.io.IOException {
+        if (!(content instanceof Multipart multipart)) {
+            return Optional.empty();
+        }
+        for (int i = 0; i < multipart.getCount(); i++) {
+            BodyPart part = multipart.getBodyPart(i);
+            String[] ids = part.getHeader("Content-ID");
+            if (ids != null && ids.length > 0 && ids[0].contains(contentId)) {
+                return Optional.of(part.getInputStream().readAllBytes());
+            }
+            Optional<byte[]> nested = inlineImage(part.getContent(), contentId);
+            if (nested.isPresent()) {
+                return nested;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static String part(MimeMessage message, String mimeType, boolean fallbackToFirst) {
+        try {
+            String found = find(message.getContent(), mimeType);
+            if (found != null) {
+                return found;
+            }
+            Object content = message.getContent();
+            if (fallbackToFirst && content instanceof Multipart multipart && multipart.getCount() > 0) {
+                return String.valueOf(multipart.getBodyPart(0).getContent());
+            }
+            return content instanceof Multipart ? "" : String.valueOf(content);
+        } catch (MessagingException | java.io.IOException exception) {
+            throw new AssertionError("the message has no readable body", exception);
+        }
+    }
+
+    /** The first part of that MIME type, descending into a nested multipart when there is one. */
+    private static String find(Object content, String mimeType)
+            throws MessagingException, java.io.IOException {
+        if (!(content instanceof Multipart multipart)) {
+            return null;
+        }
+        for (int i = 0; i < multipart.getCount(); i++) {
+            BodyPart part = multipart.getBodyPart(i);
+            if (part.isMimeType(mimeType)) {
+                return String.valueOf(part.getContent());
+            }
+            String nested = find(part.getContent(), mimeType);
+            if (nested != null) {
+                return nested;
+            }
+        }
+        return null;
     }
 
     private static String address(MimeMessage message) {

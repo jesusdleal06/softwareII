@@ -65,7 +65,8 @@
           },
           "defaultConfiguration": "development",
           "options": {
-            "proxyConfig": "proxy.conf.mjs"
+            "proxyConfig": "proxy.conf.mjs",
+            "allowedHosts": ["host.docker.internal"]
           }
         },
         "test": {

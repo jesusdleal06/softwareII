@@ -4,6 +4,8 @@ import co.edu.unipamplona.villadent.modules.users.domain.model.PasswordResetToke
 import co.edu.unipamplona.villadent.modules.users.domain.model.User;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PasswordResetSender;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.clinics.EffectiveMailbox;
+import co.edu.unipamplona.villadent.shared.email.BrandedEmail;
+import co.edu.unipamplona.villadent.shared.email.EmailBrand;
 import co.edu.unipamplona.villadent.shared.email.EmailDeliveryException;
 import co.edu.unipamplona.villadent.shared.email.EmailMailbox;
 import co.edu.unipamplona.villadent.shared.email.SmtpEmailClient;
@@ -11,7 +13,9 @@ import co.edu.unipamplona.villadent.shared.email.SmtpEmailClient;
 /**
  * Sends the reset link through the effective mailbox of the clinic of the account, exactly
  * like the verification mail: the mailbox of the clinic when it is active, or the mailbox
- * of the platform when the clinic has none.
+ * of the platform when the clinic has none. The identity of the message —logo, name and
+ * colors— comes from {@link ClinicEmailBrandResolver}: the clinic of the account, or
+ * AgendaPro in black and white for the platform administrator.
  *
  * <p>Two bodies travel in one message: a plain-text one and an HTML one with the button
  * «Restablecer mi contraseña» plus the same link written out.
@@ -27,21 +31,32 @@ public class SmtpPasswordResetSender implements PasswordResetSender {
     private final SmtpEmailClient client;
     private final EffectiveMailbox mailboxes;
     private final String resetUrl;
+    private final EmailBrands brands;
 
     public SmtpPasswordResetSender(
-            SmtpEmailClient client, EffectiveMailbox mailboxes, String resetUrl) {
+            SmtpEmailClient client,
+            EffectiveMailbox mailboxes,
+            String resetUrl,
+            EmailBrands brands) {
         this.client = client;
         this.mailboxes = mailboxes;
         this.resetUrl = resetUrl;
+        this.brands = brands;
     }
 
     @Override
     public void sendResetLink(User user, String rawToken) {
         EmailMailbox mailbox = mailboxes.forClinic(user.clinicId())
                 .orElseThrow(() -> new EmailDeliveryException(MISSING_MAILBOX));
+        EmailBrand brand = brands.forUser(user);
         String link = link(rawToken);
         client.send(
-                mailbox, user.email(), SUBJECT, textBody(user, link), htmlBody(user, link));
+                mailbox,
+                user.email(),
+                SUBJECT,
+                textBody(user, link),
+                htmlBody(brand, user, link),
+                brand.inlineImages());
     }
 
     /** The plain-text alternative: the same link, for a client that renders no HTML. */
@@ -49,7 +64,7 @@ public class SmtpPasswordResetSender implements PasswordResetSender {
         return """
                 Hola %s:
 
-                Para elegir una contraseña nueva en Agendapro, abre este enlace:
+                Para elegir una contraseña nueva en AgendaPro, abre este enlace:
 
                 %s
 
@@ -58,54 +73,24 @@ public class SmtpPasswordResetSender implements PasswordResetSender {
     }
 
     /**
-     * The HTML body: the reset as a button, and the same link written out below. Inline
-     * styles only, since the mail client drops a stylesheet of its own.
+     * The HTML body: the reset as a button, and the same link written out below. The
+     * identity of the mail —logo, name and colors— comes from {@link BrandedEmail}.
      */
-    String htmlBody(User user, String link) {
-        return """
-                <!doctype html>
-                <html lang="es">
-                  <body style="margin:0;padding:0;background-color:#f4f4f5;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:24px 0;">
-                      <tr>
-                        <td align="center">
-                          <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background-color:#ffffff;border-radius:12px;">
-                            <tr>
-                              <td style="padding:32px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#18181b;">
-                                <p style="margin:0 0 16px;">Hola {{name}}:</p>
-                                <p style="margin:0 0 24px;">Para elegir una contraseña nueva en Agendapro, abre este enlace.</p>
-                                <p style="margin:0 0 24px;text-align:center;">
-                                  <a href="{{link}}" style="display:inline-block;background-color:#0f766e;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 28px;border-radius:8px;">Restablecer mi contraseña</a>
-                                </p>
-                                <p style="margin:0 0 8px;font-size:13px;color:#71717a;">Si el botón no funciona, copia y pega este enlace en tu navegador:</p>
-                                <p style="margin:0 0 24px;font-size:13px;word-break:break-all;"><a href="{{link}}" style="color:#0f766e;">{{link}}</a></p>
-                                <p style="margin:0;font-size:13px;color:#71717a;">El enlace vence en {{hours}} hora y sirve una sola vez. Si no esperabas este mensaje, ignóralo.</p>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                      </tr>
-                    </table>
-                  </body>
-                </html>
-                """
-                .replace("{{name}}", escapeHtml(user.name()))
-                .replace("{{link}}", escapeHtml(link))
-                .replace("{{hours}}", Long.toString(PasswordResetToken.VALIDITY.toHours()));
+    String htmlBody(EmailBrand brand, User user, String link) {
+        String content = BrandedEmail.greeting(user.name())
+                + BrandedEmail.paragraph(
+                        "Para elegir una contraseña nueva en AgendaPro, abre este enlace.")
+                + BrandedEmail.button(brand, "Restablecer mi contraseña", link)
+                + BrandedEmail.fallbackLink(brand, link)
+                + BrandedEmail.note(brand, "El enlace vence en "
+                        + PasswordResetToken.VALIDITY.toHours()
+                        + " hora y sirve una sola vez. Si no esperabas este mensaje, ignóralo.");
+        return BrandedEmail.html(
+                brand, "Elige una contraseña nueva para tu cuenta de AgendaPro.", content);
     }
 
     private String link(String rawToken) {
         String separator = resetUrl.contains("?") ? "&" : "?";
         return resetUrl + separator + "token=" + rawToken;
-    }
-
-    /** HTML-safe text: the name is typed by an operator and must not inject markup. */
-    private static String escapeHtml(String value) {
-        return value
-                .replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;")
-                .replace("'", "&#39;");
     }
 }

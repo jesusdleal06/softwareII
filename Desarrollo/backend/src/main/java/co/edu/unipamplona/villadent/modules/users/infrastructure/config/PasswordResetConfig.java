@@ -20,6 +20,7 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.PlatformP
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TemporaryPasswordFactory;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.clinics.EffectiveMailbox;
+import co.edu.unipamplona.villadent.modules.users.infrastructure.email.EmailBrands;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.email.SmtpPasswordResetSender;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.security.MustChangePasswordFilter;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.security.SecureTemporaryPasswordFactory;
@@ -85,9 +86,10 @@ public class PasswordResetConfig {
     public PasswordResetSender passwordResetSender(
             SmtpEmailClient smtpEmailClient,
             EffectiveMailbox effectiveMailbox,
+            EmailBrands emailBrands,
             @Value("${app.email.password-reset-url:http://localhost:4200/restablecer-contrasena}")
             String resetUrl) {
-        return new SmtpPasswordResetSender(smtpEmailClient, effectiveMailbox, resetUrl);
+        return new SmtpPasswordResetSender(smtpEmailClient, effectiveMailbox, resetUrl, emailBrands);
     }
 
     @Bean

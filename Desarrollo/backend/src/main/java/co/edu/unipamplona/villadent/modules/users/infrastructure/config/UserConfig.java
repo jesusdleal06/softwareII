@@ -2,6 +2,7 @@ package co.edu.unipamplona.villadent.modules.users.infrastructure.config;
 
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivens.CredentialCipher;
 import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetClinicEmailCredentialsUseCase;
+import co.edu.unipamplona.villadent.modules.clinics.domain.ports.drivers.GetPublicClinicProfileUseCase;
 import co.edu.unipamplona.villadent.modules.users.application.EmailVerificationService;
 import co.edu.unipamplona.villadent.modules.users.application.FindUserService;
 import co.edu.unipamplona.villadent.modules.users.application.ListUsersService;
@@ -38,10 +39,13 @@ import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TokenGene
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.TotpAuthenticator;
 import co.edu.unipamplona.villadent.modules.users.domain.ports.drivens.UserRepository;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.clinics.EffectiveMailbox;
+import co.edu.unipamplona.villadent.modules.users.infrastructure.email.ClinicEmailBrandResolver;
+import co.edu.unipamplona.villadent.modules.users.infrastructure.email.EmailBrands;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.email.FirstAssistantVerificationIssuer;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.email.SmtpEmailVerificationSender;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.security.SecureEmailVerificationSecrets;
 import co.edu.unipamplona.villadent.modules.users.infrastructure.transaction.TransactionAfterCommitExecutor;
+import co.edu.unipamplona.villadent.shared.email.EmailLogoLoader;
 import co.edu.unipamplona.villadent.shared.email.PlatformMailbox;
 import co.edu.unipamplona.villadent.shared.email.SmtpEmailClient;
 import java.time.Clock;
@@ -186,9 +190,26 @@ public class UserConfig {
     public EmailVerificationSender emailVerificationSender(
             SmtpEmailClient smtpEmailClient,
             EffectiveMailbox effectiveMailbox,
-            EmailVerificationUrlProvider verificationUrlProvider) {
+            EmailVerificationUrlProvider verificationUrlProvider,
+            EmailBrands emailBrands) {
         return new SmtpEmailVerificationSender(
-                smtpEmailClient, effectiveMailbox, verificationUrlProvider);
+                smtpEmailClient, effectiveMailbox, verificationUrlProvider, emailBrands);
+    }
+
+    /**
+     * The brand of a transactional mail: the clinic of the account, or AgendaPro in black
+     * and white for the platform's own accounts. {@code app.email.asset-base-url} is a
+     * development shim, like {@code app.email.verification-url}: it points every clinic at
+     * one host, so it never belongs in a real deployment.
+     */
+    @Bean
+    public EmailBrands emailBrands(
+            GetPublicClinicProfileUseCase publicClinicProfiles,
+            EmailVerificationUrlProvider verificationUrlProvider,
+            EmailLogoLoader emailLogoLoader,
+            @Value("${app.email.asset-base-url:}") String assetBaseUrl) {
+        return new ClinicEmailBrandResolver(
+                publicClinicProfiles, verificationUrlProvider, emailLogoLoader, assetBaseUrl);
     }
 
     @Bean
