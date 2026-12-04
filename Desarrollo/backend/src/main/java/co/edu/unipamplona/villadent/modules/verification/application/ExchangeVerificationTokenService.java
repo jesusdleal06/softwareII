@@ -6,6 +6,7 @@ import co.edu.unipamplona.villadent.modules.verification.domain.error.Verificati
 import co.edu.unipamplona.villadent.modules.verification.domain.model.PhoneVerificationCode;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.VerificationToken;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivers.ExchangeVerificationTokenUseCase;
+import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.ActiveAppointmentLookup;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationCodeRepository;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationSecrets;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationTokenRepository;
@@ -19,16 +20,19 @@ public class ExchangeVerificationTokenService implements ExchangeVerificationTok
     private final VerificationCodeRepository codes;
     private final VerificationTokenRepository tokens;
     private final VerificationSecrets secrets;
+    private final ActiveAppointmentLookup activeAppointments;
     private final Clock clock;
 
     public ExchangeVerificationTokenService(
             VerificationCodeRepository codes,
             VerificationTokenRepository tokens,
             VerificationSecrets secrets,
+            ActiveAppointmentLookup activeAppointments,
             Clock clock) {
         this.codes = codes;
         this.tokens = tokens;
         this.secrets = secrets;
+        this.activeAppointments = activeAppointments;
         this.clock = clock;
     }
 
@@ -66,6 +70,6 @@ public class ExchangeVerificationTokenService implements ExchangeVerificationTok
                 verification.phone(),
                 now,
                 now.plus(VerificationToken.VALIDITY_MINUTES, ChronoUnit.MINUTES)));
-        return new VerificationTokenResult(rawToken);
+        return new VerificationTokenResult(rawToken, activeAppointments.hasActiveAppointment(verification.phone()));
     }
 }

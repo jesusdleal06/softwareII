@@ -228,7 +228,8 @@ export function escapeRegExp(value: string): string {
  * the code the start response returned and waits for «Número verificado». The popup is stubbed
  * so the external wa.me page never loads. Leaves the flow ready to press «Confirmar cita».
  */
-export async function verifyPublicPhone(
+/** Sends the WhatsApp code for the phone; the booking flow then reacts on its own. */
+export async function sendPublicPhoneCode(
   page: Page,
   api: APIRequestContext,
   phone: string,
@@ -246,6 +247,14 @@ export async function verifyPublicPhone(
   expect(response.status()).toBe(201);
   const { code } = (await response.json()) as { code: string };
   await sendInboundMessage(api, phone, `Mi código de verificación Villadent es ${code}`);
+}
+
+export async function verifyPublicPhone(
+  page: Page,
+  api: APIRequestContext,
+  phone: string,
+): Promise<void> {
+  await sendPublicPhoneCode(page, api, phone);
   await expect(page.getByText('Número verificado')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirmar cita' })).toBeEnabled();
 }

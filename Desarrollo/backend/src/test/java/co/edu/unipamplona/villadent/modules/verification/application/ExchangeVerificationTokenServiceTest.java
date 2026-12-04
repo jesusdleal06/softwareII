@@ -13,6 +13,7 @@ import co.edu.unipamplona.villadent.modules.verification.domain.error.Verificati
 import co.edu.unipamplona.villadent.modules.verification.domain.model.PhoneVerificationCode;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.VerificationState;
 import co.edu.unipamplona.villadent.modules.verification.domain.model.VerificationToken;
+import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.ActiveAppointmentLookup;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationCodeRepository;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationSecrets;
 import co.edu.unipamplona.villadent.modules.verification.domain.ports.drivens.VerificationTokenRepository;
@@ -48,13 +49,16 @@ class ExchangeVerificationTokenServiceTest {
     @Mock
     private VerificationSecrets secrets;
 
+    @Mock
+    private ActiveAppointmentLookup activeAppointments;
+
     private MutableClock clock;
     private ExchangeVerificationTokenService service;
 
     @BeforeEach
     void setUp() {
         clock = new MutableClock(NOW, ZoneId.of("America/Bogota"));
-        service = new ExchangeVerificationTokenService(codes, tokens, secrets, clock);
+        service = new ExchangeVerificationTokenService(codes, tokens, secrets, activeAppointments, clock);
     }
 
     private PhoneVerificationCode verification(VerificationState state, boolean invalidated, Instant expiresAt) {
@@ -170,5 +174,49 @@ class ExchangeVerificationTokenServiceTest {
         assertThatThrownBy(() -> service.exchange(VERIFICATION_ID))
                 .isInstanceOf(CodeExpiredException.class)
                 .hasMessage(CodeExpiredException.MESSAGE);
+    }
+
+    private void verifiedExchangeReady() {
+        when(secrets.hash(VERIFICATION_ID)).thenReturn(VERIFICATION_ID_HASH);
+        when(codes.findByVerificationIdHash(VERIFICATION_ID_HASH))
+                .thenReturn(Optional.of(verification(VerificationState.VERIFIED, false,
+                        NOW.plusSeconds(600))));
+        when(codes.markConsumedIfVerified(VERIFICATION_ID_HASH, NOW)).thenReturn(true);
+        when(secrets.newToken()).thenReturn(RAW_TOKEN);
+        when(secrets.hash(RAW_TOKEN)).thenReturn(TOKEN_HASH);
+    }
+
+    @Test
+    @DisplayName("CP-RF07-06: the token tells a verified phone that it already has an active appointment")
+    void verifiedPhoneWithAnActiveAppointmentIsFlagged() {
+        verifiedExchangeReady();
+        when(activeAppointments.hasActiveAppointment(PHONE)).thenReturn(true);
+
+        var result = service.exchange(VERIFICATION_ID);
+
+        assertThat(result.verificationToken()).isEqualTo(RAW_TOKEN);
+        assertThat(result.activeAppointment()).isTrue();
+    }
+
+    @Test
+    @DisplayName("CP-RF07-06: a verified phone without an active appointment is not flagged")
+    void verifiedPhoneWithoutAnActiveAppointmentIsNotFlagged() {
+        verifiedExchangeReady();
+        when(activeAppointments.hasActiveAppointment(PHONE)).thenReturn(false);
+
+        assertThat(service.exchange(VERIFICATION_ID).activeAppointment()).isFalse();
+    }
+
+    @Test
+    @DisplayName("CP-RF07-06: an unverified phone never reveals whether it has an appointment")
+    void pendingVerificationNeverLooksUpAppointments() {
+        when(secrets.hash(VERIFICATION_ID)).thenReturn(VERIFICATION_ID_HASH);
+        when(codes.findByVerificationIdHash(VERIFICATION_ID_HASH))
+                .thenReturn(Optional.of(verification(VerificationState.PENDING, false,
+                        NOW.plusSeconds(600))));
+
+        assertThatThrownBy(() -> service.exchange(VERIFICATION_ID))
+                .isInstanceOf(VerificationPendingException.class);
+        verify(activeAppointments, never()).hasActiveAppointment(any());
     }
 }
