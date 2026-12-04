@@ -47,6 +47,9 @@ for scenario in pull wrong-image up dump happy first rollback local-missing loca
   export SCENARIO="$scenario" APP_DIR="$scratch/$scenario"
   mkdir -p "$APP_DIR/state"
   touch "$APP_DIR/docker-compose.prod.yml" "$APP_DIR/db.env"
+  # deploy.sh refreshes api.env from Doppler before bringing the stack up.
+  printf '#!/usr/bin/env bash\ntouch "$APP_DIR/synced"\n' > "$APP_DIR/sync-secrets.sh"
+  chmod +x "$APP_DIR/sync-secrets.sh"
   printf 'API_IMAGE=example/api\nAPI_TAG=old\n' > "$APP_DIR/.env"
   if [[ $scenario == first ]]; then sed -i "s/^API_TAG=.*/API_TAG=/" "$APP_DIR/.env"; else echo old > "$APP_DIR/state/current_tag"; fi
   args=(new)
@@ -75,11 +78,12 @@ for scenario in pull wrong-image up dump happy first rollback local-missing loca
       grep -Fq "REVOKE INSERT, UPDATE, DELETE ON public.$table FROM agendapro_app;" "$APP_DIR/psql" 2>/dev/null || ok=false
     done
     grep -Fq 'ON_ERROR_STOP=1' "$APP_DIR/psql" 2>/dev/null || ok=false
+    [[ -f $APP_DIR/synced ]] || ok=false
   fi
   if "$ok"; then
     printf 'PASS %s\n' "$scenario"
   else
-    printf 'FAIL %s: exit=%s current=%s previous=%s or missing expected REVOKE\n' "$scenario" "$status" "$current" "$previous"
+    printf 'FAIL %s: exit=%s current=%s previous=%s or missing expected REVOKE or secrets sync\n' "$scenario" "$status" "$current" "$previous"
     failures=1
   fi
 done
